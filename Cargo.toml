@@ -1,0 +1,58 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/baak-core",
+    "crates/baak-store",
+    "crates/baak-engine",
+    "crates/baak-legacy",
+    "crates/baak-server",
+    "crates/baak-mcp",
+    "crates/baak-cli",
+    "apps/desktop/src-tauri",
+]
+# The desktop app needs the WebKitGTK/libsoup dev packages on Linux; keep it out of plain `cargo build`/`cargo test`.
+default-members = [
+    "crates/baak-core",
+    "crates/baak-store",
+    "crates/baak-engine",
+    "crates/baak-legacy",
+    "crates/baak-server",
+    "crates/baak-mcp",
+    "crates/baak-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+rust-version = "1.88"
+
+[workspace.dependencies]
+baak-core = { path = "crates/baak-core" }
+baak-store = { path = "crates/baak-store", default-features = false }
+baak-engine = { path = "crates/baak-engine" }
+baak-legacy = { path = "crates/baak-legacy" }
+baak-server = { path = "crates/baak-server" }
+baak-mcp = { path = "crates/baak-mcp" }
+
+anyhow = "1"
+async-trait = "0.1"
+axum = "0.8"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+libsql = { version = "0.10", default-features = false }
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: without it parsing may change the last digit of a stored float
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+sha2 = "0.10"
+shlex = "1.3"
+sqlx = { version = "0.8", default-features = false }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "io-util", "io-std", "net", "signal", "fs", "process"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
