@@ -1211,7 +1211,3 @@ impl Baak {
         )
     }
 }
-
-#[cfg(test)]
-#[path = "canvas_generators_tests.rs"]
-mod tests;

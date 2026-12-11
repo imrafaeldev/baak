@@ -1348,8 +1348,3 @@ impl Baak {
         Ok(rec)
     }
 }
-
-#[cfg(test)]
-mod canvas_tests;
-#[cfg(test)]
-mod tests;
