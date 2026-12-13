@@ -2,7 +2,7 @@
 //! takes an optional `project` (default: `BAAK_PROJECT`, else the project whose root contains the
 //! working directory, else the working directory's name).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use baak_core::BaakError;
 use baak_engine::{Baak, WriteMeta};
@@ -64,7 +64,7 @@ pub struct Server {
 pub(crate) fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     let mut props = properties.as_object().cloned().unwrap_or_default();
     if name != "baak_projects" {
-        props.insert("project".into(), json!({"type": "string", "description": "project name (default: the one of the working directory)"}));
+        props.insert("project".into(), json!({"type": "string"}));
     }
     json!({
         "name": name,
@@ -218,27 +218,7 @@ impl Server {
         if let Some(p) = &self.env.project {
             return Ok(p.clone());
         }
-        let cwd = self.cwd.canonicalize().unwrap_or_else(|_| self.cwd.clone());
-        let mut best: Option<(usize, String)> = None;
-        for p in self.baak.projects().await? {
-            let Some(root) = p.root.as_deref().map(Path::new) else {
-                continue;
-            };
-            let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-            if cwd.starts_with(&root) {
-                let depth = root.components().count();
-                if best.as_ref().is_none_or(|(d, _)| depth > *d) {
-                    best = Some((depth, p.name));
-                }
-            }
-        }
-        if let Some((_, name)) = best {
-            return Ok(name);
-        }
-        Ok(cwd
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default())
+        self.baak.discover_project(&self.cwd).await
     }
 
     pub(crate) fn meta(&self, args: &Value) -> Result<WriteMeta, BaakError> {
@@ -284,13 +264,19 @@ impl Server {
 
     /// `baak_projects`: every project with its counts, and the default of this session (what
     /// applies when a tool gets no `project`).
-    pub(crate) async fn projects_overview(&self) -> Result<Value, BaakError> {
+    pub(crate) async fn projects_overview(&self, linked_only:bool) -> Result<Value, BaakError> {
         let default = self.default_project().await?;
         let store = self.baak.store();
         let mut projects = Vec::new();
         let mut default_exists = false;
         for p in self.baak.projects().await? {
             default_exists |= p.name == default;
+            if linked_only {
+                if p.name == default || self.baak.context_linked(&default, &p.name) {
+                    projects.push(json!({"name":p.name, "revision":p.revision}));
+                }
+                continue;
+            }
             let (graph, _) = self.baak.graph(&p.name).await?;
             let count = |docs: &[baak_store::DocumentMeta], f: &dyn Fn(&str) -> bool| {
                 docs.iter().filter(|d| f(&d.id)).count()

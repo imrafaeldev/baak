@@ -6,7 +6,7 @@
 //! `include_str!` paths of [`TEXTS`] and [`FLOWS`]: they are the only place that names the files.
 
 use baak_core::BaakError;
-use baak_engine::{Baak, SearchOptions};
+use baak_engine::Baak;
 use serde_json::{Value, json};
 
 use crate::resources::{self, Target, Uri};
@@ -147,48 +147,6 @@ async fn canvas_resource(baak: &Baak, project: &str, id: &str) -> Result<Value, 
     Ok(resource(&uri, mime, text))
 }
 
-/// Expired and suspect hits, called out in the text of the prompt.
-fn attention(hits: &[Value]) -> String {
-    let pending: Vec<&Value> = hits
-        .iter()
-        .filter(|h| matches!(h["status"].as_str(), Some("expired" | "suspect")))
-        .collect();
-    let mut lines: Vec<String> = pending
-        .iter()
-        .take(10)
-        .map(|h| {
-            format!(
-                "Atenção: confirme na fonte antes de se apoiar — {} ({}).",
-                h["id"].as_str().unwrap_or_default(),
-                h["status"].as_str().unwrap_or_default()
-            )
-        })
-        .collect();
-    if pending.len() > 10 {
-        lines.push("(há mais; baak_show traz todos)".into());
-    }
-    lines.join("\n")
-}
-
-/// Node hits of a search, as JSON (the search area owns the hit type).
-async fn node_hits(
-    baak: &Baak,
-    project: &str,
-    query: &str,
-    limit: usize,
-) -> Result<Vec<Value>, BaakError> {
-    let options = SearchOptions {
-        limit,
-        ..Default::default()
-    };
-    let hits = baak.search(project, query, &options).await?;
-    Ok(hits
-        .iter()
-        .filter_map(|h| serde_json::to_value(h).ok())
-        .filter(|h| matches!(h["nature"].as_str(), None | Some("node")))
-        .collect())
-}
-
 pub(crate) async fn get(
     baak: &Baak,
     project: &str,
@@ -224,20 +182,8 @@ pub(crate) async fn get(
     match name {
         "baak-comecar" => {
             let description = required_arg(name, args, "descricao", "description")?;
-            let hits = node_hits(baak, project, &description, 5).await?;
-            let mut attached = Vec::new();
-            for h in &hits {
-                attached
-                    .push(node_resource(baak, project, h["id"].as_str().unwrap_or_default()).await?);
-            }
-            let warnings = attention(&hits);
-            let extra = format!("Tarefa: {description}")
-                + &if warnings.is_empty() {
-                    String::new()
-                } else {
-                    format!("\n{warnings}")
-                };
-            Ok(message(name, text, &extra, attached))
+            let briefing = baak.context(project, &description, &[], 1500).await?;
+            Ok(message(name, text, &briefing.to_string(), Vec::new()))
         }
         "baak-registrar" => {
             let task = required_arg(name, args, "tarefa", "task")?;

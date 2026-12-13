@@ -18,6 +18,13 @@ cargo run --locked -p baak-cli -- --database-url sqlite:knowledge-base.db serve
 Abra <http://127.0.0.1:7420>. O banco SQLite é criado localmente. Use `baak mcp`
 para servir pelo protocolo MCP via stdio e `baak --help` para ver os comandos.
 
+## Contexto para agentes
+
+Use `baak context "assunto" --file caminho --budget 1000` ou `baak_context`.
+O [guia de contexto](docs/contexto-baak.md) detalha quarentena, grupos,
+deltas por `etag`, conflitos, ranking adaptativo e benchmarks. A descoberta Git
+usa `BAAK_AUTO_ROOTS`. Consultas conjuntas exigem pares explícitos em `BAAK_CONTEXT_LINKS`.
+
 ## Configuração inicial
 
 No primeiro uso sem banco configurado, `baak serve` mostra o assistente
