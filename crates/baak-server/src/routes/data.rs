@@ -6,14 +6,14 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::{Json, Router};
+use axum::Router;
 use chrono::Duration;
 use baak_core::{BaakError, Status};
 use baak_engine::Baak;
 use serde_json::{Map, Value, json};
 
 use super::live::Asset;
-use super::{ApiError, ApiResult, no_store_json};
+use super::{ApiError, ApiResult, TimedJson as Json, no_store_json};
 use crate::legacy_view;
 
 type QueryMap = HashMap<String, String>;
@@ -162,13 +162,12 @@ async fn changes(
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    let mut changes: Vec<Value> = baak
-        .changes_index(&project, &states)
-        .await?
+    let (index, roadmap) = baak.changes_index_and_roadmap(&project, &states).await?;
+    let mut changes: Vec<Value> = index
         .into_iter()
         .map(api_english)
         .collect();
-    let roadmap = roadmap_data(&baak, &project, true).await?;
+    let roadmap = api_roadmap(roadmap);
     let dependencies: HashMap<String, Value> = roadmap["phases"]
         .as_array()
         .into_iter()

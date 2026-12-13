@@ -1,0 +1,76 @@
+.baak-sync {
+  margin: auto;
+  width: min(43rem, 94vw);
+  max-height: 90dvh;
+  background: var(--sup-0, #131923);
+  color: inherit;
+  border: 1px solid var(--line, #68758a);
+  border-radius: 1rem;
+  padding: 1.2rem;
+}
+.baak-sync::backdrop {
+  background: #060d1ab8;
+}
+.baak-sync .sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-block: 0.75rem;
+}
+.baak-sync h2 {
+  font-size: 1.12rem;
+}
+.baak-sync label {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.7rem;
+}
+.baak-sync article {
+  border-block-start: 1px solid var(--line, #68758a);
+  padding-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.baak-sync pre {
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.baak-sync :is(input, select, textarea, button),
+.baak-edit {
+  background: var(--sup-1, #20293a);
+  color: inherit;
+  border: 1px solid var(--line, #68758a);
+  border-radius: 0.5rem;
+  padding: 0.55rem;
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+}
+.baak-sync textarea {
+  resize: vertical;
+  width: 100%;
+}
+.baak-sync button,
+.baak-edit {
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+.baak-sync button[type="submit"] {
+  background: #215dc0;
+  color: white;
+}
+.baak-sync button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.baak-sync fieldset {
+  min-width: 0;
+}
+.baak-sync input[type="radio"] {
+  justify-self: start;
+}
+.baak-sync label:has(select) {
+  grid-template-columns: minmax(0, 1fr);
+}
