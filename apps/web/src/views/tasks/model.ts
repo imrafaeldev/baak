@@ -2,6 +2,7 @@
 // destaque e seções da página da tarefa, e os endereços dos itens.
 import type { TaskIndexEntry, TaskItem, TaskReport } from "../../api";
 import { T, ago, shortDate } from "../../i18n";
+import { taskId } from "../../edit";
 import { href, nodeHref } from "../../router";
 
 const DAY = 86_400_000;
@@ -48,8 +49,12 @@ export const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").t
 
 export function filterTasks(items: TaskIndexEntry[], state: StateFilter, query: string): TaskIndexEntry[] {
   const q = plain(query.trim());
+  // "tarefa-ui" e "task-ui" também acham a tarefa "ui" (EDT-05)
+  const alias = taskId(query);
   const wanted = state === "all" ? undefined : state;
-  return items.filter((t) => (!wanted || t.state === wanted) && (!q || plain(t.task).includes(q) || plain(t.highlight).includes(q)));
+  return items.filter(
+    (t) => (!wanted || t.state === wanted) && (!q || plain(t.task).includes(q) || (!!alias && plain(t.task) === alias) || plain(t.highlight).includes(q)),
+  );
 }
 
 export const stateCount = (items: TaskIndexEntry[], state: "open" | "closed") => items.filter((t) => t.state === state).length;

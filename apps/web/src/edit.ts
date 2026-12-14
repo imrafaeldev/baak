@@ -25,3 +25,21 @@ export function requestEdit(intent: EditIntent) {
 }
 
 export const intentAction = (i: EditIntent): EditAction => i.action ?? (i.id ? "update" : "create");
+
+/** Identificador a partir de um texto, como o `slugify` do baak-core: "Revisão de Fontes!" → "revisao-de-fontes". */
+export const slug = (text: string) =>
+  text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+/**
+ * ID canônico de uma tarefa, como `tasks::task_id` do baak-core: "SHOP-582", "task-shop-582" e "tarefa-shop-582" são a mesma
+ * tarefa "shop-582". O editor e a tela de tarefas usam este ID; os prefixos continuam aceitos na entrada (EDT-05).
+ */
+export function taskId(input: string) {
+  const s = slug(input);
+  return s.replace(/^(task|tarefa)-/, "");
+}

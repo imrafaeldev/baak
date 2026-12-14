@@ -170,3 +170,8 @@
 .baak-sync [aria-invalid="true"] {
   border: 2px solid var(--perigo, #fb7185);
 }
+.baak-sync .tarefa-vinculos {
+  border: 1px solid var(--line, #68758a);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+}

@@ -697,3 +697,21 @@
     min-height: 44px;
   }
 }
+
+/* criar, vincular e fechar no dossiê (EDT-05) */
+.pt-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.pt-acoes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pt-acoes .pt-nota {
+  color: var(--texto-2);
+  font-size: 13px;
+}

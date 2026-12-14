@@ -10,6 +10,7 @@ import type {
   SearchReport,
 } from "./api";
 import { changeEntry } from "./api";
+import { taskId } from "./edit";
 import { noteResponse } from "./offline";
 import { localSearch } from "./searchOffline";
 import * as db from "./replica";
@@ -208,7 +209,7 @@ export async function localQuery(key: unknown[]) {
   }
   if (route === "spec" && typeof id === "string" && snapshot.specs[id])
     value = (await import("./api")).specView(snapshot.specs[id]);
-  if (route === "task" && typeof id === "string") value = taskReport(snapshot, id);
+  if (route === "task" && typeof id === "string") value = taskReport(snapshot, taskId(id) || id);
   if (route === "journal" || route === "journalRange") {
     const opts: Row = typeof id === "string" ? { since: id } : (id ?? {});
     const bound = (v: string | undefined, def: number) => {

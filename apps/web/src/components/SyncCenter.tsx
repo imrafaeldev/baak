@@ -17,20 +17,12 @@ import {
 import { draft, get } from "../replica";
 import { difference, type Mutation, type Pending, type Receipt, type Row } from "../merge";
 import { invalidate } from "../data";
-import { EDIT_EVENT, intentAction, type EditIntent } from "../edit";
+import { EDIT_EVENT, intentAction, slug, taskId, type EditIntent } from "../edit";
 import { relationLabel, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
 import { CANVAS_FIELD_LABEL, CanvasForm, checkCanvas, fieldOfPath, simpleBlock, type FieldError } from "./CanvasForm";
+import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
 import "./sync.css";
-
-/** Identificador a partir do título, como o `slugify` do baak-core: "Revisão de Fontes!" → "revisao-de-fontes". */
-export const slug = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 
 // Vocabulário visível e estável dos estados de uma escrita (EDT-04): o mesmo no indicador, na fila e nos recibos.
 const STATES: Record<WriteState, { label: string; hint: string }> = {
@@ -95,6 +87,15 @@ const opening: Record<string, string> = {
   edges: "Ver no Grafo",
   changes: "Abrir a Change",
 };
+/** O que já está ligado à tarefa (tags `task-<id>` ou `tarefa-<id>`), para mostrar que continua ligado. */
+function linkedTo(s: Snapshot, id: string): Record<LinkKind, string[]> {
+  const has = (r: Row) => r.tags?.includes("task-" + id) || r.tags?.includes("tarefa-" + id);
+  return {
+    nodes: s.graph.nodes.filter(has).map((n) => n.id),
+    canvases: s.documents.filter(has).map((c) => String(c.id)),
+    specs: Object.values(s.specs).filter(has).map((c: Row) => c.capacidade),
+  };
+}
 /** Nome legível do campo apontado por um erro do servidor. */
 function fieldLabel(entity: string, path: string) {
   const field = entity === "canvases" ? fieldOfPath(path) : undefined;
@@ -291,6 +292,8 @@ function mutation(f: Form): Mutation {
   let id = f.id.trim();
   let base = f.base;
   if (entity === "edges" && action === "create") id = [data.from, data.type, data.to].join("|");
+  // "tarefa-ui", "task-ui" e "UI" são a tarefa "ui": a fila e o recibo usam o ID canônico do servidor
+  if (entity === "tasks" && action === "create") id = taskId(id);
   if (!id) throw Error("Informe o identificador");
   if (action !== "create" && !base) throw Error("Escolha um registro");
   // o servidor exige o motivo do cancelamento: perguntar antes da confirmação, não depois da fila
@@ -600,6 +603,7 @@ export function SyncCenter({ project }: { project: string }) {
   const removalAction = f?.action === "delete" ? removal[f.entity] : undefined;
   const canGuide = f?.entity === "canvases" && f.action !== "delete" && simpleBlock(f.fields, f.base) !== undefined;
   const guided = canGuide && !!f?.guided;
+  const taskGuided = f?.entity === "tasks" && f.action === "update" && !!f.guided && !!f.base;
   const start = (entity: string, action: Form["action"]) =>
     update(form(entity, entity === "workflow" ? "update" : action, null));
   const run = async (job: () => Promise<void>) => {
@@ -738,6 +742,8 @@ export function SyncCenter({ project }: { project: string }) {
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(async () => {
+                    if (taskGuided && !additions(f.fields))
+                      throw Error("Escolha ao menos um nó, Canvas ou Spec para vincular.");
                     if (guided) {
                       const problem = checkCanvas(f.fields, new Set(records(snapshot, "nodes").map((n) => n.id)));
                       if (problem) {
@@ -771,7 +777,11 @@ export function SyncCenter({ project }: { project: string }) {
                       if (!confirm(details.join("\n"))) return;
                     }
                     await queue(project, op, f.replace);
-                    setFollow(op.action === "create" ? op.operationId : undefined);
+                    setFollow(
+                      op.action === "create" || (op.entity === "tasks" && op.action === "update")
+                        ? op.operationId
+                        : undefined,
+                    );
                     reset();
                     say(
                       (removalAction ? `${removalAction.label}: ${op.entityId}. ${removalAction.effect} ` : "") +
@@ -824,6 +834,11 @@ export function SyncCenter({ project }: { project: string }) {
                         }
                         onChange={(e) => update({ ...f, id: e.target.value })}
                       />
+                      {f.entity === "tasks" && f.id.trim() && taskId(f.id) !== f.id.trim() && (
+                        <span className="dica">
+                          ID canônico: <code>{taskId(f.id) || "(vazio)"}</code>
+                        </span>
+                      )}
                     </label>
                   )
                 ) : (
@@ -887,6 +902,26 @@ export function SyncCenter({ project }: { project: string }) {
                     </label>
                   </>
                 )}
+                {f.entity === "tasks" && f.action === "update" && f.base && (
+                  <div className="sync-bar">
+                    <button type="button" onClick={() => update({ ...f, guided: !taskGuided })}>
+                      {taskGuided ? "Modo avançado (JSON)" : "Modo guiado"}
+                    </button>
+                  </div>
+                )}
+                {taskGuided && (
+                  <TaskLinkForm
+                    task={f.id}
+                    fields={f.fields}
+                    onChange={(fields) => update({ ...f, fields })}
+                    candidates={{
+                      nodes: records(snapshot, "nodes").map((n) => ({ id: n.id, title: n.title })),
+                      canvases: snapshot.documents.map((c) => ({ id: String(c.id), title: c.titulo })),
+                      specs: Object.values(snapshot.specs).map((c: Row) => ({ id: c.capacidade, title: c.proposito })),
+                    }}
+                    linked={linkedTo(snapshot, f.id)}
+                  />
+                )}
                 {f.entity === "canvases" && f.action !== "delete" && (
                   <div className="sync-bar">
                     {guided ? (
@@ -913,6 +948,7 @@ export function SyncCenter({ project }: { project: string }) {
                   />
                 )}
                 {!guided &&
+                  !taskGuided &&
                   Object.entries(f.fields)
                   .filter(
                     ([k]) =>
@@ -1019,7 +1055,8 @@ export function SyncCenter({ project }: { project: string }) {
             "Aguarde…"
           ) : arrived && arrivedHref ? (
             <>
-              {labels[arrived.entity]} {arrived.entityId} confirmado no projeto.{" "}
+              Confirmada no projeto: {actionName(arrived.entity, arrived.action)} de {labels[arrived.entity]}{" "}
+              {arrived.entityId}.{" "}
               <a className="abrir-confirmado" href={arrivedHref}>
                 {opening[arrived.entity] ?? "Abrir"}
               </a>

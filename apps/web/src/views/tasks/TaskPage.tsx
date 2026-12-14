@@ -6,8 +6,9 @@ import { api, type TaskItem, type TaskReport } from "../../api";
 import { Icon } from "../../components/Icon";
 import { Async, CopyButton } from "../../components/ui";
 import { useApi } from "../../data";
+import { requestEdit, taskId } from "../../edit";
 import { dayMonth, relationLabel, T } from "../../i18n";
-import { href, nodeHref, setParams, useUrlParam } from "../../router";
+import { href, navigate, nodeHref, setParams, useUrlParam } from "../../router";
 import { reducedMotion } from "../../canvas/storage";
 import { CanvasCard, Counters, NodeCard, SpecCard, StateBadge } from "./Parts";
 import {
@@ -27,7 +28,12 @@ import "../../styles/tasks.css";
 const K = T.tasks;
 
 export function TaskView({ project, id }: { project: string; id: string }) {
-  const report = useApi("task", project, id);
+  // "tarefa-ui" e "task-ui" abrem a tarefa "ui": o endereço passa ao ID canônico sem nova entrada no histórico
+  const canonical = taskId(id) || id;
+  useEffect(() => {
+    if (canonical !== id) navigate(href(project, "tasks", canonical, Object.fromEntries(new URLSearchParams(location.hash.split("?")[1] ?? ""))), { replace: true });
+  }, [project, id, canonical]);
+  const report = useApi("task", project, canonical);
   return (
     <div className="pagina pt pt-detalhe">
       <Async of={report} loading={K.loadingOne}>
@@ -46,6 +52,18 @@ function Page({ project, report: r }: { project: string; report: TaskReport }) {
         <CopyButton label={K.copyMarkdown} load={() => api.taskMarkdown(project, r.task, markdownBase())} />
       </div>
       <Hero project={project} report={r} />
+      <div className="pt-acoes" role="toolbar" aria-label={K.actions}>
+        <button type="button" title={K.linkTitle}
+          onClick={() => requestEdit({ entity: "tasks", id: r.task, action: "update", guided: true })}>
+          <Icon name="elo" /> {K.link}
+        </button>
+        {r.record?.state !== "closed" && (
+          <button type="button" title={K.closeTitle} onClick={() => requestEdit({ entity: "tasks", id: r.task, action: "delete" })}>
+            <Icon name="confere" /> {K.close}
+          </button>
+        )}
+        <span className="pt-nota">{K.dossierNote}</span>
+      </div>
       <nav className="pt-indice-secoes" aria-label={K.sections}>
         {sections.map((s) => (
           <a

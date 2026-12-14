@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { announce, Async, Empty, ScreenHeader } from "../../components/ui";
 import { WorkTabs } from "../../components/WorkTabs";
 import { useApi } from "../../data";
+import { requestEdit } from "../../edit";
 import { T } from "../../i18n";
 import { href, useUrlParam } from "../../router";
 import { Counters, StateBadge } from "./Parts";
@@ -19,7 +20,15 @@ export function TasksView({ project }: { project: string }) {
   const tasks = useApi("tasks", project);
   return (
     <div className="pagina pt">
-      <ScreenHeader title={K.title} sub={K.sub}>
+      <ScreenHeader
+        title={K.title}
+        sub={K.sub}
+        actions={
+          <button type="button" title={K.newTaskTitle} onClick={() => requestEdit({ entity: "tasks", action: "create" })}>
+            <Icon name="mais" /> {K.newTask}
+          </button>
+        }
+      >
         <WorkTabs project={project} active="tasks" />
       </ScreenHeader>
       <Async of={tasks} loading={K.loading} empty={(l) => l.length === 0} emptyText={K.empty}>

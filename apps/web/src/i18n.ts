@@ -1287,6 +1287,15 @@ export const T = {
     copyMarkdown: "Copiar Markdown",
     specCites: (n: number) => plural(n, "requisito cita", "requisitos citam") + " nós desta tarefa",
     specLinked: "ligada à tarefa",
+    // criar, vincular e fechar no próprio dossiê (EDT-05): o editor offline faz a escrita e confirma pelo servidor
+    newTask: "Nova tarefa",
+    newTaskTitle: "Abrir uma tarefa de conhecimento; tarefa-… e task-… viram o ID canônico",
+    actions: "Ações da tarefa",
+    link: "Vincular conhecimento, Canvas ou Spec",
+    linkTitle: "Ligar nós, canvases ou specs a esta tarefa; os vínculos atuais continuam",
+    close: "Fechar dossiê",
+    closeTitle: "Encerrar a tarefa mantendo o dossiê (pede confirmação)",
+    dossierNote: "Tarefa de conhecimento do grafo. A execução de uma Change fica na própria Change.",
   },
   roadmap: {
     title: "Roadmap",

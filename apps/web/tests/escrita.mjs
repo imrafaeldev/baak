@@ -414,6 +414,81 @@ try {
   }
   done.push("Novo Canvas guiado com erro por campo, leitor após confirmação e documento avançado preservado");
 
+  // ------------------------------------------------------------------ EDT-05
+  {
+    const list = `${origin}/#/p/${project}/tasks?estado=open`;
+    await page.goto(list);
+    await page.getByRole("button", { name: "Nova tarefa" }).click();
+    const idInput = dialog.getByLabel("Identificador", { exact: true });
+    await idInput.fill("Tarefa-UI");
+    await dialog.getByText("ID canônico:").waitFor();
+    await dialog.locator("code", { hasText: /^ui$/ }).waitFor();
+    await button("Salvar localmente").click();
+    const openTask = dialog.getByRole("link", { name: "Abrir a tarefa" });
+    await openTask.waitFor({ timeout: 20000 });
+    await dialog.getByText("Confirmada no projeto: criação de Tarefa ui.").waitFor();
+    let tasks = (await graph()).tasks;
+    assert.equal(tasks.ui?.state, "open");
+    assert.equal(tasks["tarefa-ui"], undefined, "sem tarefa com o prefixo");
+    // um vínculo que já existe, feito por outra pessoa, precisa continuar depois do novo
+    await remote("tasks", "ui", "update", tasks.ui, { nodes: ["concept:b"], canvases: [], specs: [], remove: { nodes: [], canvases: [], specs: [] } });
+    await openTask.click();
+    await page.waitForURL(`**/#/p/${project}/tasks/ui`);
+    await page.getByRole("heading", { name: "ui", level: 1 }).waitFor();
+
+    // vincular conhecimento e Canvas no dossiê, sem JSON, e reler as seções
+    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
+    await dialog.getByRole("group", { name: "Vincular à tarefa ui" }).waitFor();
+    await button("Sincronizar").click();
+    await dialog.getByText("1 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
+    await button("Salvar localmente").click();
+    await dialog.getByText("Escolha ao menos um nó, Canvas ou Spec para vincular.").waitFor();
+    await dialog.getByLabel("Nó a vincular", { exact: true }).fill("concept:a");
+    await button("Vincular").click();
+    await dialog.getByLabel("Tipo de vínculo").selectOption("canvases");
+    await dialog.getByLabel("Canvas a vincular", { exact: true }).fill("guia-de-retencao");
+    await button("Vincular").click();
+    await dialog.getByRole("button", { name: "Retirar guia-de-retencao" }).waitFor();
+    await button("Salvar localmente").click();
+    await dialog.getByText("Confirmada no projeto: vínculo de Tarefa ui.").waitFor({ timeout: 20000 });
+    await button("Fechar").click();
+    const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Conhecimento/ }) });
+    await knowledge.getByRole("link", { name: "Armazenamento de eventos" }).waitFor();
+    await knowledge.getByRole("link", { name: "Política de retenção" }).waitFor();
+    await page.locator("section", { has: page.getByRole("heading", { name: /^Canvases/ }) }).getByText("Guia de retenção").first().waitFor();
+    const nodes = (await graph()).nodes;
+    for (const id of ["concept:a", "concept:b"])
+      assert.ok(nodes.find((n) => n.id === id).tags.includes("task-ui"), `${id} vinculado`);
+
+    // fechar com efeito explícito; cancelar não enfileira
+    await page.getByRole("button", { name: "Fechar dossiê" }).click();
+    let prompt = new Promise((resolve) => page.once("dialog", async (c) => { resolve(c.message()); await c.dismiss(); }));
+    await button("Fechar tarefa").click();
+    assert.match(await prompt, /^Fechar tarefa: ui\nProjeto: escrita\n.*mantendo seu dossiê/s);
+    assert.equal(await dialog.locator("article[data-estado]").count(), 0);
+    prompt = new Promise((resolve) => page.once("dialog", async (c) => { resolve(c.message()); await c.accept(); }));
+    await button("Fechar tarefa").click();
+    await prompt;
+    await dialog.locator(".recibos li").filter({ hasText: "fechamento · ui" }).waitFor({ timeout: 20000 });
+    assert.equal((await graph()).tasks.ui.state, "closed");
+    await button("Fechar").click();
+    await page.getByRole("button", { name: "Fechar dossiê" }).waitFor({ state: "detached" });
+
+    // voltar com o filtro anterior
+    await page.getByRole("button", { name: "Voltar para Tarefas" }).click();
+    await page.waitForURL(list);
+    assert.equal(await page.getByRole("button", { name: /^Abertas/ }).getAttribute("aria-pressed"), "true");
+
+    // aliases: endereço e busca com tarefa-… chegam ao ID canônico
+    await page.goto(`${origin}/#/p/${project}/tasks/tarefa-ui`);
+    await page.waitForURL(`**/#/p/${project}/tasks/ui`);
+    await page.getByRole("heading", { name: "ui", level: 1 }).waitFor();
+    await page.goto(`${origin}/#/p/${project}/tasks?q=tarefa-ui`);
+    await page.locator(".pt-cartao", { hasText: "ui" }).first().waitFor();
+    assert.equal(await page.locator(".pt-cartao").count(), 1);
+  }
+  done.push("Nova tarefa com ID canônico, vínculos guiados preservando os existentes, fechar com efeito e voltar ao filtro");
+
   assert.deepEqual(failures, []);
   console.log(`OK • ${done.join("; ")}`);
 } finally {
