@@ -27,6 +27,7 @@ pub(crate) fn router() -> Router<Baak> {
         .route("/api/projects/{p}/changes", get(changes))
         .route("/api/projects/{p}/changes/{id}", get(change))
         .route("/api/projects/{p}/changes/{id}/diff", get(change_diff))
+        .route("/api/projects/{p}/changes/{id}/next", get(change_next))
         .route("/api/projects/{p}/specs", get(specs))
         .route("/api/projects/{p}/specs/{*cap}", get(spec))
         .route("/api/projects/{p}/canvas/{id}", get(canvas_markdown))
@@ -205,6 +206,14 @@ async fn change(
     Ok(Json(api_english(
         baak.change_view(&project, &id, revision).await?,
     )))
+}
+
+/// GOV-02: the next authorized step of the current revision and what blocks it (read-only).
+async fn change_next(
+    State(baak): State<Baak>,
+    Path((project, id)): Path<(String, String)>,
+) -> ApiResult<Value> {
+    Ok(Json(baak.change_next(&project, &id).await?))
 }
 
 async fn change_diff(

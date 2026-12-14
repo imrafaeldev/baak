@@ -584,6 +584,25 @@ export interface ChangeView {
   history: ChangeHistoryEntry[];
 }
 
+/**
+ * `GET /changes/{id}/next` (GOV-02): o próximo passo autorizado da revisão atual e o que o bloqueia, com as mesmas
+ * pré-condições das transições do motor. Só leitura: a transição confere tudo de novo com a revisão esperada.
+ */
+export interface ChangeNext {
+  id: string;
+  state: ChangeState;
+  revision: number;
+  hash: string;
+  author: string | null;
+  approval: { revision: number; by: string; valid: boolean } | null;
+  dependencies: string[];
+  action: "propose" | "approve" | "start" | "verify" | "archive" | "none";
+  /** a ação exige decisão humana expressa (aprovação, arquivamento) */
+  human: boolean;
+  allowed: boolean;
+  blockers: { code: string; message: string; items: string[] }[];
+}
+
 export type ChangeDiffKind = "adicionado" | "removido" | "alterado";
 
 /** `GET /changes/{id}/diff?from=&to=`: diferenças semânticas do contrato entre duas revisões. */
@@ -1499,6 +1518,7 @@ export const api = {
   taskMarkdown: (project: string, id: string, base?: string) => text(`${p(project)}/tasks/${enc(id)}.md`, { base }),
   changes: async (project: string) => (await json<unknown[]>(`${p(project)}/changes`)).map(changeEntry),
   change: async (project: string, id: string, revision?: number) => changeView(await json<unknown>(`${p(project)}/changes/${enc(id)}`, { revision })),
+  changeNext: (project: string, id: string) => json<ChangeNext>(`${p(project)}/changes/${enc(id)}/next`),
   changeDiff: async (project: string, id: string, from: number, to: number) => changeDiff(await json<unknown>(`${p(project)}/changes/${enc(id)}/diff`, { from, to })),
   specs: async (project: string) => specIndex(await json<unknown>(`${p(project)}/specs`)),
   spec: async (project: string, capability: string) => specView(await json<unknown>(`${p(project)}/specs/${capability.split("/").map(enc).join("/")}`)),

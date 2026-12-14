@@ -450,3 +450,22 @@
     min-height: 44px;
   }
 }
+
+/* GOV-02: próximo passo da revisão atual, pré-condições e handoff para a CLI */
+.ch-proximo { display: grid; gap: 10px; margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--borda); border-radius: var(--raio, 12px); background: var(--sup-1); }
+.ch-proximo h2 { margin: 0; font-size: 18px; }
+.ch-proximo h3 { margin: 0; font-size: 15px; }
+.ch-proximo p { margin: 0; max-width: 80ch; }
+.ch-proximo[data-historica] { border-style: dashed; }
+.ch-proximo-contrato { color: var(--texto-2); font-family: var(--fonte-mono); font-size: 12px; overflow-wrap: anywhere; }
+.ch-proximo-acao { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--ok); border-radius: var(--raio-p); background: var(--ok-fundo); }
+.ch-proximo-acao[data-liberada="0"] { border-left-color: var(--atencao); background: var(--atencao-fundo); }
+.ch-proximo-acao .selo { justify-self: start; }
+.ch-proximo-estado { font-weight: 600; }
+.ch-proximo-bloqueios ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+.ch-proximo-bloqueios li { overflow-wrap: anywhere; }
+.ch-proximo-canais { display: grid; gap: 4px; justify-items: start; }
+.ch-proximo-canais button { min-height: 44px; }
+.ch-proximo-cli { display: grid; gap: 6px; }
+.ch-proximo-comando { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.ch-proximo-comando pre { flex: 1 1 320px; margin: 0; padding: 8px; overflow: auto; border-radius: var(--raio-p); background: var(--sup-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

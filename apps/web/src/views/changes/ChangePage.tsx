@@ -17,6 +17,7 @@ import { href, setParams, useUrlParam } from "../../router";
 import { useCanvasEnv, useTerms } from "../canvas/env";
 import { Progress, Ring, StateBadge, Time } from "./Chrome";
 import { compareParam, CYCLE, parseCompare, percent, presentationLabel, stateLabel, stateSense, when } from "./model";
+import { NextStep } from "./NextStep";
 import { IndexItem, ReadingIndex, scrollToHeading, useScrollOnce, useScrollSpy } from "./Reading";
 import "../../styles/changes.css";
 
@@ -91,6 +92,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
     <>
       <WorkTabs project={project} active="changes" />
       <Hero view={v} />
+      <NextStep project={project} view={v} />
       {v.warning && (
         <p className="ch-aviso" role="status">
           <span className="ch-ico" aria-hidden="true">

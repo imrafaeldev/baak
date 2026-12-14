@@ -1,5 +1,5 @@
-// Épico C (governança): rótulo de prontidão e vista em lista do Roadmap (GOV-03) e jornada de revisão de nó/relação
-// com handoff para a CLI (GOV-01). Run from the repository root after
+// Épico C: revisão de nó/relação (GOV-01), próximo passo da Change (GOV-02) e Roadmap (GOV-03).
+// Run from the repository root after
 // building baak-cli and the web app. Cada seção usa fixtures descartáveis num banco temporário.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -271,6 +271,83 @@ try {
     await context.close();
   }
   done.push("Revisão com motivo e fonte na fila, comando da CLI com item e nota, status atualizado na mesma posição e conflito de revisão concorrente");
+
+  // GOV-02: o detalhe mostra somente o próximo passo da revisão visível.
+  {
+    const page = await browser.newPage({ serviceWorkers: "block" });
+    const detail = `${origin}/#/p/${project}/changes/`;
+    const next = page.getByRole("region", { name: "Próximo passo" });
+    await page.goto(detail + "gov-base");
+    await next.getByRole("heading", { name: "Propor esta revisão" }).waitFor();
+    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0, "rascunho sem classificação está bloqueado");
+    await page.goto(detail + "gov-livre");
+    await next.getByText("Exige decisão humana expressa").waitFor();
+    await next.getByRole("button", { name: /Abrir no editor/ }).waitFor();
+    await page.goto(detail + "gov-aprovada");
+    await next.getByText("Dependências ainda não arquivadas").waitFor();
+    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0);
+    change("gov-revisada", "Revisão anterior", [], "rascunho");
+    seed(["change", "revise", "gov-revisada", "--revision", "1", "--from", "-"], contract("gov-revisada", "Revisão atual"));
+    await page.goto(detail + "gov-revisada?rev=1");
+    await next.getByText(/Revisão histórica \(r1\)/).waitFor();
+    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0);
+    await next.getByRole("button", { name: "Ir para a revisão atual (r2)" }).click();
+    await next.getByRole("heading", { name: "Propor esta revisão" }).waitFor();
+    // contrato, revisão e autor no detalhe; a aprovação humana elegível traz o comando com a revisão esperada
+    await page.goto(detail + "gov-livre");
+    await next.getByText(/Contrato gov-livre · revisão 1 · [0-9a-f]{12} · criada por test/).waitFor();
+    assert.match(await next.locator(".ch-proximo-cli code").innerText(), /^baak change approve 'gov-livre' --revision 1 /);
+
+    // cenário obrigatório sem evidência: verificar continua bloqueado e só se oferece como resolver
+    change("gov-exec", "Em implementação", [], "aprovada");
+    seed(["change", "start", "gov-exec", "--revision", "1"]);
+    seed(["change", "task", "gov-exec", "t1", "concluida", "--revision", "1"]);
+    await page.goto(detail + "gov-exec");
+    await next.getByRole("heading", { name: "Registrar evidências e verificar" }).waitFor();
+    await next.getByText("Cenários obrigatórios sem evidência aprovada").waitFor();
+    await next.getByText("Bloqueado: resolva antes de avançar").waitFor();
+    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0, "verificar sem evidência não é oferecido");
+    const fixes = await next.locator(".ch-proximo-cli code").allInnerTexts();
+    assert.ok(fixes.length && fixes.every((c) => c.startsWith("baak change evidence 'gov-exec' --revision 1")), fixes.join("\n"));
+    assert.ok(!fixes.some((c) => /baak change verify/.test(c)), "a transição bloqueada não vira comando");
+
+    // revisão concorrente: a página aberta na r1 não abre a aprovação depois que a r2 chegou
+    change("gov-corrida", "Corrida de revisões", [], "proposta");
+    await page.goto(detail + "gov-corrida");
+    await next.getByRole("button", { name: /Abrir no editor/ }).waitFor();
+    seed(["change", "revise", "gov-corrida", "--revision", "1", "--from", "-"], contract("gov-corrida", "Corrida, revisão 2"));
+    await next.getByRole("button", { name: /Abrir no editor/ }).click();
+    await next.getByRole("alert").filter({ hasText: /A Change mudou/ }).waitFor();
+    assert.equal(await page.locator("dialog.baak-sync[open]").count(), 0, "o editor não abre para a revisão antiga");
+    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0);
+    await page.close();
+
+    // no editor, o Fluxo de Change só oferece as ações que o estado admite: rascunho nunca aprova nem arquiva
+    const editing = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const ed = await editing.newPage();
+    ed.on("pageerror", (e) => failures.push(e.message));
+    ed.setDefaultTimeout(20000);
+    await ed.goto(`${origin}/#/p/${project}/home`);
+    const dialog = ed.locator(".baak-sync");
+    const button = (name) => dialog.getByRole("button", { name, exact: true });
+    await ed.getByRole("button", { name: "Editar", exact: true }).click();
+    await ed.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await button("Baixar para editar offline").click();
+    await button("Nova edição").click();
+    await dialog.getByLabel("Entidade", { exact: true }).selectOption("workflow");
+    const options = async (id) => {
+      const record = dialog.getByLabel("Registro");
+      const option = record.locator("option").filter({ hasText: id });
+      await option.first().waitFor({ state: "attached" });
+      await record.selectOption(await option.first().getAttribute("value"));
+      return dialog.getByLabel("Ação", { exact: true }).locator("option").allInnerTexts();
+    };
+    assert.deepEqual(await options("gov-base"), ["Propor"]);
+    assert.deepEqual(await options("gov-livre"), ["Propor", "Registrar aprovação humana"]);
+    assert.deepEqual(await options("gov-exec"), ["Iniciar", "Atualizar tarefa", "Registrar evidência", "Verificar"]);
+    await editing.close();
+  }
+  done.push("Change com próximo passo por revisão: rascunho só propõe, aprovação humana com revisão esperada, histórica só leitura, revisão concorrente não abre a confirmação e cenário sem evidência bloqueado");
 
   assert.deepEqual(failures, [], "sem erros de página");
   console.log(`OK • governança: ${done.join("; ")}`);

@@ -244,8 +244,20 @@ try {
     await remote("tasks", "fixture-fechar", "create", null, {});
     seed(["change", "create", "--from", "-"], {
       esquema: 1, id: "change-descartavel", titulo: "Change descartável", objetivo: "Testar confirmações",
-      escopo: ["Escrita"], naoObjetivos: ["Produção"], design: "Fixture de teste", decisoes: [], deltas: [], tarefas: [],
+      escopo: ["Escrita"], naoObjetivos: ["Produção"], design: "Fixture de teste", decisoes: [],
+      deltas: [{
+        id: "d1", capacidade: "teste/escrita", operacao: "adicionar", requisito: "req", nome: "Requisito",
+        conteudo: {
+          enunciado: "A confirmação DEVE citar a revisão.",
+          cenarios: [{ id: "c1", nome: "Confirmação", obrigatorio: true, passos: ["WHEN aprovar", "THEN mostrar revisão"] }],
+          nos: [], fontes: [], depende: [],
+        },
+      }],
+      tarefas: [{ id: "t1", titulo: "Confirmar revisão", obrigatoria: true, depende: [],
+        cenarios: ["teste/escrita#req#c1"], escopo: ["Confirmação"], criterios: ["Citar revisão"] }],
     });
+    seed(["change", "classify", "change-descartavel", "t1", "--level", "simples", "--reason", "fixture", "--revision", "1"]);
+    seed(["change", "propose", "change-descartavel", "--revision", "1"]);
     const edge = "concept:a|related-to|concept:b";
     await page.getByRole("button", { name: "Editar", exact: true }).click();
     await button("Sincronizar").click();

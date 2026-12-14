@@ -682,6 +682,72 @@ mod tests {
         );
         assert_eq!(store.sync_cursor("p").await.unwrap(), 1);
     }
+    /// GOV-02: the next step follows the engine preconditions and a workflow confirmation prepared on an older
+    /// revision never applies to the newer one.
+    #[tokio::test]
+    async fn next_step_and_stale_workflow_confirmation() {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &Default::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store.clone());
+        let meta = WriteMeta {
+            by: Some("tester".into()),
+            ..Default::default()
+        };
+        let contract = |goal: &str| {
+            json!({"esquema":1,"id":"gov","titulo":"Gov","objetivo":goal,"escopo":["x"],"naoObjetivos":["y"],
+            "design":"d","decisoes":[],"deltas":[{"id":"d1","capacidade":"teste/gov","operacao":"adicionar","requisito":"req",
+            "nome":"Req","conteudo":{"enunciado":"O sistema DEVE testar.","cenarios":[{"id":"c1","nome":"c1","obrigatorio":true,
+            "passos":["WHEN algo","THEN outra coisa"]}],"nos":[],"fontes":[],"depende":[]}}],
+            "tarefas":[{"id":"t1","titulo":"T","obrigatoria":true,"depende":[],"cenarios":["teste/gov#req#c1"],"escopo":["x"],"criterios":["y"]}]})
+        };
+        let input = |goal: &str| baak_engine::changes::ChangeInput {
+            contract: contract(goal),
+            canvas: None,
+            classifications: json!({"t1":{"nivel":"simples","justificativa":"teste"}}),
+            note: None,
+        };
+        baak.changes_write("p", &meta, false, |tx| tx.create(&input("a"), false))
+            .await
+            .unwrap();
+        // draft: the only step is to propose; never approve nor archive
+        let next = baak.change_next("p", "gov").await.unwrap();
+        assert_eq!(next["action"], "propose");
+        assert_eq!(next["author"], "tester");
+        baak.changes_write("p", &meta, false, |tx| tx.propose("gov", Some(1)))
+            .await
+            .unwrap();
+        let next = baak.change_next("p", "gov").await.unwrap();
+        assert_eq!((next["action"].as_str(), next["human"].as_bool(), next["allowed"].as_bool()), (Some("approve"), Some(true), Some(true)));
+        let view = baak.change_next("p", "gov").await.unwrap();
+        let base = json!({"revision": 1, "hash": view["hash"], "state": "proposta"});
+        // a new revision arrives before the approval prepared on revision 1 is sent
+        baak.changes_write("p", &meta, false, |tx| tx.revise("gov", &input("b"), Some(1)))
+            .await
+            .unwrap();
+        let approve = json!({"entity":"workflow","action":"update","entityId":"gov","operationId":"approve-1","base": base,
+            "patch":{"command":"approve","approvedBy":"Pessoa","confirmation":"aprovo a revisão 1"}});
+        assert_eq!(apply(&baak, "p", approve, &meta).await.unwrap_err().code, "CONFLICT");
+        let next = baak.change_next("p", "gov").await.unwrap();
+        assert_eq!(next["revision"], 2);
+        assert!(next["approval"].is_null());
+        baak.changes_write("p", &meta, false, |tx| {
+            tx.publish_canvas("gov", Some(2), None, None)?;
+            tx.propose("gov", Some(2))?;
+            tx.approve("gov", Some(2), Some("Pessoa"), Some("aprovo a revisão 2"))?;
+            tx.start("gov", Some(2))
+        })
+        .await
+        .unwrap();
+        let next = baak.change_next("p", "gov").await.unwrap();
+        assert_eq!(next["action"], "verify");
+        assert_eq!(next["allowed"], false);
+        assert!(next["blockers"].as_array().unwrap().iter().any(|b| b["code"] == "CENARIO_SEM_EVIDENCIA"));
+    }
     #[test]
     fn mutations_require_origin_and_header() {
         let mut h = HeaderMap::new();

@@ -1329,6 +1329,119 @@ impl Tx {
         ))
     }
 
+    /// The next authorized step of the current revision and what blocks it, checked with the same preconditions as
+    /// the transitions (`propose`, `approve`, `start`, `verify`, `archive`). Read-only: it never changes state and it
+    /// never relaxes a guard; the transition still checks everything again with the expected revision.
+    pub fn next_step(&self, cid: &str) -> Result<Value> {
+        let c = self.read_change(cid)?;
+        let st = &c["estado"];
+        let state = s(st, "estado");
+        let revision = st["revisao"].as_i64().unwrap_or(0);
+        let author = arr(st, "historico")
+            .iter()
+            .find(|h| s(h, "operacao") == "criar")
+            .and_then(|h| h.get("por").cloned())
+            .unwrap_or(Value::Null);
+        let approval = &st["aprovacao"];
+        let approval_valid = require_approval(&c).is_ok();
+        let blocker = |code: &str, message: String, items: Value| json!({"code": code, "message": message, "items": items});
+        let guard = |result: Result<()>| {
+            result.err().map(|error| {
+                blocker(&error.code, error.message, json!([]))
+            })
+        };
+        let mut blockers: Vec<Value> = Vec::new();
+        let (action, human) = match state {
+            "rascunho" => {
+                blockers.extend(self.problems_to_propose(&c)?.into_iter().map(|p| {
+                    blocker(s(&p, "code"), s(&p, "message").to_string(), json!([s(&p, "path")]))
+                }));
+                ("propose", false)
+            }
+            "proposta" => {
+                blockers.extend(self.problems_to_propose(&c)?.into_iter().map(|p| {
+                    blocker(s(&p, "code"), s(&p, "message").to_string(), json!([s(&p, "path")]))
+                }));
+                blockers.extend(guard(self.require_no_blocking(&c, "approve")));
+                ("approve", true)
+            }
+            "aprovada" => {
+                if !approval_valid {
+                    blockers.push(blocker(
+                        "APROVACAO_AUSENTE",
+                        format!("revision {revision} has no valid human approval"),
+                        json!([]),
+                    ));
+                }
+                blockers.extend(guard(self.require_dependencies(&c)));
+                blockers.extend(guard(self.require_no_blocking(&c, "start the implementation")));
+                ("start", false)
+            }
+            "em-implementacao" | "verificada" => {
+                let m = conformance::matrix(&self.root, &c["contrato"], st);
+                let verified = state == "verificada"
+                    && st["verificacao"].get("hash") == st.get("hash")
+                    && m["verificavel"] == true;
+                if verified {
+                    if !approval_valid {
+                        blockers.push(blocker(
+                            "APROVACAO_AUSENTE",
+                            format!("revision {revision} has no valid human approval"),
+                            json!([]),
+                        ));
+                    }
+                    blockers.extend(guard(self.require_dependencies(&c)));
+                    blockers.extend(guard(self.require_no_blocking(&c, "archive")));
+                    let specs = self.read_specs()?;
+                    let (_, problems) = model::simulate(&specs, &c["contrato"], &self.now, &self.by);
+                    blockers.extend(guard(refuse(&problems)));
+                    ("archive", true)
+                } else {
+                    let tasks = strs(&m, "tarefasPendentes");
+                    if !tasks.is_empty() {
+                        blockers.push(blocker(
+                            "TAREFA_PENDENTE",
+                            format!("{} required task(s) not done", tasks.len()),
+                            json!(tasks),
+                        ));
+                    }
+                    let no_proof = strs(&m, "semProva");
+                    if !no_proof.is_empty() {
+                        blockers.push(blocker(
+                            "CENARIO_SEM_EVIDENCIA",
+                            format!("{} required scenario(s) without approved evidence", no_proof.len()),
+                            json!(no_proof),
+                        ));
+                    }
+                    if !approval_valid {
+                        blockers.push(blocker(
+                            "APROVACAO_AUSENTE",
+                            format!("revision {revision} has no valid human approval"),
+                            json!([]),
+                        ));
+                    }
+                    ("verify", false)
+                }
+            }
+            _ => ("none", false),
+        };
+        Ok(json!({
+            "id": cid,
+            "state": state,
+            "revision": revision,
+            "hash": st["hash"],
+            "author": author,
+            "approval": if approval.is_null() { Value::Null } else {
+                json!({"revision": approval["revisao"], "by": approval["aprovadoPor"], "valid": approval_valid})
+            },
+            "dependencies": strs(&c["contrato"], "dependencias"),
+            "action": action,
+            "human": human,
+            "allowed": action != "none" && blockers.is_empty(),
+            "blockers": blockers,
+        }))
+    }
+
     /// How the specs would look if the Change were consolidated now (writes nothing).
     pub fn simulation(&self, cid: &str) -> Result<Value> {
         let c = self.read_change(cid)?;
@@ -2328,6 +2441,11 @@ impl Tx {
 }
 
 impl Baak {
+    /// Next authorized step of a Change and its blockers (read-only; see `Tx::next_step`).
+    pub async fn change_next(&self, project: &str, cid: &str) -> Result<Value> {
+        self.changes_read(project, |tx| tx.next_step(cid)).await
+    }
+
     /// Roadmap grouped by phase; this is read-only and never infers phases.
     pub async fn roadmap(&self, project: &str, include_cancelled: bool) -> Result<Value> {
         self.changes_read(project, |tx| tx.roadmap(include_cancelled))

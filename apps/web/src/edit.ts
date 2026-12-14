@@ -14,6 +14,8 @@ export interface EditIntent {
   id?: string;
   /** campos do formulário pré-preenchidos (texto, como no formulário) */
   fields?: Record<string, string>;
+  /** versão que a pessoa abriu no dossiê antes de acionar o fluxo da Change */
+  expected?: { revision: number; hash: string; state: string };
   /** formulário guiado em vez dos campos JSON (Canvas simples, vínculo de tarefa) */
   guided?: boolean;
 }

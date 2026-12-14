@@ -18,7 +18,7 @@ import { draft, get } from "../replica";
 import { difference, type Mutation, type Pending, type Receipt, type Row } from "../merge";
 import { invalidate } from "../data";
 import { EDIT_EVENT, intentAction, slug, taskId, type EditIntent } from "../edit";
-import { relationLabel, typeLabel, when } from "../i18n";
+import { relationLabel, T, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
 import { CANVAS_FIELD_LABEL, CanvasForm, checkCanvas, fieldOfPath, simpleBlock, type FieldError } from "./CanvasForm";
 import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
@@ -255,6 +255,29 @@ type Form = {
   base: Row | null;
   fields: Record<string, string>;
 };
+/**
+ * Comandos do Fluxo de Change aceitos em cada estado (os `require_state` das transições em
+ * crates/baak-engine/src/changes.rs): rascunho só propõe; aprovar e arquivar nunca aparecem fora do estado que os admite.
+ */
+const WORKFLOW_COMMANDS: Record<string, string> = {
+  propose: "Propor",
+  approve: "Registrar aprovação humana",
+  start: "Iniciar",
+  task: "Atualizar tarefa",
+  evidence: "Registrar evidência",
+  verify: "Verificar",
+  archive: "Arquivar e consolidar",
+};
+const WORKFLOW_STATES: Record<string, string[]> = {
+  propose: ["rascunho", "proposta"],
+  approve: ["proposta", "aprovada"],
+  start: ["aprovada", "em-implementacao"],
+  task: ["em-implementacao", "verificada"],
+  evidence: ["em-implementacao", "verificada"],
+  verify: ["em-implementacao", "verificada"],
+  archive: ["verificada"],
+};
+const workflowCommands = (state: unknown) => Object.keys(WORKFLOW_COMMANDS).filter((c) => WORKFLOW_STATES[c].includes(String(state)));
 function form(entity: string, action: Form["action"], base: Row | null): Form {
   const template = templates[entity];
   const data =
@@ -275,6 +298,8 @@ function form(entity: string, action: Form["action"], base: Row | null): Form {
         return [k, typeof value === "string" ? value : print(value)];
       }),
   );
+  // o comando inicial é o primeiro que o estado do registro admite
+  if (entity === "workflow" && base && !workflowCommands(base.state).includes(fields.command)) fields.command = workflowCommands(base.state)[0] ?? "";
   return { entity, id: base?.id ?? base?.node ?? "", action, base, fields };
 }
 function mutation(f: Form): Mutation {
@@ -317,6 +342,8 @@ function mutation(f: Form): Mutation {
       if (base[k] == null && fields[k] === form(entity, action, null).fields[k]) delete data[k];
     }
   if (entity === "workflow") {
+    if (base && !workflowCommands(base.state).includes(data.command))
+      throw Error(`Esta ação não vale para uma Change em ${base.state}: escolha uma das ações oferecidas.`);
     const allowed: Record<string, string[]> = {
       task: ["task", "status", "note"],
       approve: ["approvedBy", "confirmation"],
@@ -496,6 +523,14 @@ export function SyncCenter({ project }: { project: string }) {
     const base = records(s, next.entity).find((r) => r.id === next.id);
     if (!base) {
       say("Registro não encontrado na cópia local: " + next.id);
+      return;
+    }
+    if (next.expected && (
+      base.revision !== next.expected.revision ||
+      base.hash !== next.expected.hash ||
+      base.state !== next.expected.state
+    )) {
+      say(T.changeNext.changed);
       return;
     }
     const opened = form(next.entity, action, base);
@@ -885,17 +920,9 @@ export function SyncCenter({ project }: { project: string }) {
                         value={f.fields.command}
                         onChange={(e) => update({ ...f, fields: { ...f.fields, command: e.target.value } })}
                       >
-                        {Object.entries({
-                          propose: "Propor",
-                          approve: "Registrar aprovação humana",
-                          start: "Iniciar",
-                          task: "Atualizar tarefa",
-                          evidence: "Registrar evidência",
-                          verify: "Verificar",
-                          archive: "Arquivar e consolidar",
-                        }).map(([k, v]) => (
+                        {(f.base ? workflowCommands(f.base.state) : Object.keys(WORKFLOW_COMMANDS)).map((k) => (
                           <option key={k} value={k}>
-                            {v}
+                            {WORKFLOW_COMMANDS[k]}
                           </option>
                         ))}
                       </select>
