@@ -12,12 +12,17 @@
 </head>
 <body>
   <header class="cf-topo">
-    <div><h1>Modelos por harness</h1><p id="cf-projeto" class="cf-meta">painel local do baak</p></div>
+    <div><h1 id="cf-titulo">Modelos por harness</h1><p id="cf-projeto" class="cf-meta">painel local do baak</p></div>
     <button id="cf-atualizar" type="button">Atualizar catálogos</button>
   </header>
   <main id="principal">
+    <ol id="setup-etapas" aria-label="Etapas da configuração" hidden>
+      <li>Banco de dados</li>
+      <li>Perfis dos agentes</li>
+      <li>Revisão e conclusão</li>
+    </ol>
     <p id="cf-status" role="status" aria-live="polite">Carregando…</p>
-    <section class="cf-cartao" aria-labelledby="setup-titulo">
+    <section id="setup-banco" class="cf-cartao" aria-labelledby="setup-titulo">
       <h2 id="setup-titulo">Banco de dados</h2>
       <p class="cf-meta">Teste a conexão antes de configurar os perfis dos agentes. O teste não aplica migrações nem salva credenciais. Uma URL já configurada no host pode continuar prevalecendo; confira a instalação anterior.</p>
       <form id="setup-teste">
@@ -50,6 +55,7 @@
         <p id="setup-resultado" role="status" aria-live="polite"></p>
       </form>
     </section>
+    <p id="setup-perfis" class="cf-meta" hidden>Escolha os perfis que deseja alterar ou avance para revisar o banco. Perfis pendentes de aplicação precisam ser concluídos.</p>
     <div id="cf-abas" role="tablist" aria-label="Harnesses" hidden></div>
     <div id="cf-painel" role="tabpanel" tabindex="0" hidden></div>
     <section id="setup-concluir" class="cf-cartao" hidden>

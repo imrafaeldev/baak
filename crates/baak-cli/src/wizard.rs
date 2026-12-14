@@ -102,6 +102,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
     eprintln!(
         "Para Turso ou PostgreSQL, informe a URL em BAAK_SETUP_DATABASE_URL e, para Turso, o token em BAAK_SETUP_DATABASE_TOKEN."
     );
+    eprintln!("Etapa 1 de 3 — Banco de dados");
     let kind = prompt("Banco [manter/sqlite/turso/postgres/neon/supabase]: ")?;
     let (url, token) = match kind.as_str() {
         "manter" if previous.is_some() || existing_url.is_some() => (
@@ -166,6 +167,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
     eprintln!(
         "Teste de banco concluído. Para SQLite novo, a pasta foi verificada; o arquivo será criado no próximo uso."
     );
+    eprintln!("Etapa 2 de 3 — Perfis dos agentes");
     let mut profiles = Map::new();
     for harness in HARNESSES {
         if prompt(&format!("Configurar perfis de {harness}? [s/N] "))?.to_lowercase() != "s" {
@@ -216,6 +218,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
     } else {
         "SQLite"
     };
+    eprintln!("Etapa 3 de 3 — Revisão e conclusão");
     eprintln!(
         "Banco selecionado: {backend}. Serão atualizados {} perfil(is); os dados não serão migrados.",
         profiles.len()

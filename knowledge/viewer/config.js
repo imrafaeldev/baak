@@ -19,6 +19,7 @@
     if (wizard) sessionStorage.setItem("baak-config:wizard", "1");
     else wizard = sessionStorage.getItem("baak-config:wizard") === "1";
   } catch (e) { /* sem armazenamento: vale o token da URL */ }
+  const setupGuiado = wizard;
   history.replaceState(null, "", location.pathname);
 
   let estado = null;
@@ -317,6 +318,39 @@
   const urlBanco = document.getElementById("setup-url");
   const exemploBanco = document.querySelector("#setup-exemplo code");
   const ajudaBanco = document.getElementById("setup-ajuda");
+  const etapas = document.getElementById("setup-etapas");
+  const formBanco = document.getElementById("setup-teste");
+  const revisar = document.getElementById("setup-confirmar");
+  let versaoBanco = 0;
+  let testeValido = false;
+
+  function etapaAtual(indice) {
+    if (!setupGuiado) return;
+    document.body.dataset.setupEtapa = String(indice + 1);
+    [...etapas.children].forEach((passo, i) => {
+      if (i === indice) passo.setAttribute("aria-current", "step");
+      else passo.removeAttribute("aria-current");
+    });
+    document.getElementById("setup-perfis").hidden = indice === 0;
+  }
+
+  if (setupGuiado) {
+    etapas.hidden = false;
+    document.getElementById("cf-titulo").textContent = "Configuração inicial do Baak";
+    document.title = "Configuração inicial do Baak";
+    etapaAtual(0);
+    revisar.disabled = true;
+    formBanco.addEventListener("input", () => {
+      versaoBanco++;
+      testeValido = false;
+      revisaoConfirmada = null;
+      revisar.disabled = true;
+      revisar.textContent = "Revisar configuração";
+      document.getElementById("setup-resultado").textContent = "Teste a conexão com os dados atualizados.";
+      document.getElementById("setup-salvar-status").textContent = "";
+      etapaAtual(0);
+    });
+  }
 
   function atualizarExemploBanco() {
     const { exemplo, ajuda } = tipoBanco.selectedOptions[0].dataset;
@@ -329,12 +363,14 @@
   tipoBanco.addEventListener("change", atualizarExemploBanco);
   atualizarExemploBanco();
 
-  document.getElementById("setup-teste").addEventListener("submit", async (event) => {
+  formBanco.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const output = document.getElementById("setup-resultado");
     const button = form.querySelector("button");
+    const versao = versaoBanco;
     button.disabled = true;
+    if (setupGuiado) revisar.disabled = true;
     output.textContent = "Testando conexão…";
     try {
       const tipo = tipoBanco.value;
@@ -344,20 +380,28 @@
         token: document.getElementById("setup-token").value || null,
         manter, tipo,
       });
+      if (versao !== versaoBanco) return;
+      testeValido = true;
+      if (setupGuiado) revisar.disabled = false;
+      etapaAtual(1);
       output.textContent = tipo === "sqlite" && !manter
         ? "Teste concluído. Um arquivo SQLite novo será criado ao abrir o banco."
         : "Conexão verificada.";
     } catch (error) {
+      if (versao !== versaoBanco) return;
+      testeValido = false;
+      etapaAtual(0);
       output.textContent = error.message;
     } finally {
       button.disabled = false;
     }
   });
-  document.getElementById("setup-confirmar").addEventListener("click", async (event) => {
+  revisar.addEventListener("click", async (event) => {
     const output = document.getElementById("setup-salvar-status");
     const button = event.currentTarget;
     const url = urlBanco.value;
     const manter = document.getElementById("setup-manter").checked;
+    if (setupGuiado && !testeValido) return;
     if (!url && !manter) { output.textContent = "Informe a URL do banco antes de confirmar."; return; }
     const anterior = atual;
     const perfis = {};
@@ -375,10 +419,11 @@
     };
     const revisao = JSON.stringify(dados);
     if (revisao !== revisaoConfirmada) {
+      etapaAtual(2);
       revisaoConfirmada = revisao;
       const resumo = Object.entries(perfis).flatMap(([h, papeis]) =>
         Object.entries(papeis).map(([p, v]) => `${h}/${p}: ${v ? v.provedor + "/" + v.modelo : "remover"}`));
-      output.textContent = `Banco: ${manter ? "manter o atual" : dados.tipo}. Perfis: ${resumo.join(", ") || "nenhuma alteração"}. Confira e clique novamente para salvar.`;
+      output.textContent = `Banco: ${manter ? "manter o atual" : dados.tipo}. Perfis: ${resumo.join(", ") || "nenhuma alteração"}. A configuração será usada na próxima abertura do banco. Os dados continuam no banco de origem. Confira antes de confirmar.`;
       button.textContent = "Confirmar e salvar";
       return;
     }
@@ -460,6 +505,8 @@
         document.getElementById("setup-manter-label").hidden = !estadoSetup.configurado;
         if (!estadoSetup.concluido && estadoSetup.pendentes?.length) {
           wizard = false;
+          etapaAtual(2);
+          document.getElementById("setup-banco").hidden = true;
           document.getElementById("setup-confirmar").hidden = true;
           document.getElementById("setup-finalizar").hidden = false;
           document.getElementById("setup-salvar-status").textContent = `Aplique os perfis pendentes: ${estadoSetup.pendentes.join(", ")}.`;
@@ -474,7 +521,7 @@
       await carregar(false);
       montarAbas();
       desenhar();
-      dizer("Escolha um harness. Cada um tem o próprio perfil.");
+      dizer(setupGuiado ? "" : "Escolha um harness. Cada um tem o próprio perfil.");
     } catch (e) {
       dizer("Não foi possível carregar os catálogos de modelos: " + e.message, "erro");
     }

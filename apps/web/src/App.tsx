@@ -18,6 +18,7 @@ export function App() {
   const [authenticated, setAuthenticated] = useState<boolean | undefined>();
   const [message, setMessage] = useState("");
   const [startingDatabase, setStartingDatabase] = useState(false);
+  const [startupFailed, setStartupFailed] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -55,30 +56,41 @@ export function App() {
   useEffect(() => {
     if (bootstrap !== "setup") return;
     let cancelled = false;
+    let continuing = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async (attempt: number) => {
       try {
         const response = await fetch(`/api/health?setup-transition=${Date.now()}`, { cache: "no-store" });
         if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
-          location.reload();
+          if (!cancelled) location.reload();
           return;
         }
       } catch { /* server is switching to the configured database */ }
       if (!cancelled && attempt < 60) timer = setTimeout(() => void check(attempt + 1), 1000);
-      else if (!cancelled) setMessage("Não foi possível iniciar o banco configurado. Confira o terminal e reinicie o Baak.");
+      else if (!cancelled) {
+        setMessage("Não foi possível iniciar o banco configurado. Confira o terminal, reinicie o Baak e volte a esta página.");
+        setStartupFailed(true);
+      }
     };
     const onMessage = async (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "baak-setup-complete") return;
+      if (continuing) return;
+      continuing = true;
       setMessage("Configuração concluída. Iniciando o banco…");
       try {
         const response = await fetch("/api/setup/continuar", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
         });
         if (!response.ok) throw new Error("setup pending");
+        if (cancelled) return;
         setStartingDatabase(true);
         void check(0);
       } catch {
-        setMessage("Não foi possível continuar. Confira a configuração e tente novamente.");
+        continuing = false;
+        if (!cancelled) {
+          setMessage("Não foi possível continuar. Reabra a configuração para tentar novamente.");
+          setStartupFailed(true);
+        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -89,6 +101,7 @@ export function App() {
   if (bootstrap === "setup") return (
     <main className="baak-setup-shell">
       {message && <p className="baak-setup-message" role="status">{message}</p>}
+      {startupFailed && <button type="button" onClick={() => location.reload()}>{T.ui.retry}</button>}
       {!startingDatabase && <iframe ref={frame} className="baak-setup-frame" title="Configuração inicial do Baak" src="/setup?auto=1" />}
     </main>
   );
