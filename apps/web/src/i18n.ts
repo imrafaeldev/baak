@@ -450,8 +450,13 @@ export const T = {
       autor: ["Autor", "Último agente que criou ou atualizou o nó"],
       cobertura: ["Cobertura", "Lacunas: sem domínio, sem apelidos, sem canvas ou ilhado"],
     } as Record<string, [string, string]>,
+    // cada lente explica o que a cor mede, sem sugerir que ela decide a validade (GRA-05)
     lensNote: {
-      cobertura: "A cor mostra a lacuna mais grave do nó; a contagem e o filtro valem para cada lacuna (um nó pode ter várias).",
+      confianca: "A cor combina status e nível de consolidação; não diz por que um item está suspeito nem substitui a revisão. O motivo, a fonte e o prazo ficam nos detalhes.",
+      idade: "Idade é o tempo desde a última validação: um item antigo pode continuar correto e um recente pode estar suspeito.",
+      procedencia: "Mede de que tipo são as fontes (código e documentação contam como verificáveis), não se elas ainda conferem.",
+      autor: "Mostra quem escreveu por último; não é sinal de qualidade nem de validade.",
+      cobertura: "A cor mostra a lacuna mais grave do nó; a contagem e o filtro valem para cada lacuna (um nó pode ter várias). Lacunas não tornam o item inválido.",
     } as Record<string, string>,
     lensBands: {
       consolidated: "consolidado (ativo, nível 3+)",
@@ -807,6 +812,46 @@ export const T = {
       showList: "Mostrar a lista do recorte",
     },
   },
+  // validade, confiança, fonte e prazo, separados (GRA-05)
+  trust: {
+    heading: "Validade, confiança, fonte e prazo",
+    validity: "Validade",
+    confidence: "Confiança",
+    source: "Fonte",
+    lastReview: "Última revisão",
+    nextReview: "Próxima revisão",
+    validityText: {
+      active: "ativo: validado e dentro do prazo",
+      expired: "vencido: o prazo de revisão passou, mas nada contestou o conteúdo",
+      suspect: "suspeito: algo mudou desde a validação",
+      obsolete: "obsoleto: fora de uso, mantido para histórico",
+    } as Record<string, string>,
+    confidenceText: (level: number, streak: number, reviews: number) =>
+      `nível ${fmt(level)} de consolidação (sequência estável ${fmt(streak)}, ${plural(reviews, "revisão", "revisões")})`,
+    confidenceHint: "A confiança cresce com revisões estáveis; ela não diz se o item está válido agora.",
+    sourcesCount: (n: number) => (n ? plural(n, "fonte registrada", "fontes registradas") : "sem fontes registradas"),
+    seeSources: "Ver fontes",
+    lastReviewText: (when: string, by?: string) => (by ? `${when}, por ${by}` : when),
+    nextReviewText: (when: string, ago: string, overdue: boolean) => (overdue ? `${when} (venceu ${ago})` : `${when} (${ago})`),
+    reasons: "Motivos da suspeita",
+    sourceChanged: "Fonte mudou:",
+    neighborChanged: "Vizinho mudou:",
+    sourceDivergence: {
+      changed: (s: string) => `a fonte ${s} mudou desde a validação`,
+      removed: (s: string) => `a fonte ${s} foi removida`,
+      moved: (s: string) => `a fonte ${s} mudou de lugar`,
+    } as Record<string, (s: string) => string>,
+    cause: {
+      "source changed": "(a fonte dele mudou)",
+      "content updated": "(o conteúdo dele foi atualizado)",
+      "revalidated changed": "(foi revalidado como alterado)",
+      "revalidated invalid": "(foi revalidado como inválido)",
+      "possible contradiction": "(possível contradição)",
+    } as Record<string, string>,
+    noReason: "Suspeito sem motivo registrado (marcação antiga): revise as fontes.",
+    evidence: "Ver fontes no grafo",
+    evidenceOf: (title: string) => `Ver as fontes de ${title} no grafo`,
+  },
   panel: {
     label: "Inspector",
     close: "Fechar detalhes",
@@ -886,7 +931,7 @@ export const T = {
     filter: { all: "todos", suspect: "suspeitos", expired: "vencidos" } as Record<string, string>,
     filterLabel: "Mostrar",
     nature: { node: "nó", edge: "relação" } as Record<string, string>,
-    review: (ago: string) => `revisão ${ago}`,
+    review: (ago: string) => `próxima revisão ${ago}`,
     empty: "Nada a revisar.",
   },
   journal: {

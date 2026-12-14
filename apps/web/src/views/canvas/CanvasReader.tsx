@@ -10,13 +10,14 @@ import { type Block, Blocks } from "../../components/CanvasBlocks";
 import { ExportMenu } from "../../components/ExportMenu";
 import { Hl } from "../../components/Highlight";
 import { Icon } from "../../components/Icon";
-import { NodeRef, nodeStatus } from "../../components/NodeRef";
+import { lookupNode, NodeRef, nodeStatus } from "../../components/NodeRef";
+import { SuspicionReasons, suspicionOf } from "../../components/common";
 import { ThemeDialog } from "../../components/ThemePicker";
 import { Async, Notice, CopyButton, announce } from "../../components/ui";
 import { invalidate, useQuery } from "../../data";
 import { ROLE_LABEL, T } from "../../i18n";
 import { useMobile } from "../../layers";
-import { href, navigate, useUrlParam } from "../../router";
+import { href, navigate, nodeHref, useUrlParam } from "../../router";
 import { THEMES, themeName, useTheme } from "../../theme";
 import { stamp } from "../../canvas/reading";
 import { DeepPanel, SectionEvidence } from "./Deep";
@@ -236,16 +237,7 @@ function Reader({
         </summary>
         <ul>
           {suspects.map((n) => (
-            <li key={n} data-no={n}>
-              <NodeRef ctx={ctx} id={n} />
-              {(ctx.nodes?.get(idMap[n] ?? n)?.cycle.divergences ?? []).length > 0 && (
-                <ul className="divergencias">
-                  {(ctx.nodes?.get(idMap[n] ?? n)?.cycle.divergences ?? []).map((d, i) => (
-                    <li key={i}>{d}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
+            <SuspectNode key={n} ctx={ctx} id={n} />
           ))}
         </ul>
         <p className="meta">{D.suspectHint}</p>
@@ -629,5 +621,25 @@ function About({ project, doc, diff }: { project: string; doc: CanvasDoc; diff: 
         <CanvasSources project={project} id={doc.id ?? ""} sources={doc.fontes ?? []} />
       </details>
     </div>
+  );
+}
+
+/**
+ * Nó explicado sob suspeita (GRA-05): separa "a fonte mudou" de "um vizinho mudou" e leva às fontes do nó no grafo,
+ * onde estão o trecho, a última e a próxima revisão.
+ */
+function SuspectNode({ ctx, id }: { ctx: Parameters<typeof NodeRef>[0]["ctx"]; id: string }) {
+  const node = lookupNode(ctx, id);
+  const cur = node?.id ?? id;
+  return (
+    <li data-no={id}>
+      <NodeRef ctx={ctx} id={id} />{" "}
+      <a className="link-evidencia" href={nodeHref(ctx.project, cur)} aria-label={T.trust.evidenceOf(node?.title ?? id)}>
+        {T.trust.evidence}
+      </a>
+      {node && node.cycle.status === "suspect" && (
+        <SuspicionReasons suspicion={suspicionOf(node.cycle)} neighbor={(n) => <NodeRef ctx={ctx} id={n} />} />
+      )}
+    </li>
   );
 }

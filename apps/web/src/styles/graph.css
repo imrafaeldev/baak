@@ -937,6 +937,20 @@ input.switch:focus-visible {
 .inspector .summary {
   color: var(--texto-2);
 }
+/* validade, confiança, fonte e prazo (GRA-05) */
+.fatos-revisao .facts dd {
+  min-width: 0;
+}
+.validade {
+  font-weight: 600;
+}
+.dica-fato {
+  display: block;
+  font-size: 12px;
+}
+.prazo-vencido {
+  font-weight: 600;
+}
 .vazio-inspector {
   margin-top: 20px;
   text-align: center;

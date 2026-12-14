@@ -3,11 +3,11 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { type ReactNode, useContext, useMemo } from "react";
-import type { Source, Status } from "../api";
+import type { Source, Status, SuspectBy } from "../api";
 import { SemanticsContext, type SemanticTerm } from "../canvas/context";
 import { NormativeContext, normativeHtml } from "../canvas/normative";
 import { prepareTerms, findTerms } from "../canvas/semantics";
-import { ROLE_LABEL, sourceKindLabel, statusLabel, T, typeLabel } from "../i18n";
+import { ROLE_LABEL, sourceKindLabel, statusLabel, T, typeLabel, when } from "../i18n";
 import { nodeHref } from "../router";
 import { STATUS_VAR, typeColor } from "../theme";
 
@@ -122,5 +122,62 @@ export function SourceLine({ source }: { source: Source }) {
         </div>
       )}
     </li>
+  );
+}
+
+// ------------------------------------------------------------------ motivo da suspeita (GRA-05)
+
+const DEPENDENCY = "dependency: ";
+
+export interface Suspicion {
+  /** divergências das fontes do próprio item ("a fonte mudou") */
+  source: string[];
+  /** vizinhos que mudaram e propagaram a suspeita ("um vizinho mudou") */
+  neighbors: { id: string; cause?: string; at?: string }[];
+}
+
+/**
+ * Separa a suspeita vinda das fontes do próprio item da que um vizinho propagou. Usa `suspectBy` quando a API o traz;
+ * na fila (só `divergences`), as entradas `dependency: <id>` dizem qual vizinho mudou.
+ */
+export function suspicionOf(cycle: { divergences?: string[]; suspectBy?: SuspectBy[] }): Suspicion {
+  const divergences = cycle.divergences ?? [];
+  const source = divergences.filter((d) => !d.startsWith(DEPENDENCY));
+  const neighbors: Suspicion["neighbors"] = (cycle.suspectBy ?? []).map((s) => ({ id: s.id, cause: s.cause, at: s.at }));
+  for (const d of divergences) {
+    const id = d.slice(DEPENDENCY.length);
+    if (d.startsWith(DEPENDENCY) && !neighbors.some((n) => n.id === id)) neighbors.push({ id });
+  }
+  return { source, neighbors };
+}
+
+/** Divergência da fonte em português ("source changed: repo:caminho" → "a fonte repo:caminho mudou"). */
+export function sourceDivergence(text: string): string {
+  const m = /^source (changed|removed|moved): (.*)$/.exec(text);
+  if (!m) return text;
+  return T.trust.sourceDivergence[m[1]]?.(m[2]) ?? text;
+}
+
+/**
+ * Motivos da suspeita em texto, cada um com o rótulo da sua natureza (fonte mudou ou vizinho mudou), para não depender
+ * de cor. `neighbor` desenha o vizinho como link ou botão (cada tela decide para onde ele leva).
+ */
+export function SuspicionReasons({ suspicion, neighbor }: { suspicion: Suspicion; neighbor: (id: string) => ReactNode }) {
+  if (!suspicion.source.length && !suspicion.neighbors.length) return <p className="motivo-sem">{T.trust.noReason}</p>;
+  return (
+    <ul className="motivos" aria-label={T.trust.reasons}>
+      {suspicion.source.map((d) => (
+        <li key={d}>
+          <span className="motivo-tipo">{T.trust.sourceChanged}</span> {sourceDivergence(d)}
+        </li>
+      ))}
+      {suspicion.neighbors.map((n) => (
+        <li key={n.id}>
+          <span className="motivo-tipo">{T.trust.neighborChanged}</span> {neighbor(n.id)}
+          {n.cause && <> {T.trust.cause[n.cause] ?? n.cause}</>}
+          {n.at && <span className="muted"> · {when(n.at)}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }

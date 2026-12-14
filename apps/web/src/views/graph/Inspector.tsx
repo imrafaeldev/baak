@@ -4,7 +4,7 @@
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type Edge, type Node, type Source, type SourcePreview } from "../../api";
 import { BarsChart, LinesChart, PieChart } from "../../components/Charts";
-import { Markdown, StatusChip, TypeChip, sourceText } from "../../components/common";
+import { Markdown, StatusChip, SuspicionReasons, TypeChip, sourceText, suspicionOf } from "../../components/common";
 import { Icon } from "../../components/Icon";
 import { Async, CopyButton, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
@@ -563,6 +563,7 @@ function GeneralTab({ node }: { node: Node }) {
   return (
     <>
       {node.summary && <p className="summary">{node.summary}</p>}
+      <ReviewFacts item={node} sourcesId={`fontes-${node.id}`} />
       {(st === "expired" || st === "suspect") && (
         <section className="warn revalidar">
           <h3>{T.graph.revalidate}</h3>
@@ -572,16 +573,6 @@ function GeneralTab({ node }: { node: Node }) {
           </pre>
           <CopyButton text={command} label={T.graph.copyCommand} />
           <p className="muted">{T.graph.revalidateHint}</p>
-        </section>
-      )}
-      {(node.cycle.divergences?.length ?? 0) > 0 && (
-        <section className="warn">
-          <h3>{T.panel.whySuspect}</h3>
-          <ul>
-            {node.cycle.divergences!.map((d) => (
-              <li key={d}>{d}</li>
-            ))}
-          </ul>
         </section>
       )}
       {node.details && (
@@ -611,12 +602,6 @@ function GeneralTab({ node }: { node: Node }) {
           <dd>{fmt(inc.length)}</dd>
           <dt>{T.graph.metricOut}</dt>
           <dd>{fmt(out.length)}</dd>
-          <dt>{T.graph.metricLevel}</dt>
-          <dd>{fmt(node.cycle.level)}</dd>
-          <dt>{T.graph.metricNext}</dt>
-          <dd>
-            {when(node.cycle.nextReviewAt)} <span className="muted">({ago(node.cycle.nextReviewAt)})</span>
-          </dd>
         </dl>
         {band && (
           <p className="valor-lente">
@@ -650,7 +635,7 @@ function GeneralTab({ node }: { node: Node }) {
         </section>
       )}
       {node.sources.length > 0 && (
-        <section>
+        <section id={`fontes-${node.id}`} tabIndex={-1}>
           <h3>{T.graph.sources}</h3>
           <ul className="sources">
             {node.sources.map((s, i) => (
@@ -924,8 +909,9 @@ function EdgeDetails({ edge }: { edge: Edge }) {
       </header>
       {edge.description && <p className="summary">{edge.description}</p>}
       <p className="muted">{T.graph.proximityValue(edge.proximity)}</p>
+      <ReviewFacts item={edge} sourcesId={`fontes-${edge.id}`} />
       {edge.sources.length > 0 && (
-        <section>
+        <section id={`fontes-${edge.id}`} tabIndex={-1}>
           <h3>{T.graph.edgeSources}</h3>
           <ul className="sources">
             {edge.sources.map((s, i) => (
@@ -1000,20 +986,63 @@ function GroupDetails({ id }: { id: string }) {
   );
 }
 
+/**
+ * Validade (status e motivo), confiança (consolidação), fonte, última e próxima revisão em linhas separadas, em texto
+ * (GRA-05): vencer o prazo, ficar suspeito e ter pouca consolidação são coisas diferentes.
+ */
+function ReviewFacts({ item, sourcesId }: { item: Node | Edge; sourcesId: string }) {
+  const { idx } = useGraph();
+  const headingId = useId();
+  const c = item.cycle;
+  const st = idx.status.get(item.id) ?? c.status;
+  const last = [...c.history].sort((a, b) => (a.at < b.at ? -1 : 1)).at(-1);
+  const overdue = +new Date(c.nextReviewAt) <= Date.now();
+  const seeSources = () => {
+    const el = document.getElementById(sourcesId);
+    el?.scrollIntoView({ block: "start" });
+    (el?.querySelector<HTMLElement>("a, button") ?? el)?.focus();
+  };
+  return (
+    <section className="fatos-revisao" aria-labelledby={headingId}>
+      <h3 id={headingId}>{T.trust.heading}</h3>
+      <dl className="facts">
+        <dt>{T.trust.validity}</dt>
+        <dd>
+          <span className={`validade st-${st}`}>{T.trust.validityText[st] ?? st}</span>
+          {st === "suspect" && <SuspicionReasons suspicion={suspicionOf(c)} neighbor={(id) => <NodeButton id={id} />} />}
+        </dd>
+        <dt>{T.trust.confidence}</dt>
+        <dd>
+          {T.trust.confidenceText(c.level, c.stableStreak, c.reviews)}
+          <span className="muted dica-fato">{T.trust.confidenceHint}</span>
+        </dd>
+        <dt>{T.trust.source}</dt>
+        <dd>
+          {T.trust.sourcesCount(item.sources.length)}
+          {item.sources.length > 0 && (
+            <>
+              {" "}
+              <button type="button" className="link" onClick={seeSources}>
+                {T.trust.seeSources}
+              </button>
+            </>
+          )}
+        </dd>
+        <dt>{T.trust.lastReview}</dt>
+        <dd>{T.trust.lastReviewText(when(c.validatedAt), last?.by ?? undefined)}</dd>
+        <dt>{T.trust.nextReview}</dt>
+        <dd className={overdue ? "prazo-vencido" : undefined}>{T.trust.nextReviewText(when(c.nextReviewAt), ago(c.nextReviewAt), overdue)}</dd>
+      </dl>
+    </section>
+  );
+}
+
 function Lifecycle({ item }: { item: Node | Edge }) {
   const c = item.cycle;
   return (
     <section>
       <h3>{T.panel.lifecycle}</h3>
       <dl className="facts">
-        <dt>{T.panel.level}</dt>
-        <dd>{T.panel.levelValue(c.level, c.stableStreak, c.reviews)}</dd>
-        <dt>{T.panel.validated}</dt>
-        <dd>{when(c.validatedAt)}</dd>
-        <dt>{T.panel.nextReview}</dt>
-        <dd>
-          {when(c.nextReviewAt)} <span className="muted">({ago(c.nextReviewAt)})</span>
-        </dd>
         <dt>{T.panel.created}</dt>
         <dd>
           {when(c.createdAt)} {T.ui.by(item.provenance.createdBy)}

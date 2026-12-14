@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +78,29 @@ try {
     }),
     stdio: ["pipe", "ignore", "ignore"],
   });
+  // GRA-05: uma fonte de código que muda depois da validação; o dependente fica suspeito por propagação
+  const trust = "grafo-confianca";
+  const root = join(temp, "raiz");
+  mkdirSync(root);
+  writeFileSync(join(root, "regra.txt"), "linha um\nlinha dois\nlinha três\n");
+  execFileSync(baak, ["project", "create", trust, "--root", root, ...db], { stdio: "ignore" });
+  const runTrust = (args, input) => execFileSync(baak, [...args, ...db, "--project", trust, "--by", "test"], {
+    input: input && JSON.stringify(input), stdio: ["pipe", "pipe", "ignore"],
+  });
+  runTrust(["record", "--from-json", "-"], {
+    operations: [
+      { op: "create_node", type: "concept", id: "concept:origem", title: "Origem da regra", summary: "A regra em si.",
+        sources: [{ kind: "code", repo: ".", path: "regra.txt", lines: [1, 2] }] },
+      { op: "create_node", type: "concept", id: "concept:dependente", title: "Dependente da regra", summary: "Usa a regra.", sources: conv },
+      { op: "link", from: "concept:dependente", type: "depends-on", to: "concept:origem", description: "usa a regra" },
+    ],
+  });
+  const trustCanvas = JSON.parse(runTrust(["canvas", "create", "--from-json", "-"], {
+    titulo: "Como a regra é usada", versao: 1, nos: ["concept:origem", "concept:dependente"], fontes: ["conversa:grafo-inv"],
+    blocos: [{ id: "intro", tipo: "markdown", texto: "A regra e quem a usa." }],
+  }).toString()).id;
+  writeFileSync(join(root, "regra.txt"), "linha UM mudou\nlinha dois\nlinha três\n");
+  runTrust(["verify-sources"]);
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
     env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
@@ -311,6 +334,61 @@ try {
     await context.close();
   }
   console.log("OK • GRA-04: Mapa | Lista por teclado com a mesma seleção; nó, relação e fonte pelo inspector; filtro atualiza a lista; paginação com total; movimento reduzido e 200%");
+
+  // ---------------------------------------------------------------- GRA-05: validade, confiança, fonte e prazo
+  for (const [label, options] of [
+    ["escuro", { colorScheme: "dark" }],
+    ["claro, sem cores", { colorScheme: "light", forcedColors: "active" }],
+  ]) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options });
+    if (label !== "escuro") await context.addInitScript(() => localStorage.setItem("baak.tema", "papel"));
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const trustUrl = `${origin}/#/p/${trust}/`;
+    const facts = page.locator(".grafo-inspector .fatos-revisao");
+    // suspeita por vizinho: o dependente aponta a origem que mudou, sem dizer que a própria fonte mudou
+    await page.goto(trustUrl + "graph?sel=concept:dependente");
+    await facts.getByText("suspeito: algo mudou desde a validação").waitFor();
+    assert.deepEqual(await facts.locator("dt").allTextContents(), ["Validade", "Confiança", "Fonte", "Última revisão", "Próxima revisão"]);
+    const reasons = facts.getByRole("list", { name: "Motivos da suspeita" });
+    assert.deepEqual(await reasons.locator(".motivo-tipo").allTextContents(), ["Vizinho mudou:"]);
+    await reasons.getByText("(a fonte dele mudou)").waitFor();
+    assert.ok(await reasons.getByText("Vizinho mudou:").isVisible(), `motivo visível (${label})`);
+    // suspeita pela fonte: a origem diz qual fonte mudou e leva a ela
+    await reasons.getByRole("button", { name: "Origem da regra" }).click();
+    await page.waitForFunction(() => new URLSearchParams(location.hash.split("?")[1]).get("sel") === "concept:origem");
+    assert.deepEqual(await facts.getByRole("list", { name: "Motivos da suspeita" }).locator(".motivo-tipo").allTextContents(), ["Fonte mudou:"]);
+    await facts.getByText("a fonte .:regra.txt mudou desde a validação").waitFor();
+    await facts.getByText("1 fonte registrada").waitFor();
+    await facts.getByRole("button", { name: "Ver fontes" }).click();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Ver trecho");
+    await page.keyboard.press("Enter");
+    await page.locator(".grafo-inspector .estado-fonte").getByText("alterada").waitFor();
+    // a relação propagada também separa os motivos e diz que não tem fonte própria
+    await page.goto(trustUrl + `graph?sel=${encodeURIComponent("concept:dependente|depends-on|concept:origem")}`);
+    await facts.getByText("sem fontes registradas").waitFor();
+    assert.deepEqual(await facts.getByRole("list", { name: "Motivos da suspeita" }).locator(".motivo-tipo").allTextContents(), ["Vizinho mudou:"]);
+    // a legenda da lente Confiança explica o que a cor mede, sem decidir a validade
+    await page.locator(".grafo-lateral").getByLabel("Lente").selectOption("confianca");
+    await page.locator(".grafo-lateral").getByText(/^A cor combina status e nível de consolidação; não diz por que/).waitFor();
+    // o canvas associado separa os motivos e leva às fontes de cada nó no grafo
+    await page.goto(trustUrl + `canvas/${trustCanvas}`);
+    await page.locator("#apoio-suspeito summary").click();
+    const evidence = page.getByRole("link", { name: "Ver as fontes de Origem da regra no grafo" });
+    assert.equal(decodeURIComponent(await evidence.getAttribute("href")), `#/p/${trust}/graph?sel=concept:origem`);
+    const support = page.locator("#apoio-suspeito");
+    await support.getByText("a fonte .:regra.txt mudou desde a validação").waitFor();
+    assert.deepEqual((await support.locator(".motivo-tipo").allTextContents()).sort(), ["Fonte mudou:", "Vizinho mudou:"]);
+    // a fila separa os dois motivos e o prazo
+    await page.goto(trustUrl + "pending");
+    const queue = page.locator(".lista");
+    await queue.getByText("Fonte mudou:").first().waitFor();
+    assert.equal(await queue.getByText("Fonte mudou:").count(), 1);
+    assert.equal(await queue.getByText("Vizinho mudou:").count(), 2);
+    await queue.getByText(/^próxima revisão /).first().waitFor();
+    await context.close();
+  }
+  console.log("OK • GRA-05: fonte mudou × vizinho mudou no nó, na relação, no canvas e na fila; caminho à fonte; validade, confiança, fonte e prazos separados; tema escuro, claro e cores forçadas");
 
 } finally {
   await browser?.close();

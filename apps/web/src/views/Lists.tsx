@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import type { JournalEntry } from "../api";
-import { StatusChip } from "../components/common";
+import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common";
 import { Async, Empty, List, ListItem, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { useApi } from "../data";
 import { ago, clock, day, natureLabel, operationLabel, T, when } from "../i18n";
@@ -49,11 +49,12 @@ export function PendingView({ project }: { project: string }) {
                         }
                         title={p.title}
                       >
-                        {p.divergences?.map((d) => (
-                          <span key={d} className="texto-alerta">
-                            {d}
-                          </span>
-                        ))}
+                        {p.status === "suspect" && (
+                          <SuspicionReasons
+                            suspicion={suspicionOf(p)}
+                            neighbor={(id) => <span className="motivo-vizinho">{items.find((x) => x.id === id)?.title ?? id}</span>}
+                          />
+                        )}
                       </ListItem>
                     ))}
                   </List>

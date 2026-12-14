@@ -1067,6 +1067,29 @@ a.cartao:hover {
   color: var(--st-suspeito);
 }
 
+/* motivos da suspeita (GRA-05): a natureza vem em texto, a cor só reforça */
+.motivos {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.motivos li {
+  padding-left: 8px;
+  border-left: 3px solid var(--st-suspeito);
+}
+.motivo-tipo {
+  font-weight: 600;
+}
+.motivo-sem {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+
 /* filtro por chips com "todos/nenhum" */
 .filtro {
   margin: 0 0 14px;
