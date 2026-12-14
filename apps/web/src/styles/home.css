@@ -340,3 +340,19 @@ a.projeto-cartao code {
     min-height: 44px;
   }
 }
+
+/* PRO-01: catálogo vazio com caminho acionável */
+.sem-projetos { display: grid; gap: 0.75rem; text-align: left; max-width: 46rem; margin: 0 auto; }
+.sem-projetos h2, .sem-projetos h3, .sem-projetos p { margin: 0; }
+.sem-projetos-opcoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.sem-projetos-opcoes li { border: 1px solid var(--borda-controle); border-radius: 0.5rem; padding: 0.75rem; display: grid; gap: 0.4rem; }
+.sem-projetos-cmd { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.sem-projetos-cmd code { overflow-wrap: anywhere; }
+.sem-projetos-notas { margin: 0; padding-left: 1.2rem; font-size: 0.9em; }
+
+/* IA-01: ponto de partida do Início */
+.in-atalhos { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.in-atalho { display: grid; gap: 2px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: var(--raio); color: inherit; text-decoration: none; }
+.in-atalho:hover { background: var(--sup-2); }
+.in-atalho strong { display: inline-flex; gap: 6px; align-items: center; }
+.in-saude { margin: 0; }

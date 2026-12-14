@@ -8,7 +8,7 @@ import { Loading, Notice, ScreenHeader, Sheet, Failure } from "../../components/
 import { useQuery } from "../../data";
 import { T } from "../../i18n";
 import { openSheet, useMobile } from "../../layers";
-import { setParams, setSearchTerm, useUrlList, useUrlParam } from "../../router";
+import { href, setParams, setSearchTerm, useUrlList, useUrlParam } from "../../router";
 import { Facets, facetLabel } from "./Facets";
 import { Featured } from "./Featured";
 import {
@@ -177,6 +177,16 @@ export function SearchView({ project }: { project: string }) {
           {S.hint}
         </span>
       </form>
+      <p className="pb-escopo muted">
+        {S.scope(project)} · {S.scopeFilters}
+        {active > 0
+          ? FACETS.filter((f) => selection[f].length)
+              .map((f) => `${S.facet[f]}: ${selection[f].map((v) => facetLabel(f, v, domains)).join(", ")}`)
+              .join("; ")
+          : S.scopeNone}
+        {" · "}
+        <a href={href(project, "graph")}>{S.scopeLocate}</a>
+      </p>
       <div className="pb-corpo">
         <div className="pb-facetas" role="region" aria-label={S.filtersFor}>
           {mobile && (

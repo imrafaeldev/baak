@@ -299,11 +299,36 @@ export function lastProject(): string | undefined {
 const LIST_STATE = "baak.lista";
 const listKey = (project: string, view: string) => `${LIST_STATE}:${project}:${view}`;
 
+const trailKey = (project: string) => `baak.trilha:${project}`;
+
+/** Última trilha aberta no Grafo (id e passo), por projeto e por navegador, para o Início oferecer retomada. */
+function rememberTrail(route: Route) {
+  if (!route.project || route.view !== "graph") return;
+  const t = route.query.get("t");
+  if (!t) return;
+  try {
+    localStorage.setItem(trailKey(route.project), JSON.stringify({ t, passo: route.query.get("passo") ?? "1" }));
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
+export function lastTrail(project: string): { t: string; passo: string } | null {
+  try {
+    const raw = localStorage.getItem(trailKey(project));
+    const v = raw ? (JSON.parse(raw) as { t?: unknown; passo?: unknown }) : null;
+    return v && typeof v.t === "string" ? { t: v.t, passo: typeof v.passo === "string" ? v.passo : "1" } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Guarda, por projeto e tela, os parâmetros do índice vigente (busca, facetas, filtros, seleção do Grafo) na sessão.
  * Detalhes (`arg`) e a Configuração, que não é do projeto, não entram.
  */
 export function saveListState(route: Route) {
+  rememberTrail(route);
   if (!route.project || route.arg || route.view === "config" || route.view === "projects") return;
   try {
     const q = route.query.toString();

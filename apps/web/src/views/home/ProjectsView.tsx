@@ -1,7 +1,7 @@
 // Tela Projetos (home.html do viewer): um cartão por projeto com totais, indicadores e trilhas.
 import { useEffect, useState } from "react";
 import { download, savedProjects } from "../../snapshots";
-import { Async, ScreenHeader } from "../../components/ui";
+import { Async, CopyButton, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
 import { fmt, T } from "../../i18n";
 import { href } from "../../router";
@@ -35,12 +35,7 @@ export function ProjectsView() {
         of={projects}
         loading={P.loading}
         empty={(list) => list.length === 0}
-        emptyText={
-          <>
-            {P.emptyBefore}
-            <code>{P.emptyCommand}</code>.
-          </>
-        }
+        emptyText={<NoProjects onRefresh={() => void projects.reload()} />}
       >
         {(list) => (
           <ul className="cartoes">
@@ -93,6 +88,42 @@ export function ProjectsView() {
           </ul>
         )}
       </Async>
+    </div>
+  );
+}
+
+function NoProjects({ onRefresh }: { onRefresh: () => void }) {
+  const options = [
+    [P.emptyCreateTitle, P.emptyCreateText, P.emptyCreateCommand],
+    [P.emptyImportTitle, P.emptyImportText, P.emptyImportCommand],
+  ] as const;
+  return (
+    <div className="sem-projetos">
+      <h2>{P.emptyTitle}</h2>
+      <p>{P.emptyIntro}</p>
+      <ul className="sem-projetos-opcoes">
+        {options.map(([title, text, command]) => (
+          <li key={title}>
+            <h3>{title}</h3>
+            <p className="muted">{text}</p>
+            <div className="sem-projetos-cmd">
+              <code>{command}</code>
+              <CopyButton text={command} label={P.emptyCopy} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ul className="muted sem-projetos-notas">
+        <li>{P.emptyDuplicate}</li>
+        <li>{P.emptyRoot}</li>
+        <li>{P.emptyOffline}</li>
+      </ul>
+      <p>
+        {P.emptyRefresh}{" "}
+        <button className="botao" type="button" onClick={onRefresh}>
+          {P.emptyRefreshButton}
+        </button>
+      </p>
     </div>
   );
 }

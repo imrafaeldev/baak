@@ -1,0 +1,100 @@
+// PRO-01, IA-01 e SEA-03: entrada em instalação vazia, ponto de partida do Início e escopo das buscas. Run from the
+// repository root after building baak-cli and the web app.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright";
+
+const temp = mkdtempSync(join(tmpdir(), "baak-entrada-"));
+const db = ["--database-url", "sqlite:" + join(temp, "test.db")];
+const baak = "target/debug/baak";
+const socket = createServer().listen(0, "127.0.0.1");
+await once(socket, "listening");
+const addr = `127.0.0.1:${socket.address().port}`;
+socket.close();
+const origin = `http://${addr}`;
+const run = (project, args) => execFileSync(baak, [...args, ...db, "--project", project, "--by", "test"], { stdio: ["pipe", "pipe", "ignore"] });
+
+let server;
+let browser;
+try {
+  server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
+    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    stdio: "ignore",
+  });
+  for (let n = 0; n < 50; n++) {
+    if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break;
+    await sleep(100);
+  }
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+
+  // PRO-01: zero projetos mostram as duas opções, o que o comando recusa e como atualizar
+  await page.goto(`${origin}/#/`);
+  await page.getByRole("heading", { name: "Nenhum projeto nesta instalação ainda" }).waitFor();
+  await page.getByRole("heading", { name: "Criar um projeto novo" }).waitFor();
+  await page.getByRole("heading", { name: "Importar um projeto existente" }).waitFor();
+  await page.getByText("baak project create <nome> --root .", { exact: true }).waitFor();
+  await page.getByText("baak import data/<projeto>", { exact: true }).waitFor();
+  assert.ok(await page.getByText("project already exists").count(), "duplicidade explicada");
+  assert.ok(await page.getByText("não confere se a pasta existe").count(), "raiz explicada sem prometer validação");
+  assert.equal(await page.getByRole("button", { name: "Copiar comando" }).count(), 2);
+  assert.equal(await page.getByRole("button", { name: /Disponibilizar offline/ }).count(), 0, "download nunca confundido com cadastro");
+
+  // um projeto: a lista atualiza sem recarregar a página
+  execFileSync(baak, ["project", "create", "ent-vazio", ...db], { stdio: "ignore" });
+  await page.getByRole("button", { name: "Atualizar a lista" }).click();
+  await page.getByRole("link", { name: "Abrir o projeto ent-vazio" }).waitFor();
+  assert.equal(await page.getByText("Nenhum projeto nesta instalação ainda").count(), 0);
+
+  // IA-01: projeto vazio explica como adicionar e leva à administração
+  await page.goto(`${origin}/#/p/ent-vazio/home`);
+  await page.getByRole("heading", { name: "Por onde começar" }).waitFor();
+  await page.getByText("ainda não tem conhecimento registrado").waitFor();
+  assert.match(await page.getByRole("link", { name: "Para ligar um agente, veja Administração local." }).getAttribute("href"), /#\/admin$/);
+
+  // projeto com itens: atalhos, saúde e acesso ao Diário preservando as métricas
+  execFileSync(baak, ["project", "create", "ent-cheio", ...db], { stdio: "ignore" });
+  run("ent-cheio", ["add-node", "--type", "concept", "--id", "concept:gateway", "--title", "Gateway de pagamento",
+    "--summary", "Passa as cobranças ao provedor externo.", "--source", "conversation:ent", "--no-domain"]);
+  await page.goto(`${origin}/#/p/ent-cheio/home`);
+  await page.getByRole("heading", { name: "Por onde começar" }).waitFor();
+  assert.match(await page.getByRole("link", { name: /Buscar no projeto/ }).getAttribute("href"), /\/p\/ent-cheio\/search$/);
+  assert.match(await page.getByRole("link", { name: /Explorar o grafo/ }).getAttribute("href"), /\/p\/ent-cheio\/graph$/);
+  await page.getByText("Nada vencido nem suspeito.").waitFor();
+  assert.equal(await page.getByText("ainda não tem conhecimento registrado").count(), 0);
+  await page.getByRole("link", { name: "Ver tudo no Diário" }).waitFor();
+  await page.getByRole("list", { name: "Últimos 7 dias" }).waitFor();
+
+  // retomada de trilha: o Grafo lembra a última trilha e passo do projeto
+  await page.goto(`${origin}/#/p/ent-cheio/graph?t=trilha-x&passo=3`);
+  await page.waitForFunction(() => localStorage.getItem("baak.trilha:ent-cheio"));
+  assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem("baak.trilha:ent-cheio"))), { t: "trilha-x", passo: "3" });
+
+  // SEA-03: busca do projeto com escopo e facetas ativas; uma correspondência vira uma representação navegável
+  await page.goto(`${origin}/#/p/ent-cheio/search?q=gateway`);
+  await page.getByText("1 resultado para “gateway”").waitFor();
+  await page.getByText("Escopo: todo o projeto ent-cheio").waitFor();
+  await page.getByText("sem filtros").waitFor();
+  assert.equal(await page.locator(".pb-dest-titulo a").count(), 1, "um resultado, uma representação navegável");
+  assert.equal(await page.locator(".pb-lista > li").count(), 0, "o destaque não se repete na lista");
+  await page.goto(`${origin}/#/p/ent-cheio/search?q=gateway&natureza=node`);
+  await page.getByText(/Filtros ativos: Natureza: Nós/).waitFor();
+  assert.equal(await page.getByRole("searchbox", { name: "Buscar em todo o projeto" }).count(), 1);
+
+  // o campo do Grafo localiza no mapa aberto, com nome diferente do da Busca
+  await page.goto(`${origin}/#/p/ent-cheio/graph`);
+  await page.getByRole("combobox", { name: "Localizar no grafo aberto" }).waitFor();
+  assert.equal(await page.getByRole("searchbox", { name: "Buscar em todo o projeto" }).count(), 0);
+
+  console.log("OK • entrada: catálogo vazio, ponto de partida do Início e escopo das buscas");
+} finally {
+  await browser?.close();
+  server?.kill();
+  rmSync(temp, { recursive: true, force: true });
+}

@@ -1,12 +1,12 @@
 // Tela Início (inicio.html do viewer): atividade recente do projeto a partir de `GET /api/projects/{p}/home`.
 import type { ReactNode } from "react";
-import type { HomeData } from "../../api";
+import type { HomeData, Project } from "../../api";
 import { BarsChart } from "../../components/Charts";
 import { Icon } from "../../components/Icon";
 import { Async, Notice, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
 import { fmt, natureLabel, T } from "../../i18n";
-import { href, legacyHref } from "../../router";
+import { adminHref, href, lastTrail, legacyHref } from "../../router";
 import { DaysChart } from "./DaysChart";
 import { dayName, groupByDay, variation, verbs, type Recent } from "./model";
 import "../../styles/home.css";
@@ -15,6 +15,8 @@ const H = T.home;
 
 export function HomeView({ project }: { project: string }) {
   const home = useApi("home", project);
+  const summaries = useApi("projects");
+  const summary = summaries.data?.find((p) => p.name === project);
   const data = home.data;
   return (
     <div className="pagina inicio">
@@ -35,18 +37,25 @@ export function HomeView({ project }: { project: string }) {
         }
       />
       <Async of={home} loading={H.loading}>
-        {(d) => <Dashboard project={project} data={d} />}
+        {(d) => <Dashboard project={project} data={d} summary={summary} />}
       </Async>
     </div>
   );
 }
 
-function Dashboard({ project, data }: { project: string; data: HomeData }) {
+function Dashboard({ project, data, summary }: { project: string; data: HomeData; summary?: Project }) {
   const today = data.generatedAt.slice(0, 10);
   const total = data.byDay.reduce((t, x) => t + x.events, 0);
+  const items = data.totals.nodes + data.totals.edges + data.totals.canvases;
   return (
     <div className="in-conteudo">
-      {total === 0 && <Notice live>{H.noWrites(data.days)}</Notice>}
+      <Start project={project} summary={summary} empty={items === 0} />
+      {total === 0 && items === 0 && (
+        <Notice live>
+          {H.emptyProject} <a href={adminHref}>{H.emptyProjectHow}</a>
+        </Notice>
+      )}
+      {total === 0 && items > 0 && <Notice live>{H.quietProject(data.totals.nodes)}</Notice>}
       <Kpis week={data.week} />
       <Card title={H.byDay(data.days)}>
         <DaysChart days={data.byDay} today={today} />
@@ -79,8 +88,58 @@ function Dashboard({ project, data }: { project: string; data: HomeData }) {
         <a className="in-ver-todas" href={href(project, "graph", undefined, { mud: "7d" })}>
           {H.weekOnGraph}
         </a>
+        <a className="in-ver-todas" href={href(project, "journal")}>
+          {H.allActivity}
+        </a>
       </Card>
     </div>
+  );
+}
+
+function Start({ project, summary, empty }: { project: string; summary?: Project; empty: boolean }) {
+  const remembered = lastTrail(project);
+  const trails = summary?.trails ?? [];
+  const trail = trails.find((t) => t.id === remembered?.t) ?? (empty ? undefined : trails[0]);
+  const step = trail && remembered?.t === trail.id ? remembered.passo : undefined;
+  const health = [
+    summary?.overdue ? H.healthOverdue(summary.overdue) : "",
+    summary?.suspect ? H.healthSuspect(summary.suspect) : "",
+    summary?.openChanges ? H.healthChanges(summary.openChanges) : "",
+  ].filter(Boolean);
+  const shortcuts = [
+    [href(project, "search"), H.startSearch, H.startSearchHint, "lupa"],
+    [href(project, "graph"), H.startExplore, H.startExploreHint, "rede"],
+    [href(project, "pending"), H.startReview, H.startReviewHint, "alerta"],
+  ] as const;
+  return (
+    <section className="in-cartao in-comecar" aria-labelledby="in-comecar-t">
+      <h2 id="in-comecar-t">{H.start}</h2>
+      <ul className="in-atalhos">
+        {shortcuts.map(([to, label, hint, icon]) => (
+          <li key={to}>
+            <a className="in-atalho" href={to}>
+              <strong>
+                <Icon name={icon} />
+                {label}
+              </strong>
+              <small className="muted">{hint}</small>
+            </a>
+          </li>
+        ))}
+        {trail && (
+          <li>
+            <a className="in-atalho" href={href(project, "graph", undefined, { t: trail.id, passo: step ?? "1" })}>
+              <strong>{step ? H.resumeTrail(trail.title, step) : H.startTrail(trail.title)}</strong>
+              <small className="muted">{H.trailsHint}</small>
+            </a>
+          </li>
+        )}
+      </ul>
+      <p className="in-saude" role="status" aria-label={H.health}>
+        <span className="muted">{H.health}: </span>
+        {health.length === 0 ? H.healthOk : health.join(" · ")}
+      </p>
+    </section>
   );
 }
 
