@@ -370,3 +370,5 @@
 
 /* SEA-03: escopo e filtros ativos sempre à vista */
 .pb-escopo { margin: 0 0 8px; font-size: 0.9em; overflow-wrap: anywhere; }
+/* UI-03: link dentro do texto não depende só da cor */
+.pb-escopo a { text-decoration: underline; text-underline-offset: 2px; }

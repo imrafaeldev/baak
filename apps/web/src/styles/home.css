@@ -311,6 +311,10 @@ a.projeto-cartao code {
   max-width: 640px;
   margin-inline: auto;
 }
+/* UI-03: a tabela da figura rola dentro da própria região (focável) em vez de cortar a 320 CSS px */
+.inicio .in-cartao .g-dados .tabela {
+  overflow-x: auto;
+}
 
 @media (max-width: 767px) {
   .inicio .tela-cab-txt {

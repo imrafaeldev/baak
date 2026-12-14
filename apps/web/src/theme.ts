@@ -57,13 +57,22 @@ export function applyTheme(id: string = storedTheme()): string {
   return theme;
 }
 
+let themeFrame = 0;
+
 export function setTheme(id: string) {
   try {
     localStorage.setItem(KEY, id);
   } catch {
     /* sem armazenamento: vale só nesta sessão */
   }
+  const root = document.documentElement;
+  root.classList.add("baak-trocando-tema");
   applyTheme(id);
+  // Deixa texto, fundo e borda chegarem juntos ao primeiro quadro do novo tema.
+  cancelAnimationFrame(themeFrame);
+  themeFrame = requestAnimationFrame(() => {
+    themeFrame = requestAnimationFrame(() => root.classList.remove("baak-trocando-tema"));
+  });
 }
 
 const subscribe = (cb: () => void) => {

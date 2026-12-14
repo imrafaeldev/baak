@@ -39,6 +39,13 @@ a:hover {
   outline: 2px solid var(--foco);
   outline-offset: 2px;
 }
+
+.baak-trocando-tema,
+.baak-trocando-tema *,
+.baak-trocando-tema *::before,
+.baak-trocando-tema *::after {
+  transition: none !important;
+}
 code,
 kbd,
 .mono {
