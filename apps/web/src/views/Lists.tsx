@@ -4,7 +4,7 @@ import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common"
 import { fetchReviewable, ReviewHandoff, type Reviewable } from "../components/ReviewHandoff";
 import { Async, Empty, List, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { invalidate, useApi, useQuery } from "../data";
-import { ago, clock, day, natureLabel, operationLabel, statusLabel, T, when } from "../i18n";
+import { ago, clock, day, localZone, natureLabel, operationLabel, statusLabel, T, when } from "../i18n";
 import { href, nodeHref, setParams, useUrlNumber, useUrlParam } from "../router";
 
 const PENDING_FILTERS = ["all", "suspect", "expired"] as const;
@@ -52,7 +52,9 @@ export function PendingView({ project }: { project: string }) {
                   </p>
                 )}
                 {shown.length === 0 ? (
-                  <Empty>{T.pending.empty}</Empty>
+                  <Empty action={items.length > 0 && <button type="button" onClick={() => setFilter("all")}>{T.pending.clearFilter}</button>}>
+                    {items.length ? T.pending.emptyFiltered : T.pending.empty}
+                  </Empty>
                 ) : (
                   <List>
                     {shown.map((p, index) => (
@@ -209,7 +211,7 @@ export function JournalView({ project }: { project: string }) {
       </div>
       {entries.data && (
         <section className="diario-cobertura" aria-label={J.coverage}>
-          <p>{period ? J.range(when(periodStart(period)), ZONE) : J.rangeAll(ZONE)}</p>
+          <p>{period ? J.range(when(periodStart(period)), localZone) : J.rangeAll(localZone)}</p>
           <p role="status">
             <strong>{J.loaded(loaded.length)}</strong> · {truncated ? J.truncated(loaded.length) : J.complete}
             {truncated && limit < JOURNAL_MAX && (
@@ -248,7 +250,6 @@ export function JournalView({ project }: { project: string }) {
 const JOURNAL_PAGE = 500;
 /** teto do servidor (`routes/api.rs`: `limit.min(5000)`) */
 const JOURNAL_MAX = 5000;
-const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
 
 /** Início do período relativo (`24h`, `7d`, `30d`) no relógio do navegador; o servidor aplica o mesmo recorte. */
 function periodStart(period: string): string {
@@ -294,7 +295,7 @@ function JournalList({ project, entries }: { project: string; entries: JournalEn
               const target = journalHref(project, e);
               return (
                 <li key={`${e.at}-${e.id}-${i}`}>
-                  <time dateTime={e.at} title={`${when(e.at)} (${ZONE})`}>
+                  <time dateTime={e.at} title={`${when(e.at)} (${localZone})`}>
                     {clock(e.at)}
                   </time>
                   <span className={`op op-${e.operation}`}>{operationLabel(e.operation)}</span>

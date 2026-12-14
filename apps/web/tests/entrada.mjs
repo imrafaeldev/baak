@@ -57,6 +57,8 @@ try {
   await page.getByRole("heading", { name: "Por onde começar" }).waitFor();
   await page.getByText("ainda não tem conhecimento registrado").waitFor();
   assert.match(await page.getByRole("link", { name: "Para ligar um agente, veja Administração local." }).getAttribute("href"), /#\/admin$/);
+  await page.goto(`${origin}/#/p/ent-vazio/search`);
+  await page.getByRole("status").filter({ hasText: "Ainda não há itens para buscar neste projeto." }).waitFor();
 
   // projeto com itens: atalhos, saúde e acesso ao Diário preservando as métricas
   execFileSync(baak, ["project", "create", "ent-cheio", ...db], { stdio: "ignore" });
@@ -70,6 +72,14 @@ try {
   assert.equal(await page.getByText("ainda não tem conhecimento registrado").count(), 0);
   await page.getByRole("link", { name: "Ver tudo no Diário" }).waitFor();
   await page.getByRole("list", { name: "Últimos 7 dias" }).waitFor();
+  const recentTime = page.locator(".in-recentes time").first();
+  await recentTime.waitFor();
+  const timestamp = await recentTime.getAttribute("datetime");
+  const recentTitle = await recentTime.getAttribute("title");
+  await page.getByRole("link", { name: "Ver tudo no Diário" }).click();
+  const journalTime = page.locator(`.diario time[datetime="${timestamp}"]`).first();
+  await journalTime.waitFor();
+  assert.equal(await journalTime.getAttribute("title"), recentTitle, "Início e Diário usam a mesma data e fuso");
 
   // retomada de trilha: o Grafo lembra a última trilha e passo do projeto
   await page.goto(`${origin}/#/p/ent-cheio/graph?t=trilha-x&passo=3`);

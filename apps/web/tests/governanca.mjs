@@ -112,6 +112,14 @@ try {
     assert.ok(!page.url().includes("estado="), page.url());
     await row("gov-base").waitFor();
 
+    // UI-02: filtro sem correspondência diz isso uma vez e oferece limpar, sem confundir com Roadmap vazio
+    await page.goto(`${roadmap}?vista=lista&estado=cancelada`);
+    await page.getByRole("status").filter({ hasText: "Nenhuma Change passa nos filtros." }).waitFor();
+    assert.equal(await page.getByText("Este projeto ainda não tem Changes.").count(), 0);
+    await page.getByRole("button", { name: "Limpar filtros" }).click();
+    await row("gov-base").waitFor();
+    assert.ok(!page.url().includes("estado="), page.url());
+
     // a linha continua disponível e usa os mesmos rótulos
     await page.getByRole("group", { name: "Forma de leitura do Roadmap" }).getByRole("button", { name: "Linha" }).click();
     await page.locator('.rm-cartao[data-id="gov-base"]').getByText("dependências atendidas").waitFor();
@@ -174,6 +182,11 @@ try {
     const page = await context.newPage();
     page.on("pageerror", (e) => failures.push(e.message));
     page.setDefaultTimeout(10000);
+    // UI-02: aba sem itens distingue filtro vazio de fila vazia e volta a mostrar todos
+    await page.goto(`${origin}/#/p/${project}/pending?status=expired`);
+    await page.getByText("Nenhum item da fila corresponde a este filtro.").waitFor();
+    await page.getByRole("button", { name: "Mostrar todos os itens" }).click();
+    assert.ok(!page.url().includes("status=expired"), page.url());
     await page.goto(`${origin}/#/p/${project}/pending`);
     const queue = page.locator(".lista");
     await queue.locator("li.fila-item").first().waitFor();

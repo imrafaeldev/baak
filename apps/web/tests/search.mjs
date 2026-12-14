@@ -45,7 +45,20 @@ export async function checkSearch(browser, origin, project) {
     assert.equal(await page.getByText("Grafo durável", { exact: true }).count(), 0);
     await page.unroute(match);
     await retry.click();
-    await report.filter({ hasText: `0 resultados para “${failedTerm}”` }).waitFor();
+    await page.getByRole("status").filter({ hasText: `Nenhum resultado para “${failedTerm}”.` }).waitFor();
+    assert.equal(await report.count(), 0, "o vazio é anunciado uma vez");
+    await page.getByRole("button", { name: "Remover os filtros" }).click();
+    await page.waitForURL((url) => !url.hash.includes("natureza="));
+
+    await search("Grafo durável");
+    const loaded = (url) => url.pathname === `/api/projects/${project}/search` && url.searchParams.get("q") === "Grafo durável";
+    await page.route(loaded, (route) => route.fulfill({ status: 503, json: { error: { message: "Falha de atualização" } } }));
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    await page.getByRole("alert").filter({ hasText: "Mostrando os últimos dados carregados" }).waitFor();
+    await report.filter({ hasText: "Grafo durável" }).waitFor();
+    await page.unroute(loaded);
+    await retry.click();
+    await retry.waitFor({ state: "hidden" });
     console.log("OK • histórico da Busca, retorno ao filtro e recuperação de HTTP 503");
   } finally {
     await context.close();

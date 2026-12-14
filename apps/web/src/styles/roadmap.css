@@ -66,6 +66,7 @@
 .rm-proxima:hover { text-decoration: underline; text-underline-offset: 4px; background: none; }
 .rm-status { margin: 12px 0; color: var(--texto-2); text-align: center; }
 .rm-status:empty { display: none; }
+.rm-limpar { margin: -4px 0 12px; text-align: center; }
 
 /* ------------------------------------------------------------------ a linha */
 .rm-raias { margin: 0 calc(-1 * max(24px, env(safe-area-inset-left))); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab;
@@ -256,7 +257,7 @@
 @media (max-width: 767px) {
   .rm-raiz { -webkit-tap-highlight-color: transparent; }
   .rm-corpo { --rm-borda: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); display: flex; flex-direction: column; padding: 0 var(--rm-borda) calc(210px + env(safe-area-inset-bottom)); }
-  .rm-vista { order: 0; } .rm-capitulos { order: 1; } .rm-foco { order: 2; } .rm-status { order: 3; } .rm-raias, .rm-l { order: 4; }
+  .rm-vista { order: 0; } .rm-capitulos { order: 1; } .rm-foco { order: 2; } .rm-status, .rm-limpar { order: 3; } .rm-raias, .rm-l { order: 4; }
   .rm-filtros { order: 6; } .rm-legenda { order: 7; } .rm-cab { order: 8; }
 
   /* capítulos: seletor de cenas no topo */

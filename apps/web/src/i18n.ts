@@ -86,6 +86,7 @@ export const T = {
   },
   errors: {
     title: "Não foi possível carregar.",
+    refresh: "Não foi possível atualizar. Mostrando os últimos dados carregados.",
     offline: "Sem conexão com o servidor e sem resposta guardada para esta tela.",
     offlineHint: "Conecte-se e tente de novo.",
     "not-found": "Não encontrado.",
@@ -213,8 +214,8 @@ export const T = {
     noBase: "sem escritas na semana anterior",
     same: "igual à semana anterior",
     delta: (pct: number) => `${pct > 0 ? "+" : "−"}${fmt(Math.abs(pct))}% vs. semana anterior`,
-    byDay: (days: number) => `Escritas por dia · ${plural(days, "dia", "dias")}`,
-    byDayLabel: (days: number) => `Escritas por dia nos últimos ${plural(days, "dia", "dias")}`,
+    byDay: (days: number) => `Escritas por dia (UTC) · ${plural(days, "dia", "dias")}`,
+    byDayLabel: (days: number) => `Escritas por dia em UTC nos últimos ${plural(days, "dia", "dias")}`,
     writesSeries: "Escritas",
     daysSummary: (days: number, total: number, peak: number, day: string) =>
       `Escritas por dia nos últimos ${plural(days, "dia", "dias")}: ${fmt(total)} no total, pico de ${fmt(peak)} em ${day}.`,
@@ -232,6 +233,7 @@ export const T = {
     openTask: (name: string) => `Abrir a tarefa ${name}`,
     recent: "Últimas mudanças",
     noRecent: "Nenhuma escrita nos últimos dias.",
+    zone: (zone: string) => `Dias e horários no fuso ${zone}.`,
     removed: "removido",
     weekOnGraph: "Ver as mudanças da semana no grafo",
     today: "Hoje",
@@ -916,6 +918,7 @@ export const T = {
     total: (n: number, q: string) => (q ? `${fmt(n)} ${n === 1 ? "resultado" : "resultados"} para “${q}”` : `${fmt(n)} ${n === 1 ? "item" : "itens"} no projeto`),
     nothing: (q: string) => `Nenhum resultado para “${q}”.`,
     nothingFiltered: "Nenhum resultado com os filtros escolhidos.",
+    empty: "Ainda não há itens para buscar neste projeto.",
     activeFilters: "Há filtros ativos. ",
     removeFilters: "Remover os filtros",
     partial: "Nenhum resultado com todos os termos. ",
@@ -958,6 +961,8 @@ export const T = {
     nature: { node: "nó", edge: "relação" } as Record<string, string>,
     review: (ago: string) => `próxima revisão ${ago}`,
     empty: "Nada a revisar.",
+    emptyFiltered: "Nenhum item da fila corresponde a este filtro.",
+    clearFilter: "Mostrar todos os itens",
     reviewOpen: (title: string) => `Revisar ${title}`,
     reviewClose: "Fechar a revisão",
     notInQueue: (id: string) => `${id} não está mais na fila desta visão: já foi revisado, saiu do filtro ou não existe.`,
@@ -1399,6 +1404,7 @@ export const T = {
     loading: "Carregando o roadmap…",
     empty: "Este projeto ainda não tem Changes.",
     noMatch: "Nenhuma Change passa nos filtros.",
+    clearFilters: "Limpar filtros",
     inFilters: (n: number) => `${plural(n, "Change", "Changes")} nos filtros.`,
     cycles: "Há dependências cíclicas; as Changes afetadas aparecem ao final. Revise o cadastro.",
     noPhase: "Sem fase",
@@ -2139,6 +2145,10 @@ export const natureLabel = (n: string) => NATURE_LABEL[n] ?? n;
 export const changeStateLabel = (s: string) => T.changes.states[s] ?? dashes(s);
 
 // ------------------------------------------------------------------ datas
+
+export const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
+const dateKey = new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit" });
+export const localDay = (iso: string) => dateKey.format(new Date(iso));
 
 export function when(iso?: string | null): string {
   if (!iso) return "";

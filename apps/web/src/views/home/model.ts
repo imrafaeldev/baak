@@ -1,6 +1,6 @@
 // Partes puras da tela Início (inicio.js do viewer): variação semanal, nome do dia, agrupamento e verbos.
 import type { HomeData } from "../../api";
-import { operationLabel, T } from "../../i18n";
+import { localDay, operationLabel, T } from "../../i18n";
 
 export type Recent = HomeData["recent"][number];
 
@@ -23,7 +23,7 @@ export const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}
 
 const DAY_MS = 86_400_000;
 
-/** Nome do dia relativo a `today` (AAAA-MM-DD, UTC): "Hoje", "Ontem" ou "seg, 24/11". */
+/** Nome do dia relativo a `today` (ambos AAAA-MM-DD no mesmo fuso): "Hoje", "Ontem" ou "seg, 24/11". */
 export function dayName(day: string, today: string): string {
   if (day === today) return T.home.today;
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
@@ -31,11 +31,11 @@ export function dayName(day: string, today: string): string {
   return `${T.home.weekdays[new Date(`${day}T00:00:00Z`).getUTCDay()]}, ${shortDay(day)}`;
 }
 
-/** Itens recentes agrupados por dia (UTC), na ordem recebida (mais recentes primeiro). */
+/** Itens recentes agrupados pelo dia local, na ordem recebida (mais recentes primeiro). */
 export function groupByDay(items: Recent[]): { day: string; items: Recent[] }[] {
   const days = new Map<string, Recent[]>();
   for (const item of items) {
-    const day = item.last.slice(0, 10);
+    const day = localDay(item.last);
     days.set(day, [...(days.get(day) ?? []), item]);
   }
   return [...days].map(([day, list]) => ({ day, items: list }));

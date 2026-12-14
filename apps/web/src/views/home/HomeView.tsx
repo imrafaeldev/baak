@@ -5,7 +5,7 @@ import { BarsChart } from "../../components/Charts";
 import { Icon } from "../../components/Icon";
 import { Async, Notice, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
-import { fmt, natureLabel, T } from "../../i18n";
+import { clock, fmt, localDay, localZone, natureLabel, T, when } from "../../i18n";
 import { adminHref, href, lastTrail, legacyHref } from "../../router";
 import { DaysChart } from "./DaysChart";
 import { dayName, groupByDay, variation, verbs, type Recent } from "./model";
@@ -84,7 +84,7 @@ function Dashboard({ project, data, summary }: { project: string; data: HomeData
         </Card>
       </div>
       <Card title={H.recent}>
-        <Recents project={project} items={data.recent} today={today} />
+        <Recents project={project} items={data.recent} today={localDay(data.generatedAt)} />
         <a className="in-ver-todas" href={href(project, "graph", undefined, { mud: "7d" })}>
           {H.weekOnGraph}
         </a>
@@ -209,13 +209,14 @@ function Recents({ project, items, today }: { project: string; items: Recent[]; 
   if (items.length === 0) return <p className="in-vazio">{H.noRecent}</p>;
   return (
     <div className="in-recentes">
+      <p className="in-fuso">{H.zone(localZone)}</p>
       {groupByDay(items).map(({ day, items: list }) => (
         <div className="in-dia" key={day}>
           <h3>{dayName(day, today)}</h3>
           <ul>
             {list.map((it) => {
               const nature = natureLabel(it.nature) + (it.type && it.nature !== "canvas" ? ` · ${it.type}` : "");
-              const meta = [verbs(it.operations), nature, it.by, `${it.last.slice(11, 16)}Z`].filter(Boolean).join(" · ");
+              const meta = [verbs(it.operations), nature, it.by].filter(Boolean).join(" · ");
               return (
                 <li key={`${it.nature}-${it.id}`} className={`in-item in-${it.nature}`}>
                   {it.link && !it.removed ? (
@@ -223,7 +224,12 @@ function Recents({ project, items, today }: { project: string; items: Recent[]; 
                   ) : (
                     <span className="in-removido">{`${it.title} (${H.removed})`}</span>
                   )}
-                  <small>{meta}</small>
+                  <small>
+                    {meta} ·{" "}
+                    <time dateTime={it.last} title={`${when(it.last)} (${localZone})`}>
+                      {clock(it.last)}
+                    </time>
+                  </small>
                 </li>
               );
             })}

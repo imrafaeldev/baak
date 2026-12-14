@@ -74,13 +74,13 @@ export function Loading({ what = T.ui.loading }: { what?: string }) {
   );
 }
 
-export function Failure({ error, retry }: { error: Error | ApiError; retry?: () => void }) {
+export function Failure({ error, retry, retained }: { error: Error | ApiError; retry?: () => void; retained?: boolean }) {
   const hint = "hint" in error ? error.hint : undefined;
   return (
     <div className="estado falha" role="alert">
       <Icon name="alerta" />
       <div>
-        <strong>{T.errors.title}</strong> <span>{error.message}</span>
+        <strong>{retained ? T.errors.refresh : T.errors.title}</strong> <span>{error.message}</span>
         {hint && <p className="dica">{hint}</p>}
       </div>
       {retry && (
@@ -92,10 +92,10 @@ export function Failure({ error, retry }: { error: Error | ApiError; retry?: () 
   );
 }
 
-export function Empty({ children = T.ui.empty, action }: { children?: ReactNode; action?: ReactNode }) {
+export function Empty({ children = T.ui.empty, action, live }: { children?: ReactNode; action?: ReactNode; live?: boolean }) {
   return (
     <div className="estado vazio">
-      <p>{children}</p>
+      <p role={live ? "status" : undefined}>{children}</p>
       {action}
     </div>
   );
@@ -135,7 +135,7 @@ export function Async<T>({
   }
   return (
     <>
-      {of.error && <Failure error={of.error} retry={of.reload} />}
+      {of.error && <Failure error={of.error} retry={of.reload} retained />}
       {empty?.(of.data) ? <Empty>{emptyText}</Empty> : children(of.data)}
     </>
   );

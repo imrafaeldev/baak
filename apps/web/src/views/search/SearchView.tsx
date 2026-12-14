@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type SearchReport } from "../../api";
 import { Icon } from "../../components/Icon";
-import { Loading, Notice, ScreenHeader, Sheet, Failure } from "../../components/ui";
+import { Empty, Loading, Notice, ScreenHeader, Sheet, Failure } from "../../components/ui";
 import { useQuery } from "../../data";
 import { T } from "../../i18n";
 import { openSheet, useMobile } from "../../layers";
@@ -201,10 +201,10 @@ export function SearchView({ project }: { project: string }) {
           </Sheet>
         </div>
         <section className="pb-centro" aria-busy={main.loading || main.refreshing}>
-          {report && <p className="pb-total" role="status">{S.total(total, term)}</p>}
-          {main.error && <Failure error={main.error} retry={main.reload} />}
+          {report && total > 0 && <p className="pb-total" role={report.partial || main.error ? undefined : "status"}>{S.total(total, term)}</p>}
+          {main.error && <Failure error={main.error} retry={main.reload} retained={!!report} />}
           {!report && !main.error && <Loading what={S.loading} />}
-          {report && <Warning report={report} term={term} filtered={hasFilters(selection)} onClear={clearFilters} />}
+          {report && <Warning report={report} term={term} filtered={hasFilters(selection)} onClear={clearFilters} live={!main.error} />}
           {featured && (
             <Featured
               project={project}
@@ -233,10 +233,11 @@ export function SearchView({ project }: { project: string }) {
 }
 
 /** Aviso sobre o resultado: nada encontrado (com como remover os filtros) ou só parte dos termos. */
-function Warning({ report, term, filtered, onClear }: { report: SearchReport; term: string; filtered: boolean; onClear: () => void }) {
-  if (!report.total && (term || filtered)) {
+function Warning({ report, term, filtered, onClear, live }: { report: SearchReport; term: string; filtered: boolean; onClear: () => void; live: boolean }) {
+  if (!report.total) {
+    if (!term && !filtered) return <Empty live={live}>{S.empty}</Empty>;
     return (
-      <Notice tone="atencao" live>
+      <Notice tone="atencao" live={live}>
         <p>{term ? S.nothing(term) : S.nothingFiltered}</p>
         {filtered && (
           <p>
@@ -251,7 +252,7 @@ function Warning({ report, term, filtered, onClear }: { report: SearchReport; te
   }
   if (report.partial && report.total) {
     return (
-      <Notice tone="atencao" live>
+      <Notice tone="atencao" live={live}>
         <p>
           {S.partial}
           {report.missingTerms.length ? (

@@ -389,6 +389,13 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
         <p className="rm-status" role="status" aria-live="polite">
           {status}
         </p>
+        {filtered && visible.length === 0 && (
+          <p className="rm-limpar">
+            <button type="button" onClick={() => setFilter([])}>
+              {R.clearFilters}
+            </button>
+          </p>
+        )}
         {listView ? (
           <List items={visible} selected={selected} nowId={now?.id} onOpen={openFromList} />
         ) : (
