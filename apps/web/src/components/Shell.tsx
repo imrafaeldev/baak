@@ -8,8 +8,8 @@ import { T, when } from "../i18n";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
 import {
-  contextualOrigin, href, navigate, parseHash, projectsHref, rememberProject, restoreRoutePosition,
-  returnToOrigin, routePlace, type Route,
+  contextualOrigin, href, navigate, parseHash, projectSwitchHref, projectsHref, rememberProject, restoreRoutePosition,
+  returnToOrigin, routePlace, saveListState, type Route,
 } from "../router";
 import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
 import { Icon } from "./Icon";
@@ -23,6 +23,8 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
 
   // troca de tela: fecha folhas e diálogos, volta ao topo, leva o foco ao conteúdo e anuncia a tela
   const place = routePlace(route);
+  // estado de lista por projeto (NAV-02): cada troca de parâmetro do índice fica guardada para a volta pelo seletor
+  useEffect(() => saveListState(route), [route]);
   useEffect(() => {
     resetLayers();
     document.title = T.app.title([screen?.label ?? (project ? "" : T.nav.projects), route.arg ?? "", project ?? ""]);
@@ -119,7 +121,7 @@ function ProjectPicker({ route }: { route: Route }) {
       className="projeto"
       value={project}
       aria-label={T.app.project}
-      onChange={(e) => navigate(href(e.target.value, route.view === "projects" ? "home" : route.view))}
+      onChange={(e) => navigate(projectSwitchHref(e.target.value, route))}
     >
       {(names.includes(project) ? names : [project, ...names]).map((n) => (
         <option key={n} value={n}>

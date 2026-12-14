@@ -18,6 +18,7 @@ const baak = "target/debug/baak";
 const project = "nav-return";
 const node = "concept:gateway";
 const task = "nav-demo";
+const other = "nav-other";
 const socket = createServer().listen(0, "127.0.0.1");
 await once(socket, "listening");
 const addr = `127.0.0.1:${socket.address().port}`;
@@ -33,6 +34,7 @@ let server;
 let browser;
 try {
   execFileSync(baak, ["project", "create", project, ...db], { stdio: "ignore" });
+  execFileSync(baak, ["project", "create", other, ...db], { stdio: "ignore" });
   run(["add-node", "--type", "concept", "--id", node, "--title", "Gateway", "--summary", "Nó para testar o retorno.",
     "--source", "conversation:nav-test", "--no-domain", "--task", task]);
   const canvases = [];
@@ -149,7 +151,23 @@ try {
   await page.goto(projectUrl + "graph");
   assert.equal(await page.getByRole("heading", { level: 1, name: "Grafo" }).count(), 1);
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1");
+  // NAV-02: a troca de projeto não leva consulta nem id; voltar pelo seletor restaura a consulta do projeto
+  await page.goto(projectUrl + "search?q=gateway&tipos=concept");
+  const picker = page.getByRole("combobox", { name: "Projeto" });
+  await picker.selectOption(other);
+  await page.waitForFunction((p) => location.hash.startsWith(`#/p/${p}/`), other);
+  assert.equal(await hash(), `#/p/${other}/search`);
+  await page.getByRole("combobox", { name: "Projeto" }).selectOption(project);
+  await page.waitForFunction((p) => location.hash.startsWith(`#/p/${p}/`), project);
+  assert.equal(await hash(), `#/p/${project}/search?q=gateway&tipos=concept`);
+  await page.goto(projectUrl + `canvas/${canvases[0]}`);
+  await page.getByRole("combobox", { name: "Projeto" }).selectOption(other);
+  await page.waitForFunction((p) => location.hash.startsWith(`#/p/${p}/`), other);
+  assert.equal(await hash(), `#/p/${other}/canvas`);
+  await page.goBack();
+  await page.waitForFunction((p) => location.hash.startsWith(`#/p/${p}/canvas/`), project);
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

@@ -282,6 +282,41 @@ export function lastProject(): string | undefined {
   }
 }
 
+// ------------------------------------------------------------------ troca de projeto (NAV-02)
+
+const LIST_STATE = "baak.lista";
+const listKey = (project: string, view: string) => `${LIST_STATE}:${project}:${view}`;
+
+/**
+ * Guarda, por projeto e tela, os parâmetros do índice vigente (busca, facetas, filtros, seleção do Grafo) na sessão.
+ * Detalhes (`arg`) e a Configuração, que não é do projeto, não entram.
+ */
+export function saveListState(route: Route) {
+  if (!route.project || route.arg || route.view === "config" || route.view === "projects") return;
+  try {
+    const q = route.query.toString();
+    if (q) sessionStorage.setItem(listKey(route.project, route.view), q);
+    else sessionStorage.removeItem(listKey(route.project, route.view));
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
+/**
+ * Endereço ao trocar para `project` a partir de `from`: a mesma tela, mas sempre o índice (um id de outro projeto
+ * ficaria órfão), com o estado que essa tela tinha quando se esteve em `project` nesta sessão. Nada de `from` passa.
+ */
+export function projectSwitchHref(project: string, from: Route): string {
+  const view = from.view === "projects" ? "home" : from.view;
+  let saved = "";
+  try {
+    saved = sessionStorage.getItem(listKey(project, view)) ?? "";
+  } catch {
+    /* sem armazenamento */
+  }
+  return `${href(project, view)}${saved ? `?${saved}` : ""}`;
+}
+
 /** `#sel=…&c=…` (estado do grafo do viewer, sem `/` no começo) → o endereço do grafo no projeto dado. */
 export function legacyTarget(hash: string, project: string): string | undefined {
   const raw = hash.replace(/^#/, "");
