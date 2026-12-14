@@ -13,12 +13,14 @@ import { changeEntry } from "./api";
 import { noteResponse } from "./offline";
 import { localSearch } from "./searchOffline";
 import * as db from "./replica";
-import { same, reconcile, type Mutation, type Pending, type Row } from "./merge";
+import { same, reconcile, type Mutation, type Pending, type Receipt, type Row } from "./merge";
 
 export interface Snapshot {
   database: string;
   cursor: number;
   queue: Pending[];
+  /** confirmações do servidor, as mais recentes primeiro (EDT-04) */
+  receipts?: Receipt[];
   contracts: Row[];
   journal: Row[];
   specs: Row;
@@ -541,6 +543,18 @@ export async function decide(project: string, item: Pending, choices?: Record<st
   schedule(project);
 }
 
+/**
+ * Vocabulário estável dos estados de uma escrita (EDT-04). "rascunho" é o formulário ainda fora da fila;
+ * "fila" foi guardada neste dispositivo; "enviada" saiu para o servidor sem resposta; "confirmada" só depois do
+ * "applied" do servidor (recibo); "falhou" e "conflito" pedem decisão de quem editou.
+ */
+export type WriteState = "rascunho" | "fila" | "enviada" | "confirmada" | "falhou" | "conflito";
+export function pendingState(p: Pending): WriteState {
+  if (p.conflicts?.length) return "conflito";
+  if (p.error) return "falhou";
+  return p.sent ? "enviada" : "fila";
+}
+
 function schedule(project: string) {
   const job = running.get(key(project));
   void (job ?? Promise.resolve())
@@ -699,6 +713,9 @@ export function refreshSnapshot(project: string): Promise<void> {
       await pull();
       let retry = false;
       const outcomes = new Map<string, Row>(results.map(({ id, result }: Row) => [id, result]));
+      // "confirmada" só nasce aqui, da resposta "applied" do servidor, na mesma transação que tira a operação da fila
+      const receipts: Receipt[] = [];
+      const at = new Date().toISOString();
       await db.updateQueue(k, (items) =>
         items.flatMap((item): Pending[] => {
           const { op } = item;
@@ -706,6 +723,8 @@ export function refreshSnapshot(project: string): Promise<void> {
           if (!result) return [item];
           if (result.status === "applied") {
             dirty = true;
+            const { operationId, entity, entityId, action } = op;
+            receipts.push({ operationId, entity, entityId, action, at, revision: result.revision });
             return [];
           }
           if (result.status === "blocked" || result.status === "retry") {
@@ -715,6 +734,7 @@ export function refreshSnapshot(project: string): Promise<void> {
           if (result.status === "conflict" && before !== cursor) return [{ op }];
           return [{ op, error: result.error?.message ?? "Edição inválida" }];
         }),
+        () => receipts,
       );
       changed(project);
       if (retry) throw Error("Aguardando confirmação");

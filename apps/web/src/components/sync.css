@@ -74,3 +74,69 @@
 .baak-sync label:has(select) {
   grid-template-columns: minmax(0, 1fr);
 }
+/* estados de escrita (EDT-04): o texto carrega o significado; a cor e a forma só reforçam */
+.baak-sync .estado-escrita,
+.baak-sync-indicador {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--line, #68758a);
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.baak-sync .dica {
+  color: var(--texto-2, #aab4c5);
+  font-size: 0.86rem;
+  margin-block: 0.3rem;
+}
+.baak-sync h3 {
+  font-size: 1rem;
+  margin-block: 1rem 0.4rem;
+}
+.baak-sync .recibos ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.baak-sync-indicador {
+  background: var(--sup-1, #20293a);
+  color: inherit;
+  cursor: pointer;
+  min-height: 2.25rem;
+  padding-inline: 0.7rem;
+  font: inherit;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.baak-sync-indicador .ponto {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+}
+:is(.baak-sync .estado-escrita, .baak-sync-indicador)[data-estado="confirmada"] {
+  border-color: var(--ok, #34d399);
+}
+.baak-sync-indicador[data-estado="confirmada"] .ponto {
+  background: var(--ok, #34d399);
+  border-color: var(--ok, #34d399);
+}
+:is(.baak-sync .estado-escrita, .baak-sync-indicador):is([data-estado="falhou"], [data-estado="conflito"]) {
+  border-color: var(--perigo, #fb7185);
+  border-style: dashed;
+}
+:is(.baak-sync .estado-escrita, .baak-sync-indicador):is([data-estado="fila"], [data-estado="enviada"], [data-estado="rascunho"]) {
+  border-style: dotted;
+}
+@media (max-width: 767px) {
+  .baak-sync-indicador {
+    max-width: 9rem;
+  }
+}

@@ -1,11 +1,13 @@
-import { same, type Pending, type Row } from "./merge";
+import { same, type Pending, type Receipt, type Row } from "./merge";
 
 const tables = ["nodes", "edges", "tasks", "documents", "contracts", "journal", "specs"];
-const stores = ["projects", "outbox", "drafts", "leases", ...tables];
+// `receipts`: operações que o servidor confirmou (EDT-04). Só a resposta "applied" do push grava aqui, na mesma
+// transação que tira a operação da fila, para que duas abas leiam o mesmo estado depois de recarregar.
+const stores = ["projects", "outbox", "drafts", "leases", "receipts", ...tables];
 let database: Promise<IDBDatabase> | undefined;
 function open() {
   return (database ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open("baak-offline-v1", 3);
+    const req = indexedDB.open("baak-offline-v1", 4);
     req.onupgradeneeded = (event) => {
       const db = req.result;
       for (const name of stores) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
@@ -92,6 +94,7 @@ export async function load(key: string) {
   const tx = (await open()).transaction(stores);
   const meta = tx.objectStore("projects").get(key);
   const queue = tx.objectStore("outbox").get(key);
+  const receipts = tx.objectStore("receipts").get(key);
   const req = tables.map((t) => tx.objectStore(t).getAll(range(key)));
   await done(tx);
   if (!meta.result) return;
@@ -104,6 +107,7 @@ export async function load(key: string) {
     journal: journal.reverse(),
     specs: Object.fromEntries(specs),
     queue: queue.result ?? [],
+    receipts: receipts.result ?? [],
   };
 }
 export async function delta(
@@ -156,14 +160,29 @@ export async function delta(
   };
   await done(tx);
 }
-export async function updateQueue(key: string, change: (items: Pending[]) => Pending[]) {
-  const tx = (await open()).transaction("outbox", "readwrite");
+/** Recibos guardados por projeto: os mais recentes primeiro. */
+export const RECEIPTS = 20;
+export async function updateQueue(
+  key: string,
+  change: (items: Pending[]) => Pending[],
+  confirmed?: () => Receipt[],
+) {
+  const tx = (await open()).transaction(confirmed ? ["outbox", "receipts"] : "outbox", "readwrite");
   const store = tx.objectStore("outbox");
   const req = store.get(key);
   req.onsuccess = () => {
     const items = change(req.result ?? []);
     if (items.length) store.put(items, key);
     else store.delete(key);
+    const fresh = confirmed?.() ?? [];
+    if (!fresh.length) return;
+    const receipts = tx.objectStore("receipts");
+    const old = receipts.get(key);
+    old.onsuccess = () => {
+      const ids = new Set(fresh.map((r) => r.operationId));
+      const kept = ((old.result ?? []) as Receipt[]).filter((r) => !ids.has(r.operationId));
+      receipts.put([...fresh, ...kept].slice(0, RECEIPTS), key);
+    };
   };
   await done(tx);
 }
@@ -184,6 +203,7 @@ export async function clearClean(account: string) {
     draft.onsuccess = () => {
       if (queue.result || draft.result) return;
       tx.objectStore("projects").delete(key);
+      tx.objectStore("receipts").delete(key);
       for (const table of tables) tx.objectStore(table).delete(range(key));
     };
     await done(tx);

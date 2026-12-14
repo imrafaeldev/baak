@@ -83,7 +83,7 @@ try {
   await click("Salvar localmente");
   await dialog.getByText("Salvo neste dispositivo.").waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator(".baak-edit").filter({ hasText: "1" }).click();
+  await page.locator(".baak-sync-indicador").filter({ hasText: "1 aguarda envio" }).click();
   await push("update", before, { title: "Título remoto", details: "Detalhes de outro agente" });
   await context.setOffline(false);
   await dialog.getByText("Alterações simultâneas").waitFor();

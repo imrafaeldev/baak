@@ -16,6 +16,17 @@ export interface Pending {
   conflicts?: string[];
   remote?: Row | null;
 }
+/** Operação que o servidor confirmou ("applied"): só existe depois da resposta do push. */
+export interface Receipt {
+  operationId: string;
+  entity: string;
+  entityId: string;
+  action: Mutation["action"];
+  /** quando a confirmação chegou a este dispositivo (ISO) */
+  at: string;
+  /** versão do projeto informada pelo servidor */
+  revision?: number;
+}
 const object = (x: any): x is Row => x !== null && typeof x === "object" && !Array.isArray(x);
 export function same(a: any, b: any): boolean {
   if (a === b) return true;

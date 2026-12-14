@@ -4,6 +4,7 @@ import {
   decide,
   download,
   key,
+  pendingState,
   queue,
   read,
   records,
@@ -11,11 +12,70 @@ import {
   syncProblem,
   uuid,
   type Snapshot,
+  type WriteState,
 } from "../snapshots";
 import { draft, get } from "../replica";
-import { difference, type Mutation, type Pending, type Row } from "../merge";
+import { difference, type Mutation, type Pending, type Receipt, type Row } from "../merge";
 import { invalidate } from "../data";
+import { when } from "../i18n";
+import { href, nodeHref } from "../router";
 import "./sync.css";
+
+// Vocabulário visível e estável dos estados de uma escrita (EDT-04): o mesmo no indicador, na fila e nos recibos.
+const STATES: Record<WriteState, { label: string; hint: string }> = {
+  rascunho: { label: "Rascunho local", hint: "Só neste formulário; ainda não entrou na fila de envio." },
+  fila: { label: "Aguarda envio", hint: "Guardada neste dispositivo; vai ao projeto quando houver conexão." },
+  enviada: {
+    label: "Enviada, aguarda confirmação",
+    hint: "O servidor ainda não confirmou; não compartilhe como publicada.",
+  },
+  confirmada: { label: "Confirmada no projeto", hint: "O servidor aplicou; já está disponível no projeto." },
+  falhou: { label: "Falhou", hint: "O servidor recusou. Corrija ou descarte a edição." },
+  conflito: { label: "Conflito", hint: "Outra pessoa mudou os mesmos campos. Escolha qual versão fica." },
+};
+function StateTag({ state }: { state: WriteState }) {
+  return (
+    <span className="estado-escrita" data-estado={state}>
+      {STATES[state].label}
+    </span>
+  );
+}
+const actionNames: Record<Mutation["action"], string> = { create: "criação", update: "alteração", delete: "remoção" };
+/** Onde ver o registro depois de confirmado (nada quando ele deixou de existir). */
+function receiptHref(project: string, r: Receipt): string | undefined {
+  if (r.action === "delete" && !["nodes", "edges", "tasks", "changes", "specs"].includes(r.entity)) return;
+  switch (r.entity) {
+    case "nodes":
+    case "edges":
+      return nodeHref(project, r.entityId);
+    case "canvases":
+      return href(project, "canvas", r.entityId);
+    case "tasks":
+      return href(project, "tasks", r.entityId);
+    case "changes":
+    case "specs":
+    case "workflow":
+      return href(project, "changes", r.entityId);
+  }
+}
+/** Resumo do indicador "Sincronização": o estado mais urgente primeiro. */
+function summary(items: Pending[], draft: boolean, online: boolean, issue: string): { text: string; state?: WriteState } {
+  const count: Record<string, number> = {};
+  for (const p of items) count[pendingState(p)] = (count[pendingState(p)] ?? 0) + 1;
+  const n = (k: WriteState, one: string, many: string) => `${count[k]} ${count[k] === 1 ? one : many}`;
+  if (count.conflito) return { text: n("conflito", "em conflito", "em conflito"), state: "conflito" };
+  if (count.falhou) return { text: n("falhou", "falhou", "falharam"), state: "falhou" };
+  const waiting = (count.fila ?? 0) + (count.enviada ?? 0);
+  if (waiting) {
+    const text = count.fila
+      ? n("fila", "aguarda envio", "aguardam envio")
+      : n("enviada", "aguarda confirmação", "aguardam confirmação");
+    return { text: (online ? "" : "Sem rede · ") + text, state: count.fila ? "fila" : "enviada" };
+  }
+  if (draft) return { text: STATES.rascunho.label, state: "rascunho" };
+  if (issue) return { text: "Sincronização com problema" };
+  return { text: "Tudo confirmado", state: "confirmada" };
+}
 
 const labels: Record<string, string> = {
   nodes: "Nó",
@@ -207,15 +267,31 @@ function mutation(f: Form): Mutation {
   return { entity, entityId: id, action, patch, base, operationId: uuid(), dependencies: [] };
 }
 
-function Resolution({ item, project, edit }: { item: Pending; project: string; edit: (form: Form) => void }) {
+function Resolution({
+  item,
+  project,
+  edit,
+  blocked,
+}: {
+  item: Pending;
+  project: string;
+  edit: (form: Form) => void;
+  blocked: boolean;
+}) {
   const [choices, choose] = useState<Record<string, "local" | "remote">>({});
   const { op, remote, conflicts } = item;
+  const state = pendingState(item);
   return (
-    <article>
+    <article data-estado={state}>
       <strong>
-        {labels[op.entity]} · {op.entityId}
+        {labels[op.entity]} · {actionNames[op.action]} · {op.entityId}
       </strong>
-      <p>{item.error ?? (item.sent ? "Aguardando confirmação" : "Pendente")}</p>
+      <p>
+        <StateTag state={state} /> {item.error && <span>{item.error}</span>}
+      </p>
+      <p className="dica">
+        {blocked && state === "fila" ? "Espera outra pendência desta fila que falhou." : STATES[state].hint}
+      </p>
       {conflicts
         ?.filter((path) => path !== "registro")
         .map((path) => {
@@ -286,9 +362,12 @@ export function SyncCenter({ project }: { project: string }) {
   // navegador devolve o foco ao botão que o abriu
   const [open, setOpen] = useState(false);
   useLayer("sync", open, () => dialog.current?.close());
-  const show = () => {
-    dialog.current?.showModal();
+  const queueHeading = useRef<HTMLHeadingElement>(null);
+  const show = (focusQueue = false) => {
+    if (!dialog.current?.open) dialog.current?.showModal();
     setOpen(true);
+    // o indicador abre o mesmo diálogo, já na fila: não há uma segunda lista de pendências
+    if (focusQueue) requestAnimationFrame(() => queueHeading.current?.focus());
   };
   const [snapshot, set] = useState<Snapshot>();
   const [message, say] = useState("");
@@ -405,6 +484,9 @@ export function SyncCenter({ project }: { project: string }) {
     };
   }, [project]);
   const items = snapshot?.queue ?? [];
+  const receipts = snapshot?.receipts ?? [];
+  const failed = new Set(items.filter((p) => p.error).map((p) => p.op.operationId));
+  const status = summary(items, !!f, online, issue);
   const rows = snapshot && f ? records(snapshot, f.entity) : [];
   const removalAction = f?.action === "delete" ? removal[f.entity] : undefined;
   const start = (entity: string, action: Form["action"]) =>
@@ -422,10 +504,23 @@ export function SyncCenter({ project }: { project: string }) {
   };
   return (
     <>
-      <button className="baak-edit" aria-haspopup="dialog" onClick={show}>
-        Editar{items.length ? " · " + items.length : ""}
-        {issue || items.some((i) => i.error) ? " !" : ""}
+      <button className="baak-edit" aria-haspopup="dialog" onClick={() => show()}>
+        Editar
       </button>
+      {(snapshot || f) && (
+        <button
+          type="button"
+          className="baak-sync-indicador"
+          data-estado={status.state}
+          aria-haspopup="dialog"
+          aria-label={"Sincronização: " + status.text}
+          title={issue || undefined}
+          onClick={() => show(true)}
+        >
+          <span aria-hidden="true" className="ponto" />
+          {status.text}
+        </button>
+      )}
       <dialog className="baak-sync" ref={dialog} aria-labelledby={titleId} onClose={() => setOpen(false)}>
         <div className="sync-bar">
           <h2 id={titleId}>{project} · Edição local</h2>
@@ -460,9 +555,36 @@ export function SyncCenter({ project }: { project: string }) {
                 Exportar pendências
               </button>
             </div>
+            <h3 ref={queueHeading} tabIndex={-1}>
+              Fila de sincronização
+            </h3>
+            {!items.length && <p className="dica">Nada aguarda envio neste dispositivo.</p>}
             {items.map((p) => (
-              <Resolution key={p.op.operationId} project={project} item={p} edit={update} />
+              <Resolution
+                key={p.op.operationId}
+                project={project}
+                item={p}
+                edit={update}
+                blocked={p.op.dependencies.some((id) => failed.has(id))}
+              />
             ))}
+            {receipts.length > 0 && (
+              <details className="recibos" open={!items.length}>
+                <summary>Confirmadas recentemente ({receipts.length})</summary>
+                <ul>
+                  {receipts.map((r) => {
+                    const link = receiptHref(project, r);
+                    return (
+                      <li key={r.operationId}>
+                        <StateTag state="confirmada" /> {labels[r.entity] ?? r.entity} · {actionNames[r.action]} ·{" "}
+                        {link ? <a href={link}>{r.entityId}</a> : <code>{r.entityId}</code>}{" "}
+                        <time dateTime={r.at}>{when(r.at)}</time>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
             {!f ? (
               <button onClick={() => start("nodes", "create")}>Nova edição</button>
             ) : (
@@ -486,7 +608,9 @@ export function SyncCenter({ project }: { project: string }) {
                     }
                     await queue(project, op, f.replace);
                     reset();
-                    say("Salvo neste dispositivo.");
+                    say(
+                      "Salvo neste dispositivo. Aguarda envio: só fica disponível no projeto quando aparecer como confirmada.",
+                    );
                   });
                 }}
               >
@@ -510,6 +634,9 @@ export function SyncCenter({ project }: { project: string }) {
                     {removal[f.entity] && <option value="delete">{removal[f.entity].label}</option>}
                   </select>
                 </div>
+                <p className="dica">
+                  <StateTag state="rascunho" /> {STATES.rascunho.hint}
+                </p>
                 {f.entity === "specs" && (
                   <p>
                     Edite os deltas no contrato da Change. A aprovação e a consolidação continuam no fluxo do Baak.
