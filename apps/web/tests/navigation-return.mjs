@@ -46,6 +46,10 @@ try {
     }).toString());
     canvases.push(out.id);
   }
+  // segunda revisão do último canvas: a primeira fica guardada (CAN-01)
+  run(["canvas", "update", canvases[23], "--revision", "1", "--from-json", "-"], {
+    blocos: [{ id: "intro", tipo: "markdown", texto: "Corpo revisado." }],
+  });
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
     env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
@@ -206,7 +210,26 @@ try {
   await graphPalette.getByRole("option", { name: /Diário/ }).waitFor();
   await page.keyboard.press("Escape");
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local; paleta");
+  // CAN-01: do canvas no Grafo ao leitor e de volta com nó e canvas; revisão antiga não troca sozinha para a atual
+  await page.goto(projectUrl + `graph?sel=${encodeURIComponent(node)}&c=${canvases[0]}`);
+  const inspectorToggle = page.locator(".grafo-barra").getByRole("button", { name: /inspector/ });
+  if (!(await page.locator(".grafo-inspector").count())) await inspectorToggle.click();
+  await page.getByRole("link", { name: "Abrir no leitor" }).click();
+  await page.waitForFunction((c) => location.hash.includes(`/canvas/${c}`), canvases[0]);
+  await page.getByRole("button", { name: "Voltar para Grafo" }).click();
+  await page.waitForFunction(() => location.hash.includes("/graph?"));
+  assert.match(await hash(), new RegExp(`sel=${node}.*c=${canvases[0]}|c=${canvases[0]}.*sel=${node}`));
+  await page.goto(projectUrl + `canvas/${canvases[23]}?rev=1`);
+  await page.getByText("Mostrando a revisão guardada 1.").waitFor();
+  await page.getByRole("button", { name: "Copiar link desta revisão" }).waitFor();
+  const compare = page.getByRole("link", { name: "Comparar com a atual (r2)" });
+  await compare.waitFor({ timeout: 10000 });
+  await compare.click();
+  await page.waitForFunction(() => location.hash.includes("diff=1-2"));
+  assert.match(await hash(), /rev=1/);
+  await page.getByText("Mostrando a revisão guardada 1.").waitFor();
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local; paleta; revisões de canvas");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

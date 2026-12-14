@@ -583,8 +583,8 @@ export const T = {
     // canvas encaixado
     frameCanvas: "Enquadrar nós do canvas no grafo",
     frameCanvasTitle: "Enquadrar nós do canvas",
-    openStandalone: "Abrir o canvas em uma aba avulsa",
-    openStandaloneTitle: "Abrir avulso",
+    openStandalone: "Abrir no leitor",
+    openStandaloneTitle: "Abrir no leitor, com volta para o Grafo",
     closeCanvas: "Fechar o canvas",
     backToGraph: "Voltar ao grafo",
     // trilha
@@ -1359,6 +1359,8 @@ export const T = {
       commandCopied: "Copiado!",
       storedRevision: (n: string | number) => `Mostrando a revisão guardada ${n}.`,
       openCurrent: "Abrir a versão atual",
+      compareWithCurrent: (n: number) => `Comparar com a atual (r${n})`,
+      copyPermalink: "Copiar link desta revisão",
       newerRevision: (n: number | string) => `Há uma revisão mais nova: r${n}.`,
       openNewer: "Abrir a revisão mais nova",
       liveUpdated: (n: number | string) => `Canvas atualizado para a revisão ${n}.`,

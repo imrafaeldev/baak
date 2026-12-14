@@ -281,7 +281,8 @@ function Reader({
             {newer && (
               <>
                 {" "}
-                {D.newerRevision(newer)}
+                {D.newerRevision(newer)}{" "}
+                <a href={href(project, "canvas", id, { rev: String(revision), diff: `${revision}-${newer}` })}>{D.compareWithCurrent(newer)}</a>
               </>
             )}
           </Notice>
@@ -297,6 +298,12 @@ function Reader({
         <DocHeader project={project} doc={doc} mobile={mobile} suspects={suspects.length} extras={{ suspect, nodes: nodesRow, legend }}>
           <div className="doc-acoes" role="toolbar" aria-label={D.toolbar}>
             <ExportMenu onChoose={choose} label={X.button} className="acao" />
+            {/* link permanente (CAN-01): a revisão aberta e a seção vigente, para quem recebe não cair noutra versão */}
+            <CopyButton
+              className="acao"
+              label={D.copyPermalink}
+              load={async () => `${location.origin}${location.pathname}${href(project, "canvas", id, { rev: String(doc.revisao ?? 1), secao: reading.section || undefined })}`}
+            />
             <ComparePicker project={project} id={id} />
             <button
               type="button"

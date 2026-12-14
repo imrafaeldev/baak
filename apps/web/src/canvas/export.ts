@@ -40,8 +40,9 @@ export const slug = (t: unknown) =>
     .replace(/-+$/, "");
 
 /** Nome de arquivo seguro: título (ou id) do canvas, mais o título da seção ou do bloco quando houver, e a extensão. */
-export function fileName(title: string, format: ExportFormat, part?: string): string {
-  return `${[slug(title) || "canvas", slug(part)].filter(Boolean).join("-")}.${FORMATS[format].ext}`;
+/** Nome do arquivo: título, revisão e parte exportada (seção ou bloco), para o arquivo dizer de onde veio (CAN-01). */
+export function fileName(title: string, format: ExportFormat, part?: string, revision?: number): string {
+  return `${[slug(title) || "canvas", revision ? `r${revision}` : "", slug(part)].filter(Boolean).join("-")}.${FORMATS[format].ext}`;
 }
 
 type B = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -344,7 +345,7 @@ export async function exportCanvas(env: ExportEnv, format: ExportFormat, opts: {
   if (format === "png") blob = await buildPng(env, t);
   else if (format === "md") blob = new Blob([await buildMarkdown(env, t)], { type: FORMATS.md.mime });
   else blob = new Blob([format === "svg" ? (await buildSvg(env, t)).text : buildHtml(env, "html", t)], { type: FORMATS[format].mime });
-  const name = fileName(env.doc.titulo || env.doc.id || "canvas", format, t.part);
+  const name = fileName(env.doc.titulo || env.doc.id || "canvas", format, t.part, env.doc.revisao);
   download(blob, name);
   return name;
 }
