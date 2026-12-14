@@ -4,7 +4,7 @@ import { StatusChip } from "../components/common";
 import { Async, Empty, List, ListItem, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { useApi } from "../data";
 import { ago, clock, day, natureLabel, operationLabel, T, when } from "../i18n";
-import { href, nodeHref, useUrlParam } from "../router";
+import { href, nodeHref, setParams, useUrlNumber, useUrlParam } from "../router";
 
 const PENDING_FILTERS = ["all", "suspect", "expired"] as const;
 
@@ -71,13 +71,28 @@ export function JournalView({ project }: { project: string }) {
   const [period, setPeriod] = useUrlParam("periodo", "7d");
   const [operation, setOperation] = useUrlParam("operacao");
   const [task, setTask] = useUrlParam("tarefa");
-  const entries = useApi("journal", project, { since: period || undefined, limit: 500 });
-  const ops = useMemo(() => [...new Set(entries.data?.map((e) => e.operation) ?? [])].sort(), [entries.data]);
-  const tasks = useMemo(() => [...new Set(entries.data?.map((e) => e.task).filter(Boolean) as string[])].sort(), [entries.data]);
-  const shown = (entries.data ?? []).filter((e) => (!operation || e.operation === operation) && (!task || e.task === task));
+  // IA-02: pede um a mais que o limite para saber se o período tem mais do que a lista mostra
+  const [limit, setLimit] = useUrlNumber("limite", JOURNAL_PAGE, [JOURNAL_PAGE, JOURNAL_MAX]);
+  const entries = useApi("journal", project, { since: period || undefined, limit: limit + 1 });
+  const loaded = useMemo(() => (entries.data ?? []).slice(0, limit), [entries.data, limit]);
+  const truncated = (entries.data?.length ?? 0) > limit;
+  const ops = useMemo(() => [...new Set(loaded.map((e) => e.operation))].sort(), [loaded]);
+  const tasks = useMemo(() => [...new Set(loaded.map((e) => e.task).filter(Boolean) as string[])].sort(), [loaded]);
+  const filtered = !!(operation || task);
+  const shown = loaded.filter((e) => (!operation || e.operation === operation) && (!task || e.task === task));
+  const J = T.journal;
   return (
     <div className="pagina">
-      <ScreenHeader title={T.journal.title} sub={T.journal.sub} />
+      <ScreenHeader
+        title={J.title}
+        sub={J.sub}
+        actions={
+          <a className="botao" href={href(project, "pending")}>
+            {J.openReview}
+          </a>
+        }
+      />
+      <p className="muted">{J.review}</p>
       <div className="filtros-linha">
         <label>
           {T.journal.period}{" "}
@@ -109,13 +124,56 @@ export function JournalView({ project }: { project: string }) {
             ))}
           </select>
         </label>
-        <span className="muted">{T.journal.events(shown.length)}</span>
       </div>
-      <Async of={entries} empty={() => shown.length === 0} emptyText={T.journal.empty}>
-        {() => <JournalList project={project} entries={shown} />}
+      {entries.data && (
+        <section className="diario-cobertura" aria-label={J.coverage}>
+          <p>{period ? J.range(when(periodStart(period)), ZONE) : J.rangeAll(ZONE)}</p>
+          <p role="status">
+            <strong>{J.loaded(loaded.length)}</strong> · {truncated ? J.truncated(loaded.length) : J.complete}
+            {truncated && limit < JOURNAL_MAX && (
+              <>
+                {" "}
+                <button type="button" className="link" onClick={() => setLimit(Math.min(JOURNAL_MAX, limit * 2), { push: true })}>
+                  {J.loadMore(Math.min(JOURNAL_MAX, limit * 2))}
+                </button>
+              </>
+            )}
+          </p>
+          {filtered && <p className="muted">{J.shown(shown.length, loaded.length)} · {J.filtersFromLoaded}</p>}
+        </section>
+      )}
+      <Async of={entries} empty={() => loaded.length === 0} emptyText={J.empty}>
+        {() =>
+          shown.length ? (
+            <JournalList project={project} entries={shown} />
+          ) : (
+            <Empty
+              action={
+                <button type="button" onClick={() => setParams({ operacao: undefined, tarefa: undefined }, { push: true })}>
+                  {J.clearFilters}
+                </button>
+              }
+            >
+              {J.emptyFiltered}
+            </Empty>
+          )
+        }
       </Async>
     </div>
   );
+}
+
+const JOURNAL_PAGE = 500;
+/** teto do servidor (`routes/api.rs`: `limit.min(5000)`) */
+const JOURNAL_MAX = 5000;
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
+
+/** Início do período relativo (`24h`, `7d`, `30d`) no relógio do navegador; o servidor aplica o mesmo recorte. */
+function periodStart(period: string): string {
+  const m = /^(\d+)([hdw])$/.exec(period);
+  if (!m) return period;
+  const hours = Number(m[1]) * (m[2] === "h" ? 1 : m[2] === "d" ? 24 : 168);
+  return new Date(Date.now() - hours * 3_600_000).toISOString();
 }
 
 function journalHref(project: string, event: JournalEntry) {
@@ -154,7 +212,7 @@ function JournalList({ project, entries }: { project: string; entries: JournalEn
               const target = journalHref(project, e);
               return (
                 <li key={`${e.at}-${e.id}-${i}`}>
-                  <time dateTime={e.at} title={when(e.at)}>
+                  <time dateTime={e.at} title={`${when(e.at)} (${ZONE})`}>
                     {clock(e.at)}
                   </time>
                   <span className={`op op-${e.operation}`}>{operationLabel(e.operation)}</span>

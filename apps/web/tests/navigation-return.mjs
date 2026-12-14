@@ -46,6 +46,27 @@ try {
     }).toString());
     canvases.push(out.id);
   }
+  // IA-02: mais de 500 escritas no período para o Diário não afirmar o total a partir das 500 carregadas.
+  // 90 nós com nomes pseudoaleatórios (a detecção de duplicatas recusa nomes parecidos) e 450 relações entre eles.
+  const syl = ["ka", "zo", "ri", "mu", "te", "pla", "vor", "ne", "xi", "lu", "dra", "be", "so", "gim", "fe", "ta", "qu", "wen", "yo", "hu"];
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const word = () => Array.from({ length: 3 }, () => syl[Math.floor(rnd() * syl.length)]).join("");
+  run(["record", "--from-json", "-"], {
+    operations: Array.from({ length: 90 }, (_, i) => {
+      for (let k = 0; k < i; k++) rnd();
+      return {
+        op: "create_node", type: "concept", id: `concept:v-${i}`, title: `${word()} ${word()} ${word()}`,
+        summary: `${word()} ${word()} ${word()} ${word()}.`, sources: [{ kind: "conversation", reference: "nav-test" }],
+        isolatedAllowed: "teste de volume",
+      };
+    }),
+  });
+  for (let k = 1; k <= 5; k++) {
+    run(["record", "--from-json", "-"], {
+      operations: Array.from({ length: 90 }, (_, i) => ({ op: "link", from: `concept:v-${i}`, type: "related-to", to: `concept:v-${(i + k) % 90}`, description: "volume" })),
+    });
+  }
   // segunda revisão do último canvas: a primeira fica guardada (CAN-01)
   run(["canvas", "update", canvases[23], "--revision", "1", "--from-json", "-"], {
     blocos: [{ id: "intro", tipo: "markdown", texto: "Corpo revisado." }],
@@ -229,7 +250,22 @@ try {
   assert.match(await hash(), /rev=1/);
   await page.getByText("Mostrando a revisão guardada 1.").waitFor();
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local; paleta; revisões de canvas");
+  // IA-02: cobertura explícita, carregar mais, vazio por filtro e limpar filtros
+  await page.goto(projectUrl + "journal?periodo=7d");
+  const coverage = page.getByRole("region", { name: "Cobertura do Diário" });
+  await coverage.getByText("500 eventos carregados").waitFor();
+  await coverage.getByText(/há mais eventos no período além destes 500/).waitFor();
+  await coverage.getByText(/^De .* até agora · horário de /).waitFor();
+  await coverage.getByRole("button", { name: "Carregar até 1.000" }).click();
+  await page.waitForFunction(() => location.hash.includes("limite=1000"));
+  await coverage.getByText("o recorte inteiro está carregado", { exact: false }).waitFor();
+  await page.goto(projectUrl + "journal?periodo=7d&operacao=nenhuma");
+  await page.getByText("Nenhum evento carregado corresponde a esses filtros.").waitFor();
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await page.waitForFunction(() => !location.hash.includes("operacao="));
+  assert.equal(await page.getByRole("link", { name: "Abrir Revisão" }).getAttribute("href"), `#/p/${project}/pending`);
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local; paleta; revisões de canvas; cobertura do Diário");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

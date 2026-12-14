@@ -1452,3 +1452,16 @@ section.warn {
     display: none;
   }
 }
+
+/* cobertura do Diário (IA-02): o que está carregado e o que pode faltar */
+.diario-cobertura {
+  margin: 8px 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--sup-1);
+  font-size: 13px;
+}
+.diario-cobertura p {
+  margin: 2px 0;
+}
