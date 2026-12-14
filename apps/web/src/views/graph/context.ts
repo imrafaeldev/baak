@@ -48,6 +48,11 @@ export interface ScreenActions extends GraphActions {
   stepDepth: (delta: 1 | -1) => void;
   /** abre os detalhes da seleção e leva o foco a eles (inspector no desktop, folha no celular) */
   openDetails: (opener?: HTMLElement | null) => void;
+  /** guarda a visão atual neste navegador, com um nome */
+  saveView: (name: string) => void;
+  /** reabre uma visão guardada */
+  openView: (id: string) => void;
+  removeView: (id: string) => void;
   setChanges: (period: string) => void;
   goToEvent: (nature: string, id: string) => void;
   openCanvas: (id: string, section?: string) => void;

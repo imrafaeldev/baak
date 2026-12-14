@@ -12,7 +12,7 @@ import { activeMode, EXPLORATION_MODES, MODE_ICON } from "./commands";
 import { useGraph } from "./context";
 import { ActiveChips, ForcedNote, NONE, useActiveFilters } from "./Cut";
 import { CATEGORIES, CATEGORY, CATEGORY_TOKEN, GROUP_MODES, LENSES, type LensId, lensActive, lensBands, NO_DOMAIN, STATUSES, canonicalTag } from "./model";
-import { EDGE_STYLES, LAYOUTS, PANEL_LIMITS, readPref, updateState, usePref, writePref } from "./state";
+import { EDGE_STYLES, LAYOUTS, PANEL_LIMITS, readPref, type SavedView, savedViewsKey, updateState, usePref, writePref } from "./state";
 
 export { NONE };
 const TASK_PREFIXES = ["tarefa-", "task-"];
@@ -506,7 +506,54 @@ function Filters() {
           </label>
         </div>
       </Section>
+      <SavedViews />
     </section>
+  );
+}
+
+/**
+ * Visões guardadas (GRA-06): hipótese de favoritos locais por projeto, sem entidade sincronizada. O link desta visão
+ * é o caminho para compartilhar; a contagem de reaberturas é a evidência local para decidir se vale uma coleção.
+ */
+function SavedViews() {
+  const { project, actions } = useGraph();
+  const [views] = usePref<SavedView[]>(savedViewsKey(project), []);
+  const [name, setName] = useState("");
+  return (
+    <Section id="visoes" title={T.graph.savedViews} summary={views.length ? fmt(views.length) : ""}>
+      <p className="dica-lente">{T.graph.savedViewsNote}</p>
+      <form
+        className="guardar-visao"
+        onSubmit={(e) => {
+          e.preventDefault();
+          actions.saveView(name);
+          setName("");
+        }}
+      >
+        <input type="text" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder={T.graph.savedViewPlaceholder} aria-label={T.graph.savedViewName} />
+        <button type="submit">{T.graph.savedViewSave}</button>
+      </form>
+      <button type="button" className="link" onClick={() => actions.copyViewLink()}>
+        <Icon name="copiar" /> {T.graph.copyViewLink}
+      </button>
+      {views.length ? (
+        <ul className="canvases-lista" aria-label={T.graph.savedViews}>
+          {views.map((v) => (
+            <li key={v.id} className="visao-guardada">
+              <button type="button" className="canvas-item" onClick={() => actions.openView(v.id)}>
+                <span className="tit">{v.name}</span>
+                <small>{T.graph.savedViewUses(v.uses)}</small>
+              </button>
+              <button type="button" className="icone fantasma" aria-label={T.graph.savedViewRemove(v.name)} title={T.graph.savedViewRemove(v.name)} onClick={() => actions.removeView(v.id)}>
+                <Icon name="fechar" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="vazio">{T.graph.savedViewsEmpty}</p>
+      )}
+    </Section>
   );
 }
 

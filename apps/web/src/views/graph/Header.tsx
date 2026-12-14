@@ -50,6 +50,11 @@ export function GraphHeader({ searchInput, progress }: { searchInput: RefObject<
       {progress}
       <ChangesControl />
       {!mobile && (
+        <button type="button" className="icone fantasma" aria-label={T.graph.copyViewLink} title={T.graph.copyViewLink} onClick={() => actions.copyViewLink()}>
+          <Icon name="copiar" />
+        </button>
+      )}
+      {!mobile && (
         <button type="button" className="icone fantasma" aria-label={T.graph.help} title={T.graph.helpTitle} onClick={() => actions.help()}>
           <Icon name="ajuda" />
         </button>

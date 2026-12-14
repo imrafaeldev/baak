@@ -203,6 +203,38 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
   return p;
 }
 
+/**
+ * Consulta da visão para compartilhar ou guardar (GRA-06): só as chaves do grafo (nada de credenciais, preferências
+ * do navegador ou parâmetros estranhos) e só ids que existem no grafo deste projeto.
+ */
+export function viewQuery(s: GraphState, valid: { item: (id: string) => boolean; canvas: (id: string) => boolean }): string {
+  const next = clone(s);
+  if (!valid.item(next.sel)) next.sel = "";
+  if (!valid.item(next.from)) next.from = "";
+  if (!valid.item(next.to)) next.to = "";
+  if (next.mode === "impacto" && !next.from) next.mode = "foco";
+  if (next.mode === "caminho" && !next.from) next.mode = "foco";
+  if (!valid.canvas(next.canvas)) next.canvas = "";
+  if (!valid.canvas(next.trail)) next.trail = "";
+  next.collapsedHubs = next.collapsedHubs.filter(valid.item);
+  next.expandedHubs = next.expandedHubs.filter(valid.item);
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(stateParams(next))) if (v !== undefined && v !== "") q.set(k, v);
+  return q.toString();
+}
+
+/** Visão guardada neste navegador, por projeto (hipótese de favoritos locais, sem sincronização). */
+export interface SavedView {
+  id: string;
+  name: string;
+  query: string;
+  at: string;
+  /** quantas vezes foi reaberta: evidência local para decidir se vale uma coleção compartilhada */
+  uses: number;
+}
+export const savedViewsKey = (project: string) => `visoes:${project}`;
+export const SAVED_VIEWS_MAX = 20;
+
 function clone(s: GraphState): GraphState {
   return {
     ...s,

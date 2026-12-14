@@ -71,6 +71,8 @@ export interface GraphActions {
   help: () => void;
   /** alterna entre o mapa e a lista do recorte */
   setListView: (list: boolean) => void;
+  /** copia o link desta visão (só as chaves do grafo, ids válidos) */
+  copyViewLink: () => void;
 }
 
 export interface Command {
@@ -142,6 +144,7 @@ export function buildCommands(a: GraphActions): Command[] {
     { id: "ir-origem", label: C.toSource, section: "acao", icon: "voltar", toolbar: true, available: (c) => !!c.edge, run: (c) => c.edge && a.select(c.edge.from) },
     { id: "ir-destino", label: C.toTarget, section: "acao", icon: "avancar", toolbar: true, available: (c) => !!c.edge, run: (c) => c.edge && a.select(c.edge.to) },
     { id: "desafixar", label: C.unpin, section: "acao", key: "u", icon: "alfinete", toolbar: true, available: (c) => c.pinned && !!c.state.sel, run: (c) => a.unpin(c.state.sel) },
+    { id: "copiar-link-visao", label: C.copyViewLink, section: "acao", icon: "copiar", run: () => a.copyViewLink() },
     { id: "copiar-id", label: C.copyId, section: "acao", icon: "copiar", toolbar: true, available: (c) => !!c.state.sel, run: (c) => a.copyId(c.state.sel) },
     { id: "paleta", label: C.palette, section: "acao", key: "Ctrl+K", icon: "comando", hidden: true, run: () => a.openPalette() },
     { id: "buscar", label: C.search, section: "acao", key: "/", icon: "lupa", run: () => a.focusSearch() },

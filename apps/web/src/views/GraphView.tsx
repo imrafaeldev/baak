@@ -38,8 +38,12 @@ import {
   parseState,
   prefersReducedMotion,
   readPref,
+  type SavedView,
+  SAVED_VIEWS_MAX,
+  savedViewsKey,
   stateParams,
   updateState,
+  viewQuery,
   usePref,
   writePref,
 } from "./graph/state";
@@ -579,6 +583,15 @@ function GraphScreen({
       );
     };
     const announceMode = (m: string) => announce(T.graph.announceMode(T.graph.modes[m]));
+    const valid = {
+      item: (id: string) => !!id && (idx.nodes.has(id) || idx.edges.has(id) || view.groups.has(id)),
+      canvas: (id: string) => !!id && canvases.some((c) => c.id === id),
+    };
+    /** `?…` da visão atual, só com chaves do grafo e ids válidos */
+    const linkQuery = () => {
+      const q = viewQuery(parseState(currentRoute().query, resolve), valid);
+      return q ? `?${q}` : "";
+    };
     const remember = (kind: ReturnPoint["kind"]) => {
       if (returnRef.current) return;
       const q = currentRoute().query;
@@ -844,6 +857,33 @@ function GraphScreen({
         announce(list ? T.graph.listShown : T.graph.mapShown);
         const sel = parseState(currentRoute().query, resolve).sel;
         if (!list && sel) requestAnimationFrame(() => engine?.has(sel) && engine.goTo([sel], { zoomMin: 1 }));
+      },
+      copyViewLink: () => {
+        const url = `${location.origin}${location.pathname}${href(project, "graph")}${linkQuery()}`;
+        void writeClipboard(url).then(
+          () => announce(T.graph.viewLinkCopied),
+          () => announce(T.ui.copyFailed),
+        );
+      },
+      saveView: (name) => {
+        const list = readPref<SavedView[]>(savedViewsKey(project), []);
+        const view: SavedView = { id: `${Date.now().toString(36)}`, name: name.trim() || T.graph.savedViewDefault(list.length + 1), query: linkQuery().slice(1), at: new Date().toISOString(), uses: 0 };
+        writePref(savedViewsKey(project), [view, ...list].slice(0, SAVED_VIEWS_MAX));
+        announce(T.graph.savedViewSaved(view.name));
+      },
+      openView: (id) => {
+        const list = readPref<SavedView[]>(savedViewsKey(project), []);
+        const v = list.find((x) => x.id === id);
+        if (!v) return;
+        writePref(savedViewsKey(project), list.map((x) => (x.id === id ? { ...x, uses: x.uses + 1 } : x)));
+        const s = parseState(new URLSearchParams(v.query), resolve);
+        pending.current = s.sel ? { center: true, pulse: false } : null;
+        setParams(stateParams(parseState(new URLSearchParams(viewQuery(s, valid)), resolve)), { push: true });
+        announce(T.graph.savedViewOpened(v.name));
+      },
+      removeView: (id) => {
+        writePref(savedViewsKey(project), readPref<SavedView[]>(savedViewsKey(project), []).filter((x) => x.id !== id));
+        announce(T.graph.savedViewRemoved);
       },
       openDetails: (opener) => {
         if (mobile) {

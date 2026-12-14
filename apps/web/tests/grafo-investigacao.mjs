@@ -390,6 +390,63 @@ try {
   }
   console.log("OK • GRA-05: fonte mudou × vizinho mudou no nó, na relação, no canvas e na fila; caminho à fonte; validade, confiança, fonte e prazos separados; tema escuro, claro e cores forçadas");
 
+
+  // ---------------------------------------------------------------- GRA-06: link da visão e visões guardadas locais
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    // parâmetro estranho e id inexistente ficam fora do link; modo, filtros e seleção válidos ficam
+    await page.goto(projectUrl + `graph?tipos=concept&sel=${encodeURIComponent(API)}&modo=impacto&sentido=dependencias&lente=confianca&intruso=1&recolhidos=concept:nao-existe`);
+    const bar = page.getByRole("region", { name: "Contexto da investigação" });
+    await bar.getByText("Do que “API pública” depende?").waitFor();
+    await page.locator(".grafo-barra").getByRole("button", { name: "Copiar link desta visão" }).click();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(link.startsWith(`${origin}/#/p/${project}/graph?`), link);
+    const q = new URLSearchParams(link.split("?")[1]);
+    assert.deepEqual(Object.fromEntries(q), { tipos: "concept", lente: "confianca", sel: API, modo: "impacto", sentido: "dependencias", de: API });
+    assert.ok(!/@|intruso|nao-existe|token|senha/.test(decodeURIComponent(link)), link);
+    // o link reabre a mesma visão em outra aba
+    const other = await context.newPage();
+    await other.goto(link);
+    await other.getByRole("region", { name: "Contexto da investigação" }).getByText("Do que “API pública” depende?").waitFor();
+    await other.close();
+    // seleção que não existe sai do link (e com ela o modo que dependia dela)
+    await page.goto(projectUrl + "graph?tipos=concept&sel=concept:sumiu&modo=impacto");
+    await page.getByText("Não está no grafo: concept:sumiu").waitFor();
+    await page.locator(".grafo-barra").getByRole("button", { name: "Copiar link desta visão" }).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), `${origin}/#/p/${project}/graph?tipos=concept`);
+    // guardar a visão neste navegador e reabrir; outro projeto não a vê
+    await page.goto(projectUrl + `graph?tipos=concept&sel=${encodeURIComponent(SERVICE)}&layout=concentrico`);
+    const sidebar = page.locator(".grafo-lateral");
+    await sidebar.locator("#sec-visoes > summary").click();
+    await sidebar.getByText("Ficam só neste navegador e neste projeto; não são compartilhadas.", { exact: false }).waitFor();
+    await sidebar.getByRole("textbox", { name: "Nome da visão" }).fill("Serviço em concêntrico");
+    await sidebar.getByRole("button", { name: "Guardar esta visão" }).click();
+    const saved = sidebar.getByRole("list", { name: "Visões guardadas" });
+    await saved.getByRole("button", { name: /Serviço em concêntrico ainda não reaberta/ }).waitFor();
+    const stored = await page.evaluate((p) => JSON.parse(localStorage.getItem(`baak.grafo:visoes:${p}`)), project);
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].query.includes("token"), false);
+    await page.goto(projectUrl + "graph");
+    await page.reload();
+    await sidebar.getByRole("list", { name: "Visões guardadas" }).getByRole("button", { name: /^Serviço em concêntrico/ }).click();
+    await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, SERVICE);
+    const p = await params(page);
+    assert.equal(p.get("tipos"), "concept");
+    assert.equal(p.get("layout"), "concentrico");
+    await saved.getByRole("button", { name: /reaberta 1 vez/ }).waitFor();
+    await page.goto(`${origin}/#/p/grafo-inv-volume/graph`);
+    // a seção lembra que estava aberta (preferência do navegador)
+    await sidebar.locator("#sec-visoes[open]").waitFor();
+    await sidebar.getByText("Nenhuma visão guardada neste navegador.").waitFor();
+    await page.goto(projectUrl + "graph");
+    await sidebar.getByRole("button", { name: "Remover a visão Serviço em concêntrico" }).click();
+    await sidebar.getByText("Nenhuma visão guardada neste navegador.").waitFor();
+    await context.close();
+  }
+  console.log("OK • GRA-06: link desta visão só com chaves do grafo e ids válidos, reabre modo, filtros e seleção; visões guardadas só neste navegador e projeto, com contagem de reaberturas");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {
