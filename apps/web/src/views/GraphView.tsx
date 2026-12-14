@@ -74,11 +74,15 @@ export function GraphView({ project }: { project: string }) {
     return { page, schema };
   });
   return (
-    <Async of={data} loading={T.graph.loading}>
+    <>
+      {/* o palco não tem título visível: o h1 dá a leitores de tela a mesma hierarquia das outras telas (UI-01) */}
+      <h1 className="vh">{T.nav.graph}</h1>
+      <Async of={data} loading={T.graph.loading}>
       {({ page, schema }) => (
         <GraphPages key={`${project}:${page.revision}`} project={project} first={page} schema={schema} reload={data.reload} />
       )}
-    </Async>
+      </Async>
+    </>
   );
 }
 

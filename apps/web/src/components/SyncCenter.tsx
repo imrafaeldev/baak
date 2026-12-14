@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useLayer } from "../layers";
 import {
   decide,
   download,
@@ -280,6 +281,15 @@ function Resolution({ item, project, edit }: { item: Pending; project: string; e
 }
 export function SyncCenter({ project }: { project: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  // aberto/fechado acompanha o <dialog> nativo: o Voltar do aparelho fecha (o rascunho continua guardado) e o
+  // navegador devolve o foco ao botão que o abriu
+  const [open, setOpen] = useState(false);
+  useLayer("sync", open, () => dialog.current?.close());
+  const show = () => {
+    dialog.current?.showModal();
+    setOpen(true);
+  };
   const [snapshot, set] = useState<Snapshot>();
   const [message, say] = useState("");
   const [issue, problem] = useState("");
@@ -341,7 +351,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     const edit = async (e: Event) => {
       const { entity, id } = (e as CustomEvent).detail;
-      dialog.current?.showModal();
+      show();
       try {
         if (!(await read(project))) await download(project);
         const s = await read(project);
@@ -412,13 +422,13 @@ export function SyncCenter({ project }: { project: string }) {
   };
   return (
     <>
-      <button className="baak-edit" onClick={() => dialog.current?.showModal()}>
+      <button className="baak-edit" aria-haspopup="dialog" onClick={show}>
         Editar{items.length ? " · " + items.length : ""}
         {issue || items.some((i) => i.error) ? " !" : ""}
       </button>
-      <dialog className="baak-sync" ref={dialog}>
+      <dialog className="baak-sync" ref={dialog} aria-labelledby={titleId} onClose={() => setOpen(false)}>
         <div className="sync-bar">
-          <h2>{project} · Edição local</h2>
+          <h2 id={titleId}>{project} · Edição local</h2>
           <button onClick={() => dialog.current?.close()}>Fechar</button>
         </div>
         {!snapshot ? (

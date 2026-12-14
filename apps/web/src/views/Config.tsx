@@ -2,9 +2,9 @@
 // plano, aplicação e reversão. Fala com o painel local do baak (`baak config panel`), um servidor à parte com token de
 // sessão (`X-Baak-Token`), `Host` e `Origin` conferidos e sem CORS (ver o comentário de transporte em api.ts): a tela
 // só lê e escreve quando é servida pelo próprio painel; de outra origem mostra por que o navegador recusa.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, clearPanelSession, type ConfigHarness, type ConfigState, type PanelConnection, PanelError, panelSession } from "../api";
-import { Failure, Loading, Notice, ScreenHeader, Tabs } from "../components/ui";
+import { Failure, Loading, Notice, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { invalidate, useQuery } from "../data";
 import { T } from "../i18n";
 import { setParams, useRoute, useUrlParam } from "../router";
@@ -45,6 +45,7 @@ function HarnessInfo({ name, harness }: { name: string; harness: ConfigHarness }
 }
 
 function Connected({ conn, onConnect, onDisconnect }: { conn: PanelConnection; onConnect: (base: string, token: string) => void; onDisconnect: () => void }) {
+  const tabs = useId();
   const resource = useQuery(["config-state", conn.base, conn.token], () => api.configState(conn));
   // a revisão esperada do salvar sai deste estado: entrar na tela sempre lê de novo
   useEffect(() => invalidate("config-state"), []);
@@ -103,6 +104,7 @@ function Connected({ conn, onConnect, onDisconnect }: { conn: PanelConnection; o
             {panel.status.text || K.pick}
           </p>
           <Tabs
+            ids={tabs}
             label={K.harnesses}
             active={active}
             onChange={(h) => {
@@ -111,7 +113,7 @@ function Connected({ conn, onConnect, onDisconnect }: { conn: PanelConnection; o
             }}
             items={names.map((n) => ({ id: n, label: K.harnessNames[n] ?? n }))}
           />
-          <div className="cf-painel" role="tabpanel">
+          <TabPanel ids={tabs} active={active} className="cf-painel">
             <HarnessInfo name={active} harness={harness} />
             <ProfileCard
               state={state}
@@ -135,7 +137,7 @@ function Connected({ conn, onConnect, onDisconnect }: { conn: PanelConnection; o
               onApply={(force) => panel.apply(active, force)}
               onRevert={() => panel.revert(active)}
             />
-          </div>
+          </TabPanel>
         </>
       )}
     </>

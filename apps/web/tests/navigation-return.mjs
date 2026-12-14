@@ -111,10 +111,12 @@ try {
   // IA-03: as quatro leituras de Trabalho compartilham as mesmas abas, com os endereços de sempre
   for (const view of ["tasks", "changes", "specs", "roadmap"]) {
     await page.goto(projectUrl + view);
-    const tabs = page.getByRole("tablist", { name: "Trabalho" });
+    // destinos são links de navegação, não abas ARIA (UI-01)
+    const tabs = page.getByRole("navigation", { name: "Trabalho" });
     await tabs.waitFor();
-    assert.deepEqual(await tabs.getByRole("tab").allTextContents(), ["Tarefas", "Changes", "Specs vigentes", "Roadmap"]);
-    assert.equal(await tabs.getByRole("tab", { selected: true }).getAttribute("href"), `#/p/${project}/${view}`);
+    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Tarefas", "Changes", "Specs vigentes", "Roadmap"]);
+    assert.equal(await tabs.locator("[aria-current=page]").getAttribute("href"), `#/p/${project}/${view}`);
+    assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, `h1 em ${view}`);
   }
   // no Grafo, a lista de canvases segue a seleção e remete à Biblioteca
   await page.goto(projectUrl + `graph?sel=${encodeURIComponent(node)}`);
@@ -123,7 +125,31 @@ try {
   await sidebar.getByRole("link", { name: "Ver todos na Biblioteca" }).waitFor();
   await sidebar.locator("#sec-canvases summary").getByText(/Canvases do nó/).waitFor();
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca");
+  // UI-01: abas de painel por teclado e ligadas ao painel; diálogo nomeado devolve o foco; Grafo tem h1
+  await page.goto(projectUrl + "pending");
+  const filters = page.getByRole("tablist", { name: "Mostrar" });
+  const first = filters.getByRole("tab").first();
+  await first.focus();
+  await page.keyboard.press("ArrowRight");
+  const second = filters.getByRole("tab").nth(1);
+  assert.equal(await second.getAttribute("aria-selected"), "true");
+  assert.ok(await second.evaluate((el) => el === document.activeElement));
+  await page.keyboard.press("End");
+  const lastTab = filters.getByRole("tab").last();
+  assert.equal(await lastTab.getAttribute("aria-selected"), "true");
+  const panel = page.locator(`#${await lastTab.getAttribute("aria-controls")}`);
+  assert.equal(await panel.getAttribute("role"), "tabpanel");
+  assert.equal(await panel.getAttribute("aria-labelledby"), await lastTab.getAttribute("id"));
+  const edit = page.getByRole("button", { name: /^Editar/ });
+  await edit.click();
+  await page.getByRole("dialog", { name: `${project} · Edição local` }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.ok(await edit.evaluate((el) => el === document.activeElement), "o foco volta ao Editar");
+  await page.goto(projectUrl + "graph");
+  assert.equal(await page.getByRole("heading", { level: 1, name: "Grafo" }).count(), 1);
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

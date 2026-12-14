@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import type { JournalEntry } from "../api";
 import { StatusChip } from "../components/common";
-import { Async, Empty, List, ListItem, ScreenHeader, Tabs } from "../components/ui";
+import { Async, Empty, List, ListItem, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { useApi } from "../data";
 import { ago, clock, day, natureLabel, operationLabel, T, when } from "../i18n";
 import { href, nodeHref, useUrlParam } from "../router";
@@ -11,6 +11,7 @@ const PENDING_FILTERS = ["all", "suspect", "expired"] as const;
 export function PendingView({ project }: { project: string }) {
   const pending = useApi("pending", project);
   const [filter, setFilter] = useUrlParam("status", "all");
+  const tabs = useId();
   return (
     <div className="pagina">
       <ScreenHeader title={T.pending.title} sub={T.pending.sub} />
@@ -20,6 +21,7 @@ export function PendingView({ project }: { project: string }) {
           return (
             <>
               <Tabs
+                ids={tabs}
                 label={T.pending.filterLabel}
                 active={filter}
                 onChange={setFilter}
@@ -29,32 +31,34 @@ export function PendingView({ project }: { project: string }) {
                   count: f === "all" ? items.length : items.filter((p) => p.status === f).length,
                 }))}
               />
-              {shown.length === 0 ? (
-                <Empty>{T.pending.empty}</Empty>
-              ) : (
-                <List>
-                  {shown.map((p) => (
-                    <ListItem
-                      key={p.id}
-                      href={nodeHref(project, p.id)}
-                      meta={
-                        <>
-                          <span className="chip small">{T.pending.nature[p.nature] ?? p.nature}</span>
-                          <StatusChip status={p.status} />
-                          <span className="muted">{T.pending.review(ago(p.nextReviewAt))}</span>
-                        </>
-                      }
-                      title={p.title}
-                    >
-                      {p.divergences?.map((d) => (
-                        <span key={d} className="texto-alerta">
-                          {d}
-                        </span>
-                      ))}
-                    </ListItem>
-                  ))}
-                </List>
-              )}
+              <TabPanel ids={tabs} active={filter}>
+                {shown.length === 0 ? (
+                  <Empty>{T.pending.empty}</Empty>
+                ) : (
+                  <List>
+                    {shown.map((p) => (
+                      <ListItem
+                        key={p.id}
+                        href={nodeHref(project, p.id)}
+                        meta={
+                          <>
+                            <span className="chip small">{T.pending.nature[p.nature] ?? p.nature}</span>
+                            <StatusChip status={p.status} />
+                            <span className="muted">{T.pending.review(ago(p.nextReviewAt))}</span>
+                          </>
+                        }
+                        title={p.title}
+                      >
+                        {p.divergences?.map((d) => (
+                          <span key={d} className="texto-alerta">
+                            {d}
+                          </span>
+                        ))}
+                      </ListItem>
+                    ))}
+                  </List>
+                )}
+              </TabPanel>
             </>
           );
         }}

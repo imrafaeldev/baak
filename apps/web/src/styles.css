@@ -1146,7 +1146,8 @@ a.cartao:hover {
   overflow-x: auto;
   scrollbar-width: none;
 }
-.abas [role="tab"] {
+.abas [role="tab"],
+.abas-destinos > a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1160,12 +1161,14 @@ a.cartao:hover {
   color: var(--texto-2);
   white-space: nowrap;
 }
-.abas [role="tab"]:hover {
+.abas [role="tab"]:hover,
+.abas-destinos > a:hover {
   color: var(--texto);
   background: transparent;
   text-decoration: none;
 }
-.abas [role="tab"][aria-selected="true"] {
+.abas [role="tab"][aria-selected="true"],
+.abas-destinos > a[aria-current="page"] {
   color: var(--texto);
   border-bottom-color: var(--azul);
 }
@@ -1175,7 +1178,7 @@ a.cartao:hover {
 }
 /* abas de Trabalho (IA-03): as quatro cabem na largura de um celular sem cortar a última */
 @media (max-width: 767px) {
-  .abas-trabalho .abas [role="tab"] {
+  .abas-trabalho .abas > a {
     flex: 1 1 auto;
     justify-content: center;
     padding: 0 6px;

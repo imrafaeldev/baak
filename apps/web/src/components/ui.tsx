@@ -6,7 +6,7 @@
 //   <Panel title actions>                        cartão de conteúdo
 //   <List> + <ListItem href title meta>          lista de itens navegáveis
 //   <FilterChips options selected onChange>      filtro por chips com contagem e "todos/nenhum"
-//   <Tabs items active>                          abas (botões ou links de rota)
+//   <Tabs items active ids> + <TabPanel>         abas de painel (botões) ou de destino (links de rota)
 //   <Sheet id title desktop>                     folha móvel (uma por vez, véu, foco, Voltar); no desktop, `desktop`
 //   <CopyButton text>                            copiar para a área de transferência, com anúncio
 //   announce("texto")                            anúncio para leitores de tela (região aria-live do Shell)
@@ -297,44 +297,73 @@ export interface TabItem {
   count?: number;
 }
 
-export function Tabs({ items, active, onChange, label }: { items: TabItem[]; active: string; onChange?: (id: string) => void; label: string }) {
+/**
+ * Abas. Duas naturezas com semântica diferente (UI-01):
+ * - itens com `href` são destinos: viram `<nav>` de links, com `aria-current="page"` no ativo; Tab percorre os links;
+ * - itens sem `href` trocam um painel na mesma tela: `role="tablist"`, setas/Home/End movem e ativam, e `ids` (de
+ *   `useId`) liga cada aba ao `<TabPanel ids>` correspondente.
+ */
+export function Tabs({ items, active, onChange, label, ids }: { items: TabItem[]; active: string; onChange?: (id: string) => void; label: string; ids?: string }) {
   const refs = useRef<(HTMLElement | null)[]>([]);
+  const own = useId();
+  const base = ids ?? own;
+  const content = (t: TabItem) => (
+    <>
+      {t.label}
+      {t.count !== undefined && <span className="n">{fmt(t.count)}</span>}
+    </>
+  );
+  if (items.every((t) => t.href)) {
+    return (
+      <nav className="abas abas-destinos" aria-label={label}>
+        {items.map((t) => (
+          <a key={t.id} href={t.href} aria-current={t.id === active ? "page" : undefined}>
+            {content(t)}
+          </a>
+        ))}
+      </nav>
+    );
+  }
   const move = (e: React.KeyboardEvent, i: number) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
+    const n = items.length;
+    const next = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (next < 0) return;
     e.preventDefault();
-    const next = (i + d + items.length) % items.length;
     refs.current[next]?.focus();
-    if (!items[next].href) onChange?.(items[next].id);
+    onChange?.(items[next].id);
   };
   return (
     <div className="abas" role="tablist" aria-label={label}>
-      {items.map((t, i) => {
-        const props = {
-          role: "tab",
-          "aria-selected": t.id === active,
-          tabIndex: t.id === active ? 0 : -1,
-          onKeyDown: (e: React.KeyboardEvent) => move(e, i),
-          ref: (el: HTMLElement | null) => {
+      {items.map((t, i) => (
+        <button
+          key={t.id}
+          ref={(el) => {
             refs.current[i] = el;
-          },
-        };
-        const content = (
-          <>
-            {t.label}
-            {t.count !== undefined && <span className="n">{fmt(t.count)}</span>}
-          </>
-        );
-        return t.href ? (
-          <a key={t.id} href={t.href} {...props}>
-            {content}
-          </a>
-        ) : (
-          <button key={t.id} type="button" onClick={() => onChange?.(t.id)} {...props}>
-            {content}
-          </button>
-        );
-      })}
+          }}
+          type="button"
+          role="tab"
+          id={tabId(base, t.id)}
+          aria-controls={ids ? panelId(base) : undefined}
+          aria-selected={t.id === active}
+          tabIndex={t.id === active ? 0 : -1}
+          onKeyDown={(e) => move(e, i)}
+          onClick={() => onChange?.(t.id)}
+        >
+          {content(t)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const tabId = (base: string, id: string) => `${base}-aba-${id}`;
+const panelId = (base: string) => `${base}-painel`;
+
+/** Painel da aba ativa de `<Tabs ids>`: nomeado pela aba e alcançável por Tab logo depois dela. */
+export function TabPanel({ ids, active, className, children }: { ids: string; active: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={className} role="tabpanel" id={panelId(ids)} aria-labelledby={tabId(ids, active)} tabIndex={0}>
+      {children}
     </div>
   );
 }

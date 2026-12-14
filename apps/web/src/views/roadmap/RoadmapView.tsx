@@ -37,6 +37,8 @@ export function RoadmapView({ project }: { project: string }) {
       <div className="rm-trabalho">
         <WorkTabs project={project} active="roadmap" />
       </div>
+      {/* carregando, vazio ou com erro, a tela continua com seu h1; com dados, o título visível do palco assume */}
+      {!(roadmap.data && roadmap.data.totals.changes > 0) && <h1 className="vh">{T.roadmap.title}</h1>}
       <Async of={roadmap} loading={T.roadmap.loading} empty={(r) => r.totals.changes === 0} emptyText={T.roadmap.empty}>
         {(r) => <Roadmap key={project} project={project} data={r} />}
       </Async>

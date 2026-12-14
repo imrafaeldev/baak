@@ -25,13 +25,18 @@ const fold = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-/** `<dialog>` modal com Voltar do aparelho (useLayer), Escape e clique no fundo fechando. */
+/** `<dialog>` modal com Voltar do aparelho (useLayer), Escape e clique no fundo fechando; o foco volta a quem o abriu. */
 function Modal({ id, className, label, onClose, children }: { id: string; className: string; label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayer(id, true, onClose);
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    return () => {
+      // desmontar um <dialog> aberto não devolve o foco sozinho
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <dialog

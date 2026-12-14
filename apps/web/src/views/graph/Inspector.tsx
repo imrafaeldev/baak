@@ -1,12 +1,12 @@
 // Inspector do grafo (painel à direita no desktop, folhas Detalhes e Canvas no celular): painel de Mudanças, bloco do
 // modo (impacto ou caminho), detalhes do nó (abas Visão geral, Relações, Dependências, Impacto), da relação, da aresta
 // agregada e do grupo, e o canvas encaixado (abas Inspector/Canvas).
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, type Edge, type Node, type Source, type SourcePreview } from "../../api";
 import { BarsChart, LinesChart, PieChart } from "../../components/Charts";
 import { Markdown, StatusChip, TypeChip, sourceText } from "../../components/common";
 import { Icon } from "../../components/Icon";
-import { Async, CopyButton, Failure, FilterChips, Sheet, Tabs } from "../../components/ui";
+import { Async, CopyButton, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
 import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, natureLabel, sourceKindLabel, T, typeLabel, when } from "../../i18n";
 import { setSheetHeight, useSheet, useSheetBack } from "../../layers";
@@ -38,6 +38,7 @@ export function InspectorArea() {
     if (halfDetails && engine?.has(state.sel)) engine.goTo([state.sel], { zoomMin: 0.8 });
   }, [halfDetails, engine, state.sel]);
   const [panelTab, setPanelTab] = useState<"inspector" | "canvas">(state.canvas ? "canvas" : "inspector");
+  const panelTabs = useId();
   const lastCanvas = useRef(state.canvas);
   if (lastCanvas.current !== state.canvas) {
     lastCanvas.current = state.canvas;
@@ -63,6 +64,7 @@ export function InspectorArea() {
         />
         {state.canvas && (
           <Tabs
+            ids={panelTabs}
             label={T.graph.panelTabs}
             active={panelTab}
             onChange={(id) => setPanelTab(id as "inspector" | "canvas")}
@@ -72,7 +74,13 @@ export function InspectorArea() {
             ]}
           />
         )}
-        <div className="inspector-corpo">{showCanvas ? <CanvasDock /> : <InspectorBody />}</div>
+        {state.canvas ? (
+          <TabPanel ids={panelTabs} active={panelTab} className="inspector-corpo">{showCanvas ? <CanvasDock /> : <InspectorBody />}</TabPanel>
+        ) : (
+          <div className="inspector-corpo">
+            <InspectorBody />
+          </div>
+        )}
       </aside>
     );
   return (
@@ -457,6 +465,7 @@ type Tab = (typeof TABS)[number];
 function NodeDetails({ node }: { node: Node }) {
   const { idx, actions, view } = useGraph();
   const [tab, setTab] = usePref<Tab>("aba-inspector", "geral");
+  const tabs = useId();
   const st = idx.status.get(node.id) ?? "active";
   const domain = node.domain ? idx.domainName(node.domain) : "";
   const hub = view.hubs.get(node.id);
@@ -522,13 +531,13 @@ function NodeDetails({ node }: { node: Node }) {
           </ul>
         </section>
       )}
-      <Tabs label={T.graph.sections} active={tab} onChange={(id) => setTab(id as Tab)} items={TABS.map((t) => ({ id: t, label: T.graph.tabs[t] }))} />
-      <div className="aba-conteudo" role="tabpanel">
+      <Tabs ids={tabs} label={T.graph.sections} active={tab} onChange={(id) => setTab(id as Tab)} items={TABS.map((t) => ({ id: t, label: T.graph.tabs[t] }))} />
+      <TabPanel ids={tabs} active={tab} className="aba-conteudo">
         {tab === "geral" && <GeneralTab node={node} />}
         {tab === "relacoes" && <RelationsTab node={node} />}
         {tab === "dependencias" && <AnalysisTab node={node} direction="dependencias" />}
         {tab === "impacto" && <AnalysisTab node={node} direction="impactados" />}
-      </div>
+      </TabPanel>
     </article>
   );
 }

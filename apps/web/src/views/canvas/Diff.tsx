@@ -1,7 +1,7 @@
 // Diferenças entre duas revisões de um canvas e comparação lado a lado de dois canvases (diferencas.js do viewer).
 // O servidor calcula o diff (`api.canvasDiff`); aqui só se exibe. As marcas nunca dependem de cor: rótulo textual e
 // atributos ARIA em cada mudança. A comparação alinha as seções por id (ou título) e, no celular, alterna por abas.
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { api, type CanvasDiff, type CanvasDoc, type DiffField, type DiffItem } from "../../api";
 import { Async, Notice } from "../../components/ui";
 import { useQuery } from "../../data";
@@ -163,6 +163,7 @@ export function CompareView({ project, a, b, back }: { project: string; a: strin
 function Compare({ a, b, idA, idB, back }: { a: CanvasDoc; b: CanvasDoc; idA: string; idB: string; back: () => void }) {
   const mobile = useMobile();
   const [tab, setTab] = useState(0);
+  const uid = useId();
   const pairs = alignSections(a, b);
   const left = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
@@ -188,7 +189,8 @@ function Compare({ a, b, idA, idB, back }: { a: CanvasDoc; b: CanvasDoc; idA: st
     };
   }, [mobile]);
   const column = (doc: CanvasDoc, side: "esq" | "dir", id: string, ref: React.RefObject<HTMLDivElement | null>) => (
-    <div ref={ref} className={`cmp-col cmp-${side}${mobile && tab !== (side === "esq" ? 0 : 1) ? " oculta" : ""}`} aria-label={id}>
+    <div ref={ref} id={`${uid}-col-${side === "esq" ? 0 : 1}`} className={`cmp-col cmp-${side}${mobile && tab !== (side === "esq" ? 0 : 1) ? " oculta" : ""}`}
+      role={mobile ? "tabpanel" : undefined} aria-labelledby={mobile ? `${uid}-aba-${side === "esq" ? 0 : 1}` : undefined} aria-label={mobile ? undefined : id}>
       <div className="cmp-sumario">
         <h2>{doc.titulo}</h2>
         <p className="meta">{D.summary(doc.revisao ?? 1, (doc.secoes ?? doc.blocos ?? []).length)}</p>
@@ -219,12 +221,21 @@ function Compare({ a, b, idA, idB, back }: { a: CanvasDoc; b: CanvasDoc; idA: st
       })}
     </div>
   );
+  const tabKeys = (e: React.KeyboardEvent) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === "Home" ? 0 : e.key === "End" ? 1 : 1 - tab;
+    setTab(next);
+    document.getElementById(`${uid}-aba-${next}`)?.focus();
+  };
   return (
-    <section className="cmp leitor" aria-label={D.compareBetween(idA, idB)}>
+    <section className="cmp leitor" aria-labelledby={`${uid}-titulo`}>
+      <h1 id={`${uid}-titulo`} className="vh">{D.compareBetween(idA, idB)}</h1>
       <header className="cmp-topo">
-        <div className="cmp-abas" role="tablist">
+        <div className="cmp-abas" role="tablist" aria-label={D.compareBetween(idA, idB)}>
           {[a, b].map((d, i) => (
-            <button key={i} type="button" role="tab" className={tab === i ? "ativa" : ""} aria-selected={tab === i} title={d.titulo} onClick={() => setTab(i)}>
+            <button key={i} id={`${uid}-aba-${i}`} type="button" role="tab" className={tab === i ? "ativa" : ""} aria-selected={tab === i}
+              aria-controls={`${uid}-col-${i}`} tabIndex={tab === i ? 0 : -1} title={d.titulo} onClick={() => setTab(i)} onKeyDown={tabKeys}>
               <span className="cmp-aba-txt">{d.titulo}</span>
             </button>
           ))}
