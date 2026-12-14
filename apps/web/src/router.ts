@@ -27,6 +27,8 @@ export function parseHash(hash: string): Route {
   const path = cut < 0 ? raw : raw.slice(0, cut);
   const query = new URLSearchParams(cut < 0 ? "" : raw.slice(cut + 1));
   const parts = path.split("/").filter(Boolean).map(safeDecode);
+  // administração local (NAV-05): da máquina, não de um projeto
+  if (parts[0] === "admin") return { view: "admin", query };
   if (parts[0] !== "p" || !parts[1]) return { view: "projects", query };
   const view = parts[2] ?? "home";
   return { project: parts[1], view: VIEW_ALIAS[view] ?? view, arg: parts.slice(3).join("/") || undefined, query };
@@ -65,6 +67,16 @@ export function href(project: string, view = "home", arg?: string, query?: Query
 export const nodeHref = (project: string, id: string, extra?: Query) => href(project, "graph", undefined, { sel: id, ...extra });
 
 export const projectsHref = "#/";
+
+/** Administração local → Agentes e MCP. `#/p/<projeto>/config` continua abrindo aqui (ver `adminRedirect`). */
+export const adminHref = "#/admin";
+
+/** Endereço antigo da Configuração sob um projeto → a administração local, com os mesmos parâmetros. */
+export function adminRedirect(route: Route): string | undefined {
+  if (!route.project || route.view !== "config") return undefined;
+  const q = route.query.toString();
+  return `${adminHref}${q ? `?${q}` : ""}`;
+}
 
 // ------------------------------------------------------------------ assinatura e navegação
 

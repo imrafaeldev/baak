@@ -7,7 +7,7 @@ import { api, clearPanelSession, type ConfigHarness, type ConfigState, type Pane
 import { Failure, Loading, Notice, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { invalidate, useQuery } from "../data";
 import { T } from "../i18n";
-import { setParams, useRoute, useUrlParam } from "../router";
+import { href, lastProject, setParams, useRoute, useUrlParam } from "../router";
 import { ApplyCard } from "./config/Apply";
 import { ConnectForm } from "./config/Connect";
 import { ProfileCard } from "./config/Profile";
@@ -73,8 +73,9 @@ function Connected({ conn, onConnect, onDisconnect }: { conn: PanelConnection; o
           ) : undefined
         }
       />
+      <AdminSteps panel={conn.base} />
       <p className="cf-meta cf-sessao">
-        {state ? K.project(state.projeto, state.diretorio, state.arquivo) : K.connect.session(conn.base)}{" "}
+        {state ? `${K.host(hostOf(conn.base))} · ${K.project(state.projeto, state.diretorio, state.arquivo)}` : K.connect.session(conn.base)}{" "}
         <button type="button" className="link" onClick={onDisconnect}>
           {K.connect.other}
         </button>
@@ -144,6 +145,55 @@ function Connected({ conn, onConnect, onDisconnect }: { conn: PanelConnection; o
   );
 }
 
+const hostOf = (base: string) => {
+  try {
+    return new URL(base).host;
+  } catch {
+    return base;
+  }
+};
+
+const Cmd = ({ children }: { children: string }) => <code className="cf-cmd">{children}</code>;
+
+/**
+ * As três etapas que a administração local separa (NAV-05): registrar o MCP nos harnesses, testar a conexão com o
+ * painel e aplicar perfis. Só comandos e o host do painel aparecem; o token fica na sessão do navegador.
+ */
+function AdminSteps({ panel }: { panel: string }) {
+  const S = K.steps;
+  return (
+    <section className="cf-etapas" aria-labelledby="cf-etapas-titulo">
+      <h2 id="cf-etapas-titulo">{S.title}</h2>
+      <ol>
+        <li>
+          <strong>{S.register}</strong>
+          <p>{S.registerBody}</p>
+          <p>
+            <Cmd>baak install</Cmd> <span className="muted">{S.undo}</span> <Cmd>baak uninstall</Cmd>
+          </p>
+        </li>
+        <li>
+          <strong>{S.test}</strong>
+          <p>{S.testBody}</p>
+          <p>
+            <Cmd>baak config open</Cmd> <Cmd>baak config doctor</Cmd>
+          </p>
+          <p className={panel ? "cf-ok" : "muted"} role="status">
+            {panel ? S.connected(hostOf(panel)) : S.notConnected}
+          </p>
+        </li>
+        <li>
+          <strong>{S.apply}</strong>
+          <p>{S.applyBody}</p>
+          <p>
+            <Cmd>baak config preview</Cmd> <Cmd>baak config apply</Cmd> <span className="muted">{S.undo}</span> <Cmd>baak config revert</Cmd>
+          </p>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
 function omitKey<T>(map: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _gone, ...rest } = map;
   return rest;
@@ -166,13 +216,20 @@ export function ConfigView() {
     clearPanelSession();
     setConn({ base: "", token: "" });
   };
+  const last = lastProject();
   return (
     <div className="pagina pcf">
+      {last && (
+        <a className="voltar" href={href(last)}>
+          {K.backTo(last)}
+        </a>
+      )}
       {conn.token ? (
         <Connected key={`${conn.base}|${conn.token}`} conn={conn} onConnect={connect} onDisconnect={disconnect} />
       ) : (
         <>
           <ScreenHeader title={K.title} sub={K.sub} />
+          <AdminSteps panel="" />
           <ConnectForm onConnect={connect} notice />
         </>
       )}

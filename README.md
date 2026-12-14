@@ -25,6 +25,19 @@ O [guia de contexto](docs/contexto-baak.md) detalha quarentena, grupos,
 deltas por `etag`, conflitos, ranking adaptativo e benchmarks. A descoberta Git
 usa `BAAK_AUTO_ROOTS`. Consultas conjuntas exigem pares explícitos em `BAAK_CONTEXT_LINKS`.
 
+### Agentes e MCP
+
+A administração local fica em `#/admin`, no grupo **Mais → Esta instalação**. O
+endereço antigo `#/p/<projeto>/config` abre a mesma tela. Ela vale para a
+máquina, não para um projeto. As etapas são separadas:
+
+1. **Registrar o MCP:** `baak install` registra servidor, skill e hooks nos
+   harnesses, com backup. `baak uninstall` desfaz.
+2. **Testar a conexão:** `baak config open` abre o painel local em loopback.
+   `baak config doctor` confere a configuração aplicada.
+3. **Aplicar perfis:** escolha modelos e esforços por papel. Depois use
+   `baak config preview` e `baak config apply`. `baak config revert` desfaz.
+
 ## Configuração inicial
 
 No primeiro uso sem banco configurado, `baak serve` mostra o assistente

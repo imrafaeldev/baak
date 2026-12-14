@@ -167,7 +167,18 @@ try {
   await page.goBack();
   await page.waitForFunction((p) => location.hash.startsWith(`#/p/${p}/canvas/`), project);
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto");
+  // NAV-05: administração local fora do projeto; o endereço antigo continua abrindo, sem levar o projeto junto
+  await page.goto(projectUrl + "config?harness=codex");
+  await page.waitForFunction(() => location.hash.startsWith("#/admin"));
+  assert.equal(await hash(), "#/admin?harness=codex");
+  await page.getByRole("heading", { level: 1, name: "Agentes e MCP" }).waitFor();
+  for (const step of ["Registrar o MCP", "Testar a conexão", "Aplicar perfis"]) await page.getByText(step, { exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: `Voltar para ${other}` }).count() + await page.getByRole("link", { name: `Voltar para ${project}` }).count(), 1);
+  await page.goto(projectUrl + "home");
+  await page.locator("summary", { hasText: "Mais" }).click();
+  assert.equal(await page.getByRole("group", { name: "Esta instalação" }).getByRole("link", { name: "Administração local" }).getAttribute("href"), "#/admin");
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

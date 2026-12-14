@@ -68,6 +68,7 @@ export const SCREENS: Record<string, ScreenDef> = Object.fromEntries(
     }),
     screen({ id: "pending", label: T.nav.pending, icon: "alerta", render: (p) => <PendingView project={p.project} /> }),
     screen({ id: "journal", label: T.nav.journal, icon: "relogio", render: (p) => <JournalView project={p.project} /> }),
+    // a administração local não é do projeto: `#/admin`; o id fica para o endereço antigo `#/p/<projeto>/config` (NAV-05)
     screen({ id: "config", label: T.nav.config, icon: "engrenagem", render: () => <ConfigView /> }),
   ].map((s) => [s.id, s]),
 );
@@ -89,5 +90,5 @@ export const PROJECT_MENU: (string | NavGroup)[] = [
   { id: "nav-explore", label: T.nav.explore, icon: "rede", screens: ["graph", "canvas"], mobileLink: "graph" },
   "search",
   { id: "nav-work", label: T.nav.work, icon: "confere", screens: ["tasks", "changes", "specs", "roadmap"] },
-  { id: "nav-more", label: T.nav.more, icon: "reticencias", screens: ["pending", "journal", "config"], mobileExtra: ["canvas"] },
+  { id: "nav-more", label: T.nav.more, icon: "reticencias", screens: ["pending", "journal"], mobileExtra: ["canvas"] },
 ];

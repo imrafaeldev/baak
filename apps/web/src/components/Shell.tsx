@@ -8,7 +8,7 @@ import { T, when } from "../i18n";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
 import {
-  contextualOrigin, href, navigate, parseHash, projectSwitchHref, projectsHref, rememberProject, restoreRoutePosition,
+  adminHref, contextualOrigin, href, navigate, parseHash, projectSwitchHref, projectsHref, rememberProject, restoreRoutePosition,
   returnToOrigin, routePlace, saveListState, type Route,
 } from "../router";
 import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
@@ -151,7 +151,14 @@ function ProjectNav({ project, section, mobile = false }: { project: string; sec
         const links = (onClick: MouseEventHandler<HTMLAnchorElement>) => (
           <div className="nav-destinos">
             {group.screens.map((id) => link(id, onClick))}
-            {group.id === "nav-more" && <a href={projectsHref} onClick={onClick}><Icon name="mapa" />{T.app.allProjectsLabel}</a>}
+            {group.id === "nav-more" && (
+              // instalação à parte do projeto (NAV-05): lista de projetos e administração local da máquina
+              <div className="nav-instalacao" role="group" aria-label={T.nav.installation}>
+                <span className="nav-rotulo" aria-hidden="true">{T.nav.installation}</span>
+                <a href={projectsHref} onClick={onClick}><Icon name="mapa" />{T.app.allProjectsLabel}</a>
+                <a href={adminHref} onClick={onClick}><Icon name="engrenagem" />{T.nav.config}</a>
+              </div>
+            )}
           </div>
         );
         return (

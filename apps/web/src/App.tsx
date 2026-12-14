@@ -7,8 +7,9 @@ import { Empty } from "./components/ui";
 import { clearSnapshots, refreshSnapshot, reopenOffline, setAccount } from "./snapshots";
 import { invalidate, resetQueries, useApi } from "./data";
 import { T } from "./i18n";
-import { href, lastProject, legacyTarget, navigate, useRoute } from "./router";
+import { adminRedirect, href, lastProject, legacyTarget, navigate, useRoute } from "./router";
 import { SCREENS } from "./screens";
+import { ConfigView } from "./views/Config";
 import { ProjectsView } from "./views/home/ProjectsView";
 import "./styles/setup.css";
 
@@ -139,8 +140,12 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
 
 function Application({ onLogout }: { onLogout: () => void }) {
   const route = useRoute();
-  const screen = route.project ? SCREENS[route.view] : undefined;
+  const screen = route.project ? SCREENS[route.view] : route.view === "admin" ? SCREENS.config : undefined;
   useLegacyLinks();
+  const legacyAdmin = adminRedirect(route);
+  useEffect(() => {
+    if (legacyAdmin) navigate(legacyAdmin, { replace: true });
+  }, [legacyAdmin]);
   useEffect(() => {
     // a rede voltou: as telas abertas buscam de novo o que estava guardado
     const refresh = () => {
@@ -153,7 +158,9 @@ function Application({ onLogout }: { onLogout: () => void }) {
   }, [route.project]);
   return (
     <Shell route={route} screen={screen} onLogout={onLogout}>
-      {!route.project ? (
+      {legacyAdmin ? null : route.view === "admin" ? (
+        <ConfigView />
+      ) : !route.project ? (
         <ProjectsView />
       ) : screen ? (
         screen.render({ project: route.project, arg: route.arg, route })

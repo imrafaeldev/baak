@@ -116,7 +116,7 @@ try {
     assert.deepEqual(groups, [
       ["Explorar", ["Grafo", "Biblioteca"]],
       ["Trabalho", ["Tarefas", "Changes", "Specs vigentes", "Roadmap"]],
-      ["Mais", ["Revisão", "Diário", "Configuração", "Todos os projetos"]],
+      ["Mais", ["Revisão", "Diário", "Todos os projetos", "Administração local"]],
     ]);
     await context.close();
   }
