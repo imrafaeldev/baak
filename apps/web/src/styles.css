@@ -1173,6 +1173,15 @@ a.cartao:hover {
   color: var(--texto-3);
   font-size: 12px;
 }
+/* abas de Trabalho (IA-03): as quatro cabem na largura de um celular sem cortar a última */
+@media (max-width: 767px) {
+  .abas-trabalho .abas [role="tab"] {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 6px;
+    font-size: 14px;
+  }
+}
 
 /* copiar */
 .copiar .ico {

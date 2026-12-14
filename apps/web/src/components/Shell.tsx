@@ -11,7 +11,7 @@ import {
   contextualOrigin, href, navigate, parseHash, projectsHref, rememberProject, restoreRoutePosition,
   returnToOrigin, routePlace, type Route,
 } from "../router";
-import { PROJECT_NAV, PROJECT_NAV_GROUPS, SCREENS, type ScreenDef } from "../screens";
+import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
 import { Icon } from "./Icon";
 import { ThemeButton } from "./ThemePicker";
 import { Announcer, announce, MAIN_ID, Sheet, SkipLink } from "./ui";
@@ -140,8 +140,10 @@ function ProjectNav({ project, section, mobile = false }: { project: string; sec
   );
   return (
     <nav className={mobile ? "nav-movel" : "menu"} aria-label={mobile ? T.app.mobileNav : T.app.sections}>
-      {PROJECT_NAV.map((id) => link(id, undefined, id === "graph" ? T.nav.explore : undefined))}
-      {PROJECT_NAV_GROUPS.map((group) => {
+      {PROJECT_MENU.map((entry) => {
+        if (typeof entry === "string") return link(entry);
+        if (mobile && entry.mobileLink) return link(entry.mobileLink, undefined, entry.label);
+        const group = { ...entry, screens: mobile ? [...(entry.mobileExtra ?? []), ...entry.screens] : entry.screens };
         const active = group.screens.includes(section) || undefined;
         const label = <><Icon name={group.icon} /><span>{group.label}</span></>;
         const links = (onClick: MouseEventHandler<HTMLAnchorElement>) => (

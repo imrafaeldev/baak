@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 
-const LIBRARY = "Canvas";
+const LIBRARY = "Biblioteca";
 
 const temp = mkdtempSync(join(tmpdir(), "baak-nav-return-"));
 const db = ["--database-url", "sqlite:" + join(temp, "test.db")];
@@ -108,7 +108,22 @@ try {
   await page.goto(projectUrl + "canvases");
   await page.getByRole("heading", { name: LIBRARY, exact: true }).waitFor();
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos");
+  // IA-03: as quatro leituras de Trabalho compartilham as mesmas abas, com os endereços de sempre
+  for (const view of ["tasks", "changes", "specs", "roadmap"]) {
+    await page.goto(projectUrl + view);
+    const tabs = page.getByRole("tablist", { name: "Trabalho" });
+    await tabs.waitFor();
+    assert.deepEqual(await tabs.getByRole("tab").allTextContents(), ["Tarefas", "Changes", "Specs vigentes", "Roadmap"]);
+    assert.equal(await tabs.getByRole("tab", { selected: true }).getAttribute("href"), `#/p/${project}/${view}`);
+  }
+  // no Grafo, a lista de canvases segue a seleção e remete à Biblioteca
+  await page.goto(projectUrl + `graph?sel=${encodeURIComponent(node)}`);
+  await page.locator(".grafo-barra").getByRole("button", { name: /barra lateral/ }).click();
+  const sidebar = page.locator(".grafo-lateral");
+  await sidebar.getByRole("link", { name: "Ver todos na Biblioteca" }).waitFor();
+  await sidebar.locator("#sec-canvases summary").getByText(/Canvases do nó/).waitFor();
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

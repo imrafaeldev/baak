@@ -66,8 +66,8 @@ try {
 
     const more = nav.getByRole("button", { name: "Mais", exact: true });
     await more.tap();
-    await page.getByRole("dialog", { name: "Mais" }).getByRole("link", { name: "Canvas", exact: true }).tap();
-    await page.getByRole("heading", { name: "Canvas", exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Mais" }).getByRole("link", { name: "Biblioteca", exact: true }).tap();
+    await page.getByRole("heading", { name: "Biblioteca", exact: true }).waitFor();
     await more.tap();
     await page.getByRole("dialog", { name: "Mais" }).getByRole("link", { name: "Revisão", exact: true }).tap();
     await page.getByRole("heading", { name: "A revisar", exact: true }).waitFor();
@@ -106,10 +106,18 @@ try {
     await more.focus();
     await more.press("Enter");
     await more.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Canvas");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Revisão");
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Mais");
-    await nav.getByRole("link", { name: "Canvas", exact: true }).waitFor({ state: "hidden" });
+    await nav.getByRole("link", { name: "Revisão", exact: true }).waitFor({ state: "hidden" });
+    // IA-03: cada destino em um único grupo primário; Explorar reúne Grafo e Biblioteca
+    const groups = await nav.locator(":scope > details").evaluateAll((all) => all.map((d) =>
+      [d.querySelector("summary").textContent, [...d.querySelectorAll(".nav-destinos a")].map((a) => a.textContent)]));
+    assert.deepEqual(groups, [
+      ["Explorar", ["Grafo", "Biblioteca"]],
+      ["Trabalho", ["Tarefas", "Changes", "Specs vigentes", "Roadmap"]],
+      ["Mais", ["Revisão", "Diário", "Configuração", "Todos os projetos"]],
+    ]);
     await context.close();
   }
   console.log("OK • navegação móvel estável, controles do Grafo e menu desktop por teclado");

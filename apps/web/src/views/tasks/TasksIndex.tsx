@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TaskIndexEntry } from "../../api";
 import { Icon } from "../../components/Icon";
 import { announce, Async, Empty, ScreenHeader } from "../../components/ui";
+import { WorkTabs } from "../../components/WorkTabs";
 import { useApi } from "../../data";
 import { T } from "../../i18n";
 import { href, useUrlParam } from "../../router";
@@ -18,7 +19,9 @@ export function TasksView({ project }: { project: string }) {
   const tasks = useApi("tasks", project);
   return (
     <div className="pagina pt">
-      <ScreenHeader title={K.title} sub={K.sub} />
+      <ScreenHeader title={K.title} sub={K.sub}>
+        <WorkTabs project={project} active="tasks" />
+      </ScreenHeader>
       <Async of={tasks} loading={K.loading} empty={(l) => l.length === 0} emptyText={K.empty}>
         {(list) => <Index project={project} items={list} />}
       </Async>

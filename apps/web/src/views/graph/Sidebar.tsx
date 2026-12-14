@@ -159,24 +159,24 @@ function Modes() {
   );
 }
 
+/**
+ * Canvases do recorte (IA-03): com seleção, só os que explicam o nó (ou as pontas da relação) selecionado; sem seleção,
+ * os do projeto. O catálogo completo, com trilhas e revisões, é a Biblioteca.
+ */
 function Canvases() {
-  const { canvases, canvasNodes, state, actions } = useGraph();
+  const { canvases, canvasNodes, state, actions, project } = useGraph();
   const [q, setQ] = useState("");
-  const [onlySel, setOnlySel] = useState(false);
   if (!canvases.length) return null;
-  const term = q.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  const list = canvases.filter((c) => {
-    if (onlySel && !(state.sel && canvasNodes(c).includes(state.sel))) return false;
-    if (!term) return true;
-    return [c.titulo, c.descricao ?? "", ...c.tags].join(" ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(term);
-  });
+  const focus = state.sel ? (state.sel.includes("|") ? [state.sel.split("|")[0], state.sel.split("|").slice(-1)[0]] : [state.sel]) : null;
+  const scoped = focus ? canvases.filter((c) => canvasNodes(c).some((n) => focus.includes(n))) : canvases;
+  const term = q.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const list = scoped.filter((c) => !term
+    || [c.titulo, c.descricao ?? "", ...c.tags].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term));
   return (
-    <Section id="canvases" title={T.graph.canvases} summary={fmt(canvases.length)} open>
-      <input className="filtro-texto" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T.graph.canvasSearch} aria-label={T.graph.canvasSearchLabel} />
-      <label className="linha-ctl">
-        <span>{T.graph.onlySelected}</span>
-        <input className="switch" type="checkbox" role="switch" checked={onlySel} onChange={(e) => setOnlySel(e.target.checked)} />
-      </label>
+    <Section id="canvases" title={focus ? T.graph.canvasesForSelection : T.graph.canvases} summary={fmt(scoped.length)} open>
+      {scoped.length > 6 && (
+        <input className="filtro-texto" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={T.graph.canvasSearch} aria-label={T.graph.canvasSearchLabel} />
+      )}
       {list.length ? (
         <ul className="canvases-lista" aria-label={T.graph.canvasList}>
           {list.map((c) => (
@@ -191,8 +191,9 @@ function Canvases() {
           ))}
         </ul>
       ) : (
-        <p className="vazio">{T.graph.canvasEmpty}</p>
+        <p className="vazio">{focus && !scoped.length ? T.graph.canvasNoneForNode : T.graph.canvasEmpty}</p>
       )}
+      <a className="link" href={href(project, "canvas")}>{T.graph.openLibrary}</a>
     </Section>
   );
 }

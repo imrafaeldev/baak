@@ -1,7 +1,8 @@
 // Registro das telas: rota → componente, rótulo, ícone e lugar nos menus. Para criar uma tela nova:
 // 1. o componente em `views/<Area>.tsx`, recebendo `ScreenProps` (projeto, `arg` da rota e a rota inteira);
 // 2. uma entrada em `SCREENS` (o id é o segmento da URL: `#/p/<projeto>/<id>[/<arg>]`) e o rótulo em `T.nav`;
-// 3. se for entrada de menu, o id em `PROJECT_NAV` ou em um grupo de `PROJECT_NAV_GROUPS`.
+// 3. se for entrada de menu, o id em `PROJECT_MENU` (link direto ou dentro de um grupo). Cada destino fica em um só
+//    grupo primário (IA-03); o celular só muda o caminho até ele (`mobileLink`, `mobileExtra`).
 // Estado da tela na URL: `useUrlParam`/`useUrlList` (router.ts). Dados: `useApi`/`useQuery` (data.ts).
 import type { ReactNode } from "react";
 import type { IconName } from "./components/Icon";
@@ -71,8 +72,22 @@ export const SCREENS: Record<string, ScreenDef> = Object.fromEntries(
   ].map((s) => [s.id, s]),
 );
 
-export const PROJECT_NAV = ["home", "graph", "search"];
-export const PROJECT_NAV_GROUPS = [
+export interface NavGroup {
+  id: string;
+  label: string;
+  icon: IconName;
+  screens: string[];
+  /** no celular o grupo vira link direto para esta tela (um toque até o Grafo) */
+  mobileLink?: string;
+  /** telas que, no celular, aparecem também neste grupo porque o grupo de origem virou link direto */
+  mobileExtra?: string[];
+}
+
+/** Menu do projeto, na ordem da barra: ids de tela (links) e grupos. */
+export const PROJECT_MENU: (string | NavGroup)[] = [
+  "home",
+  { id: "nav-explore", label: T.nav.explore, icon: "rede", screens: ["graph", "canvas"], mobileLink: "graph" },
+  "search",
   { id: "nav-work", label: T.nav.work, icon: "confere", screens: ["tasks", "changes", "specs", "roadmap"] },
-  { id: "nav-more", label: T.nav.more, icon: "reticencias", screens: ["canvas", "pending", "journal", "config"] },
-] satisfies { id: string; label: string; icon: IconName; screens: string[] }[];
+  { id: "nav-more", label: T.nav.more, icon: "reticencias", screens: ["pending", "journal", "config"], mobileExtra: ["canvas"] },
+];

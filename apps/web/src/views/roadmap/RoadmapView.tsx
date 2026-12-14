@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RoadmapData } from "../../api";
 import { FilterChips, Async, MAIN_ID, Sheet } from "../../components/ui";
+import { WorkTabs } from "../../components/WorkTabs";
 import { useApi } from "../../data";
 import { changeStateLabel, T } from "../../i18n";
 import { openSheet, useMedia, useMobile } from "../../layers";
@@ -33,6 +34,9 @@ export function RoadmapView({ project }: { project: string }) {
   const roadmap = useApi("roadmap", project);
   return (
     <div className="rm-pagina">
+      <div className="rm-trabalho">
+        <WorkTabs project={project} active="roadmap" />
+      </div>
       <Async of={roadmap} loading={T.roadmap.loading} empty={(r) => r.totals.changes === 0} emptyText={T.roadmap.empty}>
         {(r) => <Roadmap key={project} project={project} data={r} />}
       </Async>

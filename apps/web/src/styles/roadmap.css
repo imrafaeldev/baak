@@ -14,6 +14,9 @@
 .rm-raiz [data-estado="em-implementacao"], .rm-detalhe [data-estado="em-implementacao"] { --c: var(--acento); --c-fundo: var(--acento-fundo); }
 .rm-raiz [data-estado="neutro"], .rm-detalhe [data-estado="neutro"] { --c: var(--acento); }
 
+/* abas de Trabalho acima da luz ambiente, que é fixa */
+.rm-trabalho { position: relative; z-index: 1; }
+
 /* ------------------------------------------------------------------ ambiente: luz, vinheta, grão */
 .rm-ambiente, .rm-pelicula { position: fixed; inset: 0; pointer-events: none; }
 .rm-ambiente { z-index: 0; --amb: var(--c); --mx: 50%; --my: 20%; transition: --amb 1.4s cubic-bezier(.16, 1, .3, 1); }

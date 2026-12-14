@@ -1,6 +1,7 @@
 // Specs vigentes (changes.html#specs e #spec=<capacidade>): índice por domínio com busca e aviso de autoridade, e a spec
 // com requisitos, cenários WHEN/THEN, força normativa, nós ligados, histórico e requisitos removidos.
 // Estado na URL: `q=` no índice; `req=` na spec.
+import { WorkTabs } from "../../components/WorkTabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { idMap as loadIdMap, type Spec, type SpecIndex, type SpecRequirement, type SpecScenario } from "../../api";
 import { NormativeContext, parseStep } from "../../canvas/normative";
@@ -11,7 +12,7 @@ import { Async, ScreenHeader } from "../../components/ui";
 import { useApi, useProjectGraph, useQuery } from "../../data";
 import { fmt, T } from "../../i18n";
 import { href, setParams, useUrlParam } from "../../router";
-import { ChangesTabs, Kpi, StateBadge, Time } from "./Chrome";
+import { Kpi, StateBadge, Time } from "./Chrome";
 import { domainOf, groupSpecs, pretty, when } from "./model";
 import { type IndexItem, ReadingIndex, scrollToHeading, useScrollOnce, useScrollSpy } from "./Reading";
 import "../../styles/changes.css";
@@ -27,7 +28,7 @@ export function SpecsIndex({ project }: { project: string }) {
   return (
     <div className="pagina leitor ch-pagina" data-rota="specs">
       <ScreenHeader title={K.title} sub={K.sub}>
-        <ChangesTabs project={project} active="specs" />
+        <WorkTabs project={project} active="specs" />
       </ScreenHeader>
       <Async of={index} loading={K.loading}>
         {(i) => <Catalog project={project} index={i} />}
@@ -195,7 +196,7 @@ function SpecBody({ project, spec: s }: { project: string; spec: Spec }) {
   useScrollOnce(reqParam || undefined, reqAnchor, s.requirements.length > 0);
   return (
     <NormativeContext.Provider value={true}>
-      <ChangesTabs project={project} active="specs" />
+      <WorkTabs project={project} active="specs" />
       <header className="doc-topo ch-hero ch-hero-spec">
         <p className="ch-sobrelinha">
           <span className="ch-ico" aria-hidden="true">

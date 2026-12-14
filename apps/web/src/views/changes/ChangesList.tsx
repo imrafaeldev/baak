@@ -1,5 +1,6 @@
 // Lista de Changes (changes.html sem `m=`): indicadores e pipeline por fase do ciclo, busca por título ou id, filtro por
 // estado, grupos por estado (mais recente primeiro) e prévia lateral. Estado na URL: `q=`, `estado=` e `previa=`.
+import { WorkTabs } from "../../components/WorkTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeIndexEntry } from "../../api";
 import { Markdown } from "../../components/common";
@@ -7,7 +8,7 @@ import { announce, Async, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
 import { T } from "../../i18n";
 import { href, useUrlParam } from "../../router";
-import { AlertBadges, ChangesTabs, Kpi, Progress, StateBadge } from "./Chrome";
+import { AlertBadges, Kpi, Progress, StateBadge } from "./Chrome";
 import { alertsOf, byRecent, CYCLE, countOf, groupChanges, percent, stateLabel, stateSense, STATES, totalsOf, when } from "./model";
 import "../../styles/changes.css";
 
@@ -19,7 +20,7 @@ export function ChangesIndex({ project }: { project: string }) {
   return (
     <div className="pagina leitor ch-pagina" data-rota="changes">
       <ScreenHeader title={K.title} sub={K.sub}>
-        <ChangesTabs project={project} active="changes" />
+        <WorkTabs project={project} active="changes" />
       </ScreenHeader>
       <Async of={list} loading={K.loading} empty={(l) => l.length === 0} emptyText={K.empty}>
         {(all) => <Explorer project={project} all={all} />}

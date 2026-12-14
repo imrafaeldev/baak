@@ -1,27 +1,10 @@
-// Peças compartilhadas das telas de Changes e specs: abas, selo de estado, progresso, indicadores e alertas.
+// Peças compartilhadas das telas de Changes e specs: selo de estado, progresso, indicadores e alertas.
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { Tabs } from "../../components/ui";
 import { ago, T } from "../../i18n";
-import { href } from "../../router";
 import { type Alert, percent, stateLabel, when } from "./model";
 
 const K = T.changes;
-
-/** Abas "Changes | Specs vigentes | Roadmap" do topo (o Roadmap é outra tela). */
-export function ChangesTabs({ project, active }: { project: string; active: "changes" | "specs" }) {
-  return (
-    <Tabs
-      label={K.tabs}
-      active={active}
-      items={[
-        { id: "changes", label: T.nav.changes, href: href(project, "changes") },
-        { id: "specs", label: K.tabSpecs, href: href(project, "specs") },
-        { id: "roadmap", label: K.tabRoadmap, href: href(project, "roadmap") },
-      ]}
-    />
-  );
-}
 
 export function StateBadge({ state }: { state: string }) {
   return (

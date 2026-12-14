@@ -1,6 +1,7 @@
 // Página de uma Change (changes.html#m=<id>): estado, id, revisão, objetivo com "ler tudo", ciclo de vida, ficha,
 // troca e comparação de revisões, alertas, seções do canvas resolvido (escopo, requisitos, decisões, tarefas, fluxo,
 // impacto, conformidade), índice lateral e auditoria. Estado na URL: `rev=`, `comparar=` e `secao=`.
+import { WorkTabs } from "../../components/WorkTabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ChangeDiff, type ChangeView, idMap as loadIdMap } from "../../api";
 import { NormativeContext } from "../../canvas/normative";
@@ -14,12 +15,15 @@ import { useApi, useQuery } from "../../data";
 import { T } from "../../i18n";
 import { href, setParams, useUrlParam } from "../../router";
 import { useCanvasEnv, useTerms } from "../canvas/env";
-import { ChangesTabs, Progress, Ring, StateBadge, Time } from "./Chrome";
+import { Progress, Ring, StateBadge, Time } from "./Chrome";
 import { compareParam, CYCLE, parseCompare, percent, presentationLabel, stateLabel, stateSense, when } from "./model";
 import { IndexItem, ReadingIndex, scrollToHeading, useScrollOnce, useScrollSpy } from "./Reading";
 import "../../styles/changes.css";
 
 const K = T.changes;
+
+/** A seção `tarefas` da Change ganha nome próprio: “Tarefas” sozinho é o índice de tarefas do projeto (IA-03). */
+const sectionTitle = (s: { id?: string; titulo?: string }) => (s.id === "tarefas" ? K.changeTasks : s.titulo ?? "");
 
 const SECTION_ICON: Record<string, IconName> = {
   "visao-geral": "mira",
@@ -74,7 +78,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
   const terms = useTerms(doc);
   const ctx = useCanvasEnv({ project, idMap: ids.data ?? NO_IDS, doc });
   const sections = useMemo(() => doc.secoes ?? [], [doc.secoes]);
-  const items: IndexItem[] = useMemo(() => sections.map((s, i) => ({ id: s.id ?? String(i), label: s.titulo ?? "", icon: SECTION_ICON[s.id ?? ""] ?? "documento" })), [sections]);
+  const items: IndexItem[] = useMemo(() => sections.map((s, i) => ({ id: s.id ?? String(i), label: sectionTitle(s), icon: SECTION_ICON[s.id ?? ""] ?? "documento" })), [sections]);
   const sectionIds = useMemo(() => items.map((i) => i.id), [items]);
   const current = useScrollSpy(sectionIds, sectionBox);
   const go = useCallback((sid: string) => {
@@ -85,7 +89,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
   const pair = parseCompare(compare);
   return (
     <>
-      <ChangesTabs project={project} active="changes" />
+      <WorkTabs project={project} active="changes" />
       <Hero view={v} />
       {v.warning && (
         <p className="ch-aviso" role="status">
@@ -113,7 +117,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
                         {String(i + 1).padStart(2, "0")}
                       </span>
                       <h2 id={sectionAnchor(sid)} tabIndex={-1}>
-                        {s.titulo}
+                        {sectionTitle(s)}
                       </h2>
                     </header>
                     <Blocks blocks={(s.blocos ?? []) as Block[]} ctx={ctx} />
