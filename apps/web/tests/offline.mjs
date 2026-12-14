@@ -73,6 +73,12 @@ try {
   await click("Baixar para editar offline");
   await dialog.getByText("Nova edição").waitFor();
   await context.setOffline(true);
+  const offlineRoutes = await context.newPage();
+  await offlineRoutes.goto(origin + "/#/p/sync-test/graph", { waitUntil: "domcontentloaded" });
+  await offlineRoutes.locator(".grafo-barra").waitFor();
+  await offlineRoutes.goto(origin + "/#/p/sync-test/canvas", { waitUntil: "domcontentloaded" });
+  await offlineRoutes.getByRole("heading", { name: "Biblioteca", exact: true }).waitFor();
+  await offlineRoutes.close();
   await page.reload({ waitUntil: "domcontentloaded" });
   await click("Editar");
   await click("Nova edição");

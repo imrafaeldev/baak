@@ -37,6 +37,8 @@ try {
   // PRO-01: zero projetos mostram as duas opções, o que o comando recusa e como atualizar
   await page.goto(`${origin}/#/`);
   await page.getByRole("heading", { name: "Nenhum projeto nesta instalação ainda" }).waitFor();
+  const entryAssets = await page.evaluate(() => performance.getEntriesByType("resource").map((entry) => entry.name));
+  assert.ok(!entryAssets.some((path) => /\/assets\/(?:GraphView|canvas)-[^/]+\.js$/.test(path)), "Projetos não importa Grafo nem Canvas");
   await page.getByRole("heading", { name: "Criar um projeto novo" }).waitFor();
   await page.getByRole("heading", { name: "Importar um projeto existente" }).waitFor();
   await page.getByText("baak project create <nome> --root .", { exact: true }).waitFor();
@@ -102,7 +104,21 @@ try {
   await page.getByRole("combobox", { name: "Localizar no grafo aberto" }).waitFor();
   assert.equal(await page.getByRole("searchbox", { name: "Buscar em todo o projeto" }).count(), 0);
 
-  console.log("OK • entrada: catálogo vazio, ponto de partida do Início e escopo das buscas");
+  // PERF-01: o Grafo carregado sob demanda mostra o erro com "Tentar de novo" se o pedaço não chega, e abre ao repetir
+  const cold = await browser.newContext({ serviceWorkers: "block" });
+  const lazyPage = await cold.newPage();
+  lazyPage.setDefaultTimeout(8000);
+  const chunk = (url) => /\/assets\/GraphView-[^/]+\.js$/.test(url.pathname);
+  await lazyPage.route(chunk, (route) => route.abort());
+  await lazyPage.goto(`${origin}/#/p/ent-cheio/graph`);
+  const retryChunk = lazyPage.getByRole("alert").getByRole("button", { name: "Tentar de novo" });
+  await retryChunk.waitFor();
+  await lazyPage.unroute(chunk);
+  await retryChunk.click();
+  await lazyPage.locator(".grafo-barra").waitFor();
+  await cold.close();
+
+  console.log("OK • entrada: catálogo vazio, ponto de partida do Início e escopo das buscas; Grafo sob demanda com nova tentativa");
 } finally {
   await browser?.close();
   server?.kill();

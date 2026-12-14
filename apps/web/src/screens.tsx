@@ -4,19 +4,61 @@
 // 3. se for entrada de menu, o id em `PROJECT_MENU` (link direto ou dentro de um grupo). Cada destino fica em um só
 //    grupo primário (IA-03); o celular só muda o caminho até ele (`mobileLink`, `mobileExtra`).
 // Estado da tela na URL: `useUrlParam`/`useUrlList` (router.ts). Dados: `useApi`/`useQuery` (data.ts).
-import type { ReactNode } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type { IconName } from "./components/Icon";
+import { Failure, Loading } from "./components/ui";
 import { T } from "./i18n";
 import type { Route } from "./router";
-import { CanvasScreen } from "./views/canvas";
 import { ConfigView } from "./views/Config";
 import { ChangePage, ChangesIndex, SpecPage, SpecsIndex } from "./views/changes";
-import { GraphView } from "./views/GraphView";
 import { HomeView } from "./views/home/HomeView";
 import { JournalView, PendingView } from "./views/Lists";
 import { RoadmapView } from "./views/roadmap";
 import { SearchView } from "./views/search/SearchView";
 import { TasksView, TaskView } from "./views/tasks";
+
+/**
+ * Tela carregada sob demanda (PERF-01): o motor do Grafo (cytoscape) e o leitor de Canvas saem da entrada principal.
+ * O service worker pré-carrega os pedaços como qualquer outro arquivo do build, então abrem offline. Sem `Suspense` de
+ * propósito: o React 19 segura o conteúdo por pelo menos 300 ms depois de mostrar um fallback; aqui o mesmo
+ * `<Loading/>` fica só até o módulo chegar, e uma falha (sem rede nem cópia) oferece tentar de novo.
+ */
+function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  let loaded: ComponentType<P> | undefined;
+  let pending: Promise<ComponentType<P>> | undefined;
+  const get = () =>
+    (pending ??= load().then(
+      (screen) => (loaded = screen),
+      (error: unknown) => {
+        pending = undefined;
+        throw error;
+      },
+    ));
+  return function LazyScreen(props: P) {
+    const [Screen, setScreen] = useState(() => loaded);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+      if (Screen || failed) return;
+      let live = true;
+      get().then(
+        (screen) => live && setScreen(() => screen),
+        () => live && setFailed(true),
+      );
+      return () => {
+        live = false;
+      };
+    }, [Screen, failed]);
+    if (Screen) return <Screen {...props} />;
+    return (
+      <div className="pagina">
+        {failed ? <Failure error={new Error(navigator.onLine ? T.errors.client : T.errors.offline)} retry={() => setFailed(false)} /> : <Loading />}
+      </div>
+    );
+  };
+}
+
+const GraphView = lazyScreen(() => import("./views/GraphView").then((m) => m.GraphView));
+const CanvasScreen = lazyScreen(() => import("./views/canvas").then((m) => m.CanvasScreen));
 
 export interface ScreenProps {
   project: string;
