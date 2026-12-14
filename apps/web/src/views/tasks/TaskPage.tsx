@@ -43,10 +43,6 @@ function Page({ project, report: r }: { project: string; report: TaskReport }) {
   return (
     <>
       <div className="pt-topo-linha">
-        <a className="voltar" href={href(project, "tasks")}>
-          <Icon name="voltar" />
-          {K.back}
-        </a>
         <CopyButton label={K.copyMarkdown} load={() => api.taskMarkdown(project, r.task, markdownBase())} />
       </div>
       <Hero project={project} report={r} />

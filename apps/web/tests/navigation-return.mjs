@@ -1,0 +1,119 @@
+// NAV-04: retorno contextual, entrada direta e links antigos. Run from the repository root after building baak-cli and
+// the web app.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright";
+
+const LIBRARY = "Canvas";
+
+const temp = mkdtempSync(join(tmpdir(), "baak-nav-return-"));
+const db = ["--database-url", "sqlite:" + join(temp, "test.db")];
+const baak = "target/debug/baak";
+const project = "nav-return";
+const node = "concept:gateway";
+const task = "nav-demo";
+const socket = createServer().listen(0, "127.0.0.1");
+await once(socket, "listening");
+const addr = `127.0.0.1:${socket.address().port}`;
+socket.close();
+const origin = `http://${addr}`;
+const projectUrl = `${origin}/#/p/${project}/`;
+const run = (args, input) => execFileSync(baak, [...args, ...db, "--project", project, "--by", "test"], {
+  input: input && JSON.stringify(input),
+  stdio: ["pipe", "pipe", "ignore"],
+});
+
+let server;
+let browser;
+try {
+  execFileSync(baak, ["project", "create", project, ...db], { stdio: "ignore" });
+  run(["add-node", "--type", "concept", "--id", node, "--title", "Gateway", "--summary", "Nó para testar o retorno.",
+    "--source", "conversation:nav-test", "--no-domain", "--task", task]);
+  const canvases = [];
+  for (let i = 1; i <= 24; i++) {
+    const out = JSON.parse(run(["canvas", "create", "--from-json", "-"], {
+      titulo: `Explicação ${String(i).padStart(2, "0")}`, versao: 1, nos: [node], fontes: ["conversa:nav-test"],
+      descricao: "Um canvas para encher a galeria e exigir rolagem antes de abrir o último.",
+      blocos: [{ id: "intro", tipo: "markdown", texto: `Corpo ${i}.` }],
+    }).toString());
+    canvases.push(out.id);
+  }
+  server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
+    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    stdio: "ignore",
+  });
+  for (let n = 0; n < 50; n++) {
+    if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break;
+    await sleep(100);
+  }
+  browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1024, height: 700 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const crumbs = page.getByRole("navigation", { name: "Localização" });
+  const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
+
+  // índice → detalhe → "Voltar para" devolve a rolagem e o foco ao link que abriu o detalhe
+  await page.goto(projectUrl + "canvas");
+  const last = page.getByRole("link", { name: /Explicação 01/ }).first();
+  await last.scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => scrollY);
+  assert.ok(scrolled > 0, "a galeria precisa rolar");
+  await last.click();
+  await crumbs.waitFor();
+  assert.match(await hash(), /^#\/p\/nav-return\/canvas\/explicacao-01/);
+  assert.equal(await crumbs.getByRole("link", { name: LIBRARY }).getAttribute("href"), `#/p/${project}/canvas`);
+  await page.getByRole("button", { name: `Voltar para ${LIBRARY}` }).click();
+  await page.waitForFunction(() => location.hash.endsWith("/canvas"));
+  await page.waitForFunction((y) => Math.abs(scrollY - y) < 4, scrolled);
+  assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ""), /Explicação 01/);
+
+  // Avançar e Voltar do navegador refazem o mesmo caminho
+  await page.goForward();
+  await crumbs.waitFor();
+  await page.goBack();
+  await page.waitForFunction(() => location.hash.endsWith("/canvas"));
+  await page.waitForFunction((y) => Math.abs(scrollY - y) < 4, scrolled);
+
+  // entrada direta: trilha canônica sem botão de retorno; recarregar mantém o endereço com seção
+  await page.goto(projectUrl + `canvas/${canvases[0]}?secao=intro`);
+  await crumbs.waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Voltar para/ }).count(), 0);
+  await page.reload();
+  await crumbs.waitFor();
+  assert.match(await hash(), /secao=intro/);
+
+  // tarefa aberta da lista volta à lista; links internos não criam entradas duplicadas
+  await page.goto(projectUrl + "tasks");
+  await page.getByRole("link", { name: new RegExp(task) }).first().click();
+  await page.getByRole("button", { name: /^Voltar para Tarefas/ }).click();
+  await page.waitForFunction(() => location.hash.endsWith("/tasks"));
+
+  // links antigos do viewer continuam resolvendo
+  await page.goto(`${origin}/${project}/canvas.html?id=${canvases[1]}#secao=intro`);
+  await page.waitForFunction(() => location.hash.includes("/canvas/"));
+  assert.equal(await hash(), `#/p/${project}/canvas/${canvases[1]}?secao=intro`);
+  await page.goto(`${origin}/${project}/tarefa.html?t=${task}`);
+  await page.waitForFunction(() => location.hash.includes("/tasks/"));
+  assert.equal(await hash(), `#/p/${project}/tasks/${task}`);
+  await page.goto(`${origin}/${project}/index.html#sel=${encodeURIComponent(node)}`);
+  await page.waitForFunction(() => location.hash.includes("/graph"));
+  assert.equal(await hash(), `#/p/${project}/graph?sel=${node}`);
+  await page.goto(projectUrl + "canvases");
+  await page.getByRole("heading", { name: LIBRARY, exact: true }).waitFor();
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos");
+} finally {
+  await browser?.close();
+  if (server && server.exitCode === null) {
+    server.kill();
+    await once(server, "exit");
+  }
+  rmSync(temp, { recursive: true, force: true });
+}

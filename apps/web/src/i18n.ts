@@ -34,6 +34,9 @@ export const T = {
   },
   nav: {
     projects: "Projetos",
+    breadcrumb: "Localização",
+    comparison: "Comparação",
+    backTo: (label: string) => `Voltar para ${label}`,
     home: "Início",
     graph: "Grafo",
     search: "Buscar",

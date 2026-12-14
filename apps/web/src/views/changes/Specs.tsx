@@ -197,13 +197,6 @@ function SpecBody({ project, spec: s }: { project: string; spec: Spec }) {
     <NormativeContext.Provider value={true}>
       <ChangesTabs project={project} active="specs" />
       <header className="doc-topo ch-hero ch-hero-spec">
-        <nav className="meta ch-trilha" aria-label={T.changes.trail}>
-          <a href={href(project, "specs")}>{K.trailSpecs}</a>
-          <span aria-hidden="true">›</span>
-          <span>{pretty(domain || K.generalDomain)}</span>
-          <span aria-hidden="true">›</span>
-          <span>{pretty(s.capability)}</span>
-        </nav>
         <p className="ch-sobrelinha">
           <span className="ch-ico" aria-hidden="true">
             <Icon name="balanca" />

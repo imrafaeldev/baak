@@ -86,7 +86,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
   return (
     <>
       <ChangesTabs project={project} active="changes" />
-      <Hero project={project} view={v} />
+      <Hero view={v} />
       {v.warning && (
         <p className="ch-aviso" role="status">
           <span className="ch-ico" aria-hidden="true">
@@ -132,15 +132,10 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
 
 // ------------------------------------------------------------------ topo
 
-function Hero({ project, view: v }: { project: string; view: ChangeView }) {
+function Hero({ view: v }: { view: ChangeView }) {
   const last = v.history[v.history.length - 1];
   return (
     <header className="doc-topo ch-hero ch-hero-change" data-estado={v.state}>
-      <nav className="meta ch-trilha" aria-label={K.trail}>
-        <a href={href(project, "changes")}>{T.nav.changes}</a>
-        <span aria-hidden="true">›</span>
-        <span>{v.id}</span>
-      </nav>
       <div className="ch-hero-linha">
         <StateBadge state={v.state} />
         <code>{v.id}</code>

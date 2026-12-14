@@ -103,17 +103,83 @@ export function useRoute(): Route {
   return currentRoute();
 }
 
+export const routePlace = (r: Route) => `${r.project ?? ""}/${r.view}/${r.arg ?? ""}${r.view === "canvas" && r.query.has("comparar") ? "/comparação" : ""}`;
+
+type Origin = { hash: string; steps: number };
+type Position = { y: number; opener?: string };
+type EntryState = { baakOrigin?: Origin; baakPosition?: Position; baakLayer?: number; baakSearchCheckpoint?: string };
+
+const entry = (): EntryState => history.state ?? {};
+const newUrl = (hash: string) => `${location.pathname}${location.search}${hash}`;
+
+export function contextualOrigin(project: string): Origin | undefined {
+  const origin = entry().baakOrigin;
+  if (!origin?.hash.startsWith("#/p/") || !Number.isInteger(origin.steps) || origin.steps < 1) return;
+  const route = parseHash(origin.hash);
+  if (route.project === project && route.view !== "config") return origin;
+}
+
+export function returnToOrigin(project: string, fallback: string) {
+  const origin = contextualOrigin(project);
+  if (origin) history.go(-origin.steps);
+  else navigate(fallback);
+}
+
+/** Restaura a posição da entrada ao voltar para uma lista que pode carregar de forma assíncrona. */
+export function restoreRoutePosition(main: HTMLElement): (() => void) | undefined {
+  const position = entry().baakPosition;
+  if (!position) return;
+  let observer: ResizeObserver;
+  let timeout: number;
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timeout);
+  };
+  const restore = () => {
+    const link = position.opener && main.querySelector<HTMLElement>(`a[href="${CSS.escape(position.opener)}"]`);
+    if (position.y > document.documentElement.scrollHeight - innerHeight && !link) return;
+    if (position.opener && !link) return;
+    window.scrollTo(0, position.y);
+    if (link) link.focus({ preventScroll: true });
+    stop();
+  };
+  observer = new ResizeObserver(restore);
+  timeout = window.setTimeout(stop, 1500);
+  observer.observe(main);
+  restore();
+  return stop;
+}
+
 /** Vai para `url` (um `#/…`). `replace` troca a entrada atual do histórico em vez de criar outra. */
-export function navigate(url: string, opts: { replace?: boolean } = {}) {
+export function navigate(url: string, opts: { replace?: boolean; opener?: string } = {}) {
   const target = url.startsWith("#") ? url : `#${url}`;
   if (target === location.hash) return;
   if (opts.replace) {
-    history.replaceState(history.state, "", `${location.pathname}${location.search}${target}`);
-    liveHref = location.href;
-    emit();
+    history.replaceState(history.state, "", newUrl(target));
   } else {
-    location.hash = target.slice(1);
+    const from = currentRoute();
+    const to = parseHash(target);
+    const samePlace = routePlace(from) === routePlace(to);
+    const previous = entry();
+    const origin = to.project ? contextualOrigin(to.project) : undefined;
+    const detail = to.arg || (to.view === "canvas" && to.query.has("comparar"))
+      || (to.view === "graph" && ["sel", "c", "t"].some((key) => to.query.has(key)));
+    const next: EntryState = {};
+    if (samePlace && origin) {
+      next.baakOrigin = { hash: origin.hash, steps: origin.steps + 1 };
+    } else if (detail && from.project && from.project === to.project && from.view !== "config") {
+      next.baakOrigin = { hash: location.hash, steps: 1 };
+    }
+    if (previous.baakLayer && !samePlace) {
+      history.replaceState(next, "", newUrl(target));
+    } else {
+      history.replaceState({ ...previous, baakPosition: { y: scrollY, opener: opts.opener } }, "");
+      history.pushState(next, "", newUrl(target));
+      if (previous.baakLayer) window.dispatchEvent(new Event("baak-route-push"));
+    }
   }
+  liveHref = location.href;
+  emit();
 }
 
 // ------------------------------------------------------------------ estado da tela na URL
@@ -234,10 +300,16 @@ export function legacyHref(project: string, link: string): string {
   const name = file.replace(/^.*\//, "");
   if (name === "" || name === "index.html") return hash ? `${href(project, "graph")}?${hash}` : href(project, "graph");
   if (name === "inicio.html") return href(project);
-  if (name === "canvas.html") return q.get("id") ? href(project, "canvas", q.get("id")!) : href(project, "canvas");
+  if (name === "canvas.html") {
+    const fragment = new URLSearchParams(hash);
+    return href(project, "canvas", q.get("id") ?? undefined, {
+      rev: q.get("rev"), diff: q.get("diff"), comparar: q.get("comparar"),
+      secao: q.get("secao") ?? fragment.get("secao"), foco: q.get("foco") ?? fragment.get("foco"),
+    });
+  }
   if (name === "tarefa.html") {
     const id = q.get("t") ?? q.get("id");
-    return id ? href(project, "tasks", id) : href(project, "tasks");
+    return href(project, "tasks", id ?? undefined, { secao: q.get("secao") ?? new URLSearchParams(hash).get("secao") });
   }
   if (name === "roadmap.html") return href(project, "roadmap", undefined, { m: new URLSearchParams(hash).get("m") });
   if (name === "busca.html") return href(project, "search", undefined, { q: q.get("q") ?? undefined });

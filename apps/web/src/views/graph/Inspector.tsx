@@ -128,7 +128,8 @@ function CanvasDock() {
         <button type="button" className="icone" onClick={() => actions.frameCanvas()} aria-label={T.graph.frameCanvas} title={T.graph.frameCanvasTitle}>
           <Icon name="ajustar" />
         </button>
-        <a className="botao icone" href={href(project, "canvas", state.canvas)} target="_blank" rel="noopener" aria-label={T.graph.openStandalone} title={T.graph.openStandaloneTitle}>
+        <a className="botao icone" href={href(project, "canvas", state.canvas, { secao: state.section, foco: state.canvasFocus })}
+          aria-label={T.graph.openStandalone} title={T.graph.openStandalone}>
           <Icon name="expandir" />
         </a>
         <button type="button" className="icone" onClick={() => actions.closeCanvas()} aria-label={T.graph.closeCanvas} title={T.graph.closeCanvas}>

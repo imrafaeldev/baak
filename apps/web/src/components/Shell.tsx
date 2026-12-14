@@ -7,7 +7,10 @@ import { invalidate, useApi } from "../data";
 import { T, when } from "../i18n";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
-import { href, navigate, projectsHref, rememberProject, type Route } from "../router";
+import {
+  contextualOrigin, href, navigate, parseHash, projectsHref, rememberProject, restoreRoutePosition,
+  returnToOrigin, routePlace, type Route,
+} from "../router";
 import { PROJECT_NAV, PROJECT_NAV_GROUPS, SCREENS, type ScreenDef } from "../screens";
 import { Icon } from "./Icon";
 import { ThemeButton } from "./ThemePicker";
@@ -19,7 +22,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   const first = useRef(true);
 
   // troca de tela: fecha folhas e diálogos, volta ao topo, leva o foco ao conteúdo e anuncia a tela
-  const place = `${project ?? ""}/${route.view}/${route.arg ?? ""}`;
+  const place = routePlace(route);
   useEffect(() => {
     resetLayers();
     document.title = T.app.title([screen?.label ?? (project ? "" : T.nav.projects), route.arg ?? "", project ?? ""]);
@@ -28,14 +31,22 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
       first.current = false;
       return;
     }
-    window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
+    const restore = main.current && restoreRoutePosition(main.current);
+    if (!restore && !route.query.has("secao") && !route.query.has("req")) window.scrollTo(0, 0);
     announce(screen?.label ?? T.nav.projects);
+    return restore || undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place]);
 
   return (
-    <div className={`app tela-${route.view}${screen?.fullHeight ? " altura-cheia" : ""}`}>
+    <div className={`app tela-${route.view}${screen?.fullHeight ? " altura-cheia" : ""}`} onClick={(event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href^='#/']");
+      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      event.preventDefault();
+      navigate(link.hash, { opener: link.closest("main") ? link.getAttribute("href") ?? undefined : undefined });
+    }}>
       <SkipLink />
       <header className="topo">
         <div className="marca">
@@ -59,11 +70,42 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
         }}>Sair</button>}
       </header>
       <ConnectionNotice />
+      {project && <RouteContext project={project} route={route} />}
       <main id={MAIN_ID} ref={main} tabIndex={-1}>
         {children}
       </main>
       {project && <ProjectNav project={project} section={route.view} mobile />}
       <Announcer />
+    </div>
+  );
+}
+
+function RouteContext({ project, route }: { project: string; route: Route }) {
+  const current = route.arg ?? (route.view === "graph"
+    ? route.query.get("c") ?? route.query.get("sel") ?? route.query.get("t")
+    : route.view === "canvas" && route.query.has("comparar") ? T.nav.comparison : null);
+  if (!current) return null;
+  const fallback = href(project, route.view);
+  const origin = contextualOrigin(project);
+  // no Grafo a seleção já aparece no inspetor: a faixa só surge quando há origem para onde voltar, sem
+  // encolher o palco a cada nó escolhido
+  if (route.view === "graph" && !origin) return null;
+  const label = SCREENS[route.view]?.label ?? route.view;
+  const originView = origin && parseHash(origin.hash).view;
+  return (
+    <div className="rota-contexto">
+      <nav aria-label={T.nav.breadcrumb}>
+        <a href={href(project)}>{project}</a>
+        <span aria-hidden="true">›</span>
+        <a href={fallback}>{label}</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page" title={current}>{current}</span>
+      </nav>
+      {originView && (
+        <button type="button" className="link" onClick={() => returnToOrigin(project, fallback)}>
+          <Icon name="voltar" />{T.nav.backTo(SCREENS[originView]?.label ?? originView)}
+        </button>
+      )}
     </div>
   );
 }

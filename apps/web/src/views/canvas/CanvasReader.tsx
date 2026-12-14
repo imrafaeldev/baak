@@ -415,11 +415,6 @@ function DocHeader({
   const nodeCount = (doc.nos ?? []).length;
   return (
     <header className="doc-topo">
-      <nav className="meta" aria-label={D.trail}>
-        <a href={href(project, "canvas")}>{T.canvas.title}</a>
-        <span aria-hidden="true">›</span>
-        <span>{doc.id}</span>
-      </nav>
       <h1 id="titulo-doc">
         <Hl text={doc.titulo} />
       </h1>

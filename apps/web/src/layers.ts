@@ -27,7 +27,8 @@ let urlOnBack = "";
 function pushSentinel() {
   if (!isMobile() || sentinel) return;
   try {
-    history.pushState({ baakLayer: 1 }, "", location.href);
+    const { baakOrigin, ...state } = history.state ?? {};
+    history.pushState({ ...state, baakLayer: 1, baakOrigin: baakOrigin && { ...baakOrigin, steps: baakOrigin.steps + 1 } }, "", location.href);
     sentinel = true;
     sentinelLength = history.length;
   } catch {
@@ -48,6 +49,11 @@ function popSentinel() {
 }
 
 if (typeof window !== "undefined") {
+  window.addEventListener("baak-route-push", () => {
+    if (!sentinel) return;
+    sentinel = false;
+    buried = true;
+  });
   window.addEventListener("popstate", () => {
     if (ignorePop > 0) {
       ignorePop--;
