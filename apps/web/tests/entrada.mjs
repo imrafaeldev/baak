@@ -99,6 +99,20 @@ try {
   await page.getByText(/Filtros ativos: Natureza: Nós/).waitFor();
   assert.equal(await page.getByRole("searchbox", { name: "Buscar em todo o projeto" }).count(), 1);
 
+  // SEA-01: a troca de projeto nunca recicla o relatório do outro; a falha fica visível e anunciada
+  const plain = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 800 } });
+  const other = await plain.newPage();
+  await other.goto(`${origin}/#/p/ent-cheio/search?q=gateway`);
+  await other.getByText("1 resultado para “gateway”").waitFor();
+  await other.route((url) => url.pathname === "/api/projects/ent-vazio/search", (route) =>
+    route.fulfill({ status: 503, json: { error: { message: "Falha de teste" } } }));
+  await other.goto(`${origin}/#/p/ent-vazio/search?q=gateway`);
+  await other.getByRole("alert").getByText("Falha de teste").waitFor();
+  await other.getByRole("button", { name: "Tentar de novo" }).waitFor();
+  assert.equal(await other.getByText(/resultados? para “gateway”/).count(), 0, "sem contagem atribuída ao projeto errado");
+  assert.equal(await other.getByText("Gateway de pagamento").count(), 0, "sem resultado de outro projeto");
+  await plain.close();
+
   // o campo do Grafo localiza no mapa aberto, com nome diferente do da Busca
   await page.goto(`${origin}/#/p/ent-cheio/graph`);
   await page.getByRole("combobox", { name: "Localizar no grafo aberto" }).waitFor();
