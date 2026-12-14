@@ -297,7 +297,22 @@ export const T = {
     sideLabel: "Exploração e filtros",
     resizeSide: "Redimensionar barra lateral",
     resizeInspector: "Redimensionar inspector",
-    modesTitle: "Modos de exploração",
+    modesTitle: "Modo",
+    cutTitle: "Recorte",
+    cutSummary: (active: number, shown: number, total: number) =>
+      `${active ? plural(active, "filtro ativo", "filtros ativos") : "Sem filtros"} · ${fmt(shown)} de ${plural(total, "nó", "nós")} na visão`,
+    readingTitle: "Explicações",
+    appearanceTitle: "Aparência",
+    colorLegend: "Cor e legenda",
+    layoutGroup: "Layout e agrupamento",
+    howToRead: "Como ler o desenho",
+    colorByLens: (lens: string) => `Com a lente ${lens}, a cor segue a lente; volte à lente Tipo para escolher a cor.`,
+    legendOf: (what: string) => `Legenda: ${what}`,
+    forcedSelection: (title: string, others: number) =>
+      `“${title}” está fora do recorte: aparece porque está selecionado${others ? `, com ${plural(others, "vizinho", "vizinhos")} também fora dos filtros` : ""}.`,
+    forcedEdge: (n: number) => `A relação selecionada liga ${plural(n, "nó", "nós")} fora do recorte: ${n === 1 ? "ele aparece" : "eles aparecem"} por causa da seleção.`,
+    forcedOthers: (n: number) => `${plural(n, "nó fora do recorte aparece", "nós fora do recorte aparecem")} por causa da seleção, do modo ativo ou do canvas aberto.`,
+    filtersButtonCount: (n: number) => `Filtros (${plural(n, "ativo", "ativos")})`,
     modes: {
       mapa: "Mapa do ecossistema",
       foco: "Foco em nó",

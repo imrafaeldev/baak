@@ -907,6 +907,7 @@ function GraphScreen({
     pinned: !!engine?.pinnedIds.has(state.sel),
     canvasOpen: !!state.canvas,
     hasCanvases: canvases.length > 0,
+    mobile,
   };
 
   handlers.current = {

@@ -31,6 +31,8 @@ export interface CommandContext {
   pinned: boolean;
   canvasOpen: boolean;
   hasCanvases: boolean;
+  /** celular: o palco não tem minimapa */
+  mobile: boolean;
 }
 
 export interface GraphActions {
@@ -158,7 +160,7 @@ export function buildCommands(a: GraphActions): Command[] {
     { id: "limpar-filtros", label: C.clearFilters, section: "acao", icon: "filtro", run: () => a.clearFilters() },
     { id: "painel-filtros", label: C.toggleSide, section: "acao", key: "[", icon: "menu", run: () => a.toggleSide() },
     { id: "painel-inspector", label: C.toggleInspector, section: "acao", key: "]", icon: "painel", run: () => a.toggleInspector() },
-    { id: "minimapa", label: C.minimap, section: "acao", key: "m", icon: "mapa", run: () => a.toggleMinimap() },
+    { id: "minimapa", label: C.minimap, section: "acao", key: "m", icon: "mapa", available: (c) => !c.mobile, run: () => a.toggleMinimap() },
     { id: "tema", label: C.theme, section: "acao", icon: "paleta", run: () => a.chooseTheme() },
     { id: "cor", label: C.color, section: "acao", icon: "olho", available: (c) => c.state.filters.lens === "tipo", run: () => a.toggleColor() },
     ...LENSES.map<Command>((l) => ({ id: `lente-${l}`, label: C.lens(T.graph.lenses[l][0]), section: "acao", icon: "olho", run: () => a.setLens(l) })),

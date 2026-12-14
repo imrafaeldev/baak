@@ -4,19 +4,20 @@
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../../components/Icon";
 import { Notice } from "../../components/ui";
-import { fmt, relationLabel, statusLabel, T, typeLabel } from "../../i18n";
+import { relationLabel, statusLabel, T, typeLabel } from "../../i18n";
 import { drawBackdrop, drawMinimap } from "./backdrop";
 import { activeMode, commandAvailable, commandLabel } from "./commands";
 import { type Store, useGraph } from "./context";
 import type { HoverInfo } from "./engine";
-import { DEFAULT_STATUS, lensActive, lensBands, LIMIT_DEFAULT, NO_DOMAIN } from "./model";
-import { NONE } from "./Sidebar";
+import { ActiveChips, ForcedNote, useActiveFilters } from "./Cut";
 
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
   const { view, state, mobile, actions } = useGraph();
+  const chips = useActiveFilters();
   return (
     <section className="grafo-centro" aria-label={T.graph.graphLabel}>
-      <ActiveChips />
+      <ActiveChips chips={chips} />
+      <ForcedNote />
       {view.vis.cut && (
         <div className="aviso-corte">
           <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>
@@ -61,48 +62,6 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       </div>
       {!mobile && <StatusBar />}
     </section>
-  );
-}
-
-// ------------------------------------------------------------------ chips dos filtros ativos
-
-function ActiveChips() {
-  const { state, idx, actions } = useGraph();
-  const f = state.filters;
-  const chips: { key: string; label: string; remove: () => void }[] = [];
-  const list = (title: string, values: string[], label: (v: string) => string, patch: (rest: string[]) => void) => {
-    if (values.includes(NONE)) chips.push({ key: `${title}:none`, label: T.graph.chip(title, T.ui.none), remove: () => patch([]) });
-    else for (const v of values) chips.push({ key: `${title}:${v}`, label: T.graph.chip(title, label(v)), remove: () => patch(values.filter((x) => x !== v)) });
-  };
-  if (f.status.join(",") !== DEFAULT_STATUS.join(",")) {
-    chips.push({ key: "status", label: T.graph.chip(T.graph.status, f.status.map(statusLabel).join(", ") || T.ui.none), remove: () => actions.setFilters({ status: [...DEFAULT_STATUS] }) });
-  }
-  list(T.graph.domains, f.domains, (d) => idx.domainName(d === NO_DOMAIN ? undefined : d), (domains) => actions.setFilters({ domains }));
-  list(T.graph.types, f.types, typeLabel, (types) => actions.setFilters({ types }));
-  list(T.graph.relations, f.rel, relationLabel, (rel) => actions.setFilters({ rel }));
-  list(T.graph.tags, f.tags, (t) => `#${t}`, (tags) => actions.setFilters({ tags }));
-  list(T.graph.repos, f.repos, (r) => r, (repos) => actions.setFilters({ repos }));
-  if (f.levelMin > 0 || f.levelMax < 5) chips.push({ key: "nivel", label: T.graph.chip(T.graph.level, `${f.levelMin}–${f.levelMax}`), remove: () => actions.setFilters({ levelMin: 0, levelMax: 5 }) });
-  if (f.prox > 0) chips.push({ key: "prox", label: T.graph.chip(T.graph.proximity, `≥ ${f.prox.toLocaleString("pt-BR")}`), remove: () => actions.setFilters({ prox: 0 }) });
-  if (f.due !== null) chips.push({ key: "vence", label: T.graph.chip(T.graph.due, `${fmt(f.due)} ${T.graph.dueDays}`), remove: () => actions.setFilters({ due: null }) });
-  if (f.limit !== LIMIT_DEFAULT) chips.push({ key: "limite", label: T.graph.chip(T.graph.limit, fmt(f.limit)), remove: () => actions.setFilters({ limit: LIMIT_DEFAULT }) });
-  if (lensActive(f.lens) && f.band) {
-    const band = lensBands(idx, f.lens).find((b) => b.id === f.band);
-    chips.push({ key: "faixa", label: T.graph.chip(T.graph.lenses[f.lens][0], band?.label ?? f.band), remove: () => actions.setFilters({ band: "" }) });
-  }
-  if (!chips.length) return null;
-  return (
-    <div className="chips-filtros" role="group" aria-label={T.graph.activeFilters}>
-      {chips.map((c) => (
-        <button key={c.key} type="button" className="chip-ativo" aria-label={T.graph.removeChip(c.label)} title={T.graph.removeChip(c.label)} onClick={c.remove}>
-          <span>{c.label}</span>
-          <Icon name="fechar" />
-        </button>
-      ))}
-      <button type="button" className="link" onClick={() => actions.clearFilters()}>
-        {T.graph.clear}
-      </button>
-    </div>
   );
 }
 

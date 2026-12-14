@@ -1,5 +1,6 @@
-// Barra lateral do grafo (folha Explorar no celular): modos de exploração, canvases, trilhas, visão (lente, cor,
-// layout, traçado, agrupamento, camadas, minimapa, movimento, repulsão), filtros com contagem facetada e legenda.
+// Barra lateral do grafo (folha Explorar no celular), em quatro grupos (GRA-02): Modo (como investigar), Recorte
+// (filtros com contagem, chips e limpar), Explicações (canvases e trilhas) e Aparência (lente com a sua legenda, cor,
+// layout, agrupamento, camadas e movimento). Opções que o aparelho não oferece (minimapa no celular) não aparecem.
 import { type ReactNode, useState } from "react";
 import { FilterChips, type FilterOption, Sheet } from "../../components/ui";
 import { Icon } from "../../components/Icon";
@@ -9,11 +10,11 @@ import { href } from "../../router";
 import { domainColor, STATUS_VAR, typeColor } from "../../theme";
 import { activeMode, EXPLORATION_MODES, MODE_ICON } from "./commands";
 import { useGraph } from "./context";
+import { ActiveChips, ForcedNote, NONE, useActiveFilters } from "./Cut";
 import { CATEGORIES, CATEGORY, CATEGORY_TOKEN, GROUP_MODES, LENSES, type LensId, lensActive, lensBands, NO_DOMAIN, STATUSES, canonicalTag } from "./model";
 import { EDGE_STYLES, LAYOUTS, PANEL_LIMITS, readPref, updateState, usePref, writePref } from "./state";
 
-/** Valor que não casa com nada: "nenhum" numa faceta em que a lista vazia significa "todos". */
-export const NONE = "__nenhum__";
+export { NONE };
 const TASK_PREFIXES = ["tarefa-", "task-"];
 const taskOf = (tag: string) => TASK_PREFIXES.find((p) => tag.startsWith(p));
 
@@ -129,14 +130,23 @@ function Section({ id, title, summary, children, open: initial = false, hidden =
 }
 
 function SidebarBody() {
+  const { canvases } = useGraph();
   return (
     <div className="lateral-corpo">
       <Modes />
-      <Canvases />
-      <Trails />
-      <ViewSection />
       <Filters />
-      <Legend />
+      {canvases.length > 0 && (
+        <section className="grupo-lateral" aria-labelledby="t-explicacoes">
+          <h2 id="t-explicacoes">{T.graph.readingTitle}</h2>
+          <Canvases />
+          <Trails />
+        </section>
+      )}
+      <section className="grupo-lateral" aria-labelledby="t-aparencia">
+        <h2 id="t-aparencia">{T.graph.appearanceTitle}</h2>
+        <Legend />
+        <ViewSection />
+      </section>
     </div>
   );
 }
@@ -145,7 +155,7 @@ function Modes() {
   const { state, idx, actions } = useGraph();
   const active = activeMode(state, (id) => idx.nodes.has(id));
   return (
-    <div className="bloco">
+    <section className="grupo-lateral" aria-labelledby="t-modos">
       <h2 id="t-modos">{T.graph.modesTitle}</h2>
       <nav className="modos" aria-labelledby="t-modos">
         {EXPLORATION_MODES.map((m) => (
@@ -155,7 +165,7 @@ function Modes() {
           </button>
         ))}
       </nav>
-    </div>
+    </section>
   );
 }
 
@@ -227,34 +237,9 @@ function Trails() {
 }
 
 function ViewSection() {
-  const { state, actions, edgeStyle, reducedMotion, minimap } = useGraph();
-  const lens = state.filters.lens;
+  const { state, actions, reducedMotion, minimap, mobile, edgeStyle } = useGraph();
   return (
-    <Section id="visao" title={T.graph.view} open>
-      <div className="linha-ctl">
-        <label htmlFor="g-lente">{T.graph.lens}</label>
-        <select id="g-lente" value={lens} aria-describedby="g-dica-lente" onChange={(e) => actions.setLens(e.target.value as LensId)}>
-          {LENSES.map((l) => (
-            <option key={l} value={l}>
-              {T.graph.lenses[l][0]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <p id="g-dica-lente" className="dica-lente">
-        {T.graph.lenses[lens][1]}
-      </p>
-      <div className="linha-ctl">
-        <span id="g-cor">{T.graph.colorBy}</span>
-        <div className="segmentado" role="radiogroup" aria-labelledby="g-cor">
-          {(["tipo", "dominio"] as const).map((c) => (
-            <label key={c}>
-              <input type="radio" name="g-cor" value={c} checked={state.color === c} disabled={lensActive(lens)} onChange={() => actions.toggleColor()} />
-              {c === "tipo" ? T.graph.colorType : T.graph.colorDomain}
-            </label>
-          ))}
-        </div>
-      </div>
+    <Section id="visao" title={T.graph.layoutGroup}>
       <div className="linha-ctl">
         <label htmlFor="g-layout">{T.graph.layout}</label>
         <select id="g-layout" value={state.layout} onChange={(e) => actions.setLayout(e.target.value as (typeof LAYOUTS)[number])}>
@@ -304,7 +289,8 @@ function ViewSection() {
           })
         }
       />
-      <Switch label={T.graph.minimap} checked={minimap} onChange={(on) => actions.setMinimap(on)} />
+      {/* o palco do celular não desenha o minimapa: a opção não aparece lá */}
+      {!mobile && <Switch label={T.graph.minimap} checked={minimap} onChange={(on) => actions.setMinimap(on)} />}
       <Switch label={T.graph.reduceMotion} checked={reducedMotion} onChange={(on) => actions.setReducedMotion(on)} />
       <details className="sec sub">
         <summary>{T.graph.layoutTuning}</summary>
@@ -403,7 +389,8 @@ function TextFilteredChips({
 }
 
 function Filters() {
-  const { state, facets, idx, actions, project } = useGraph();
+  const { state, facets, idx, actions, project, view, mobile } = useGraph();
+  const chips = useActiveFilters();
   const f = state.filters;
   const allTags = [...idx.tagFreq.keys()].sort();
   const taskTags = allTags.filter((t) => taskOf(t));
@@ -422,27 +409,22 @@ function Filters() {
   const repoOpts: FilterOption[] = repos.map((r) => ({ id: r, label: r, count: facets.repos[r] ?? 0 }));
   const selTasks = taskTags.filter((t) => f.tags.some((x) => canonicalTag(x) === canonicalTag(t)));
   const selTags = f.tags.filter((t) => !taskOf(t));
-  const dirty =
-    f.status.join(",") !== "active,expired,suspect" ||
-    f.types.length + f.rel.length + f.tags.length + f.repos.length + f.domains.length > 0 ||
-    f.levelMin > 0 ||
-    f.levelMax < 5 ||
-    f.prox > 0 ||
-    f.due !== null ||
-    f.limit !== 600 ||
-    !!f.band;
   const summary = (list: string[], total: number) => (list.length && !list.includes(NONE) ? `${fmt(list.length)}/${fmt(total)}` : list.includes(NONE) ? "0" : "");
   const singleTask = selTasks.length === 1 ? selTasks[0].slice(taskOf(selTasks[0])!.length) : "";
   return (
-    <>
+    <section className="grupo-lateral" aria-labelledby="t-recorte">
       <div className="cab-filtros">
-        <h2>{T.graph.filters}</h2>
-        {dirty && (
+        <h2 id="t-recorte">{T.graph.cutTitle}</h2>
+        {chips.length > 0 && !mobile && (
           <button type="button" className="link" onClick={() => actions.clearFilters()}>
             {T.graph.clear}
           </button>
         )}
       </div>
+      <p className="resumo-recorte">{T.graph.cutSummary(chips.length, view.ids.length, idx.graph.nodes.length)}</p>
+      {/* no desktop os chips e a nota ficam no topo do palco, ao lado; no celular a folha cobre o palco */}
+      {mobile && <ActiveChips chips={chips} className="chips-filtros chips-recorte" />}
+      {mobile && <ForcedNote />}
       <Section id="status" title={T.graph.status} summary={`${fmt(f.status.length)}/${fmt(STATUSES.length)}`} open>
         <FilterChips label={T.graph.status} options={statusOpts} selected={f.status} onChange={(next) => actions.setFilters({ status: next })} />
       </Section>
@@ -524,7 +506,7 @@ function Filters() {
           </label>
         </div>
       </Section>
-    </>
+    </section>
   );
 }
 
@@ -534,6 +516,7 @@ function Legend() {
   const { state, idx, facets, actions } = useGraph();
   const f = state.filters;
   const lens = f.lens;
+  const legendTitle = lensActive(lens) ? T.graph.lenses[lens][0] : state.color === "dominio" ? T.graph.domains : T.graph.types;
   let items: { id: string; label: string; color: string; count: number; on: boolean; toggle: () => void }[];
   if (lensActive(lens)) {
     items = lensBands(idx, lens).map((b) => ({
@@ -565,9 +548,38 @@ function Legend() {
   }
   const note = T.graph.lensNote[lens];
   return (
-    <Section id="legenda" title={T.graph.legend}>
-      <section className="legenda" aria-label={T.graph.legend}>
-        <h3>{lensActive(lens) ? T.graph.lenses[lens][0] : state.color === "dominio" ? T.graph.domains : T.graph.types}</h3>
+    <Section id="legenda" title={T.graph.colorLegend} open>
+      <div className="linha-ctl">
+        <label htmlFor="g-lente">{T.graph.lens}</label>
+        <select id="g-lente" value={lens} aria-describedby="g-dica-lente" onChange={(e) => actions.setLens(e.target.value as LensId)}>
+          {LENSES.map((l) => (
+            <option key={l} value={l}>
+              {T.graph.lenses[l][0]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p id="g-dica-lente" className="dica-lente">
+        {T.graph.lenses[lens][1]}
+      </p>
+      <div className="linha-ctl">
+        <span id="g-cor">{T.graph.colorBy}</span>
+        <div className="segmentado" role="radiogroup" aria-labelledby="g-cor" aria-describedby={lensActive(lens) ? "g-cor-lente" : undefined}>
+          {(["tipo", "dominio"] as const).map((c) => (
+            <label key={c}>
+              <input type="radio" name="g-cor" value={c} checked={state.color === c} disabled={lensActive(lens)} onChange={() => actions.toggleColor()} />
+              {c === "tipo" ? T.graph.colorType : T.graph.colorDomain}
+            </label>
+          ))}
+        </div>
+      </div>
+      {lensActive(lens) && (
+        <p id="g-cor-lente" className="dica-lente">
+          {T.graph.colorByLens(T.graph.lenses[lens][0])}
+        </p>
+      )}
+      <section className="legenda" aria-label={T.graph.legendOf(legendTitle)}>
+        <h3>{legendTitle}</h3>
         <ul className="legenda-faixas">
           {items.map((it) => (
             <li key={it.id}>
@@ -580,28 +592,31 @@ function Legend() {
           ))}
         </ul>
         {note && <p className="dica-lente">{note}</p>}
-        <h3>{T.graph.legendNodes}</h3>
-        <p className="dica-lente">{T.graph.legendBorder}</p>
-        <p className="dica-lente">{T.graph.legendSize}</p>
-        <p className="dica-lente">{T.graph.legendBadge}</p>
-        <h3>{T.graph.legendEdges}</h3>
-        <ul className="legenda-cats">
-          {CATEGORIES.map((c) => (
-            <li key={c}>
-              <span className="linha" style={{ background: `var(${CATEGORY_TOKEN[c]})` }} aria-hidden="true" />
-              {T.graph.categories[c]}
-            </li>
-          ))}
-        </ul>
-        <h3>{T.graph.legendStates}</h3>
-        <ul className="legenda-cats">
-          {(["selection", "out", "in", "search", "impact", "path", "canvas", "forced"] as const).map((s) => (
-            <li key={s}>
-              <span className="halo" style={{ background: `var(${STATE_TOKEN[s]})` }} aria-hidden="true" />
-              {T.graph.states[s]}
-            </li>
-          ))}
-        </ul>
+        <details className="sec sub">
+          <summary>{T.graph.howToRead}</summary>
+          <h3>{T.graph.legendNodes}</h3>
+          <p className="dica-lente">{T.graph.legendBorder}</p>
+          <p className="dica-lente">{T.graph.legendSize}</p>
+          <p className="dica-lente">{T.graph.legendBadge}</p>
+          <h3>{T.graph.legendEdges}</h3>
+          <ul className="legenda-cats">
+            {CATEGORIES.map((c) => (
+              <li key={c}>
+                <span className="linha" style={{ background: `var(${CATEGORY_TOKEN[c]})` }} aria-hidden="true" />
+                {T.graph.categories[c]}
+              </li>
+            ))}
+          </ul>
+          <h3>{T.graph.legendStates}</h3>
+          <ul className="legenda-cats">
+            {(["selection", "out", "in", "search", "impact", "path", "canvas", "forced"] as const).map((s) => (
+              <li key={s}>
+                <span className="halo" style={{ background: `var(${STATE_TOKEN[s]})` }} aria-hidden="true" />
+                {T.graph.states[s]}
+              </li>
+            ))}
+          </ul>
+        </details>
       </section>
     </Section>
   );

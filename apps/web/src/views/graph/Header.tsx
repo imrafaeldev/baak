@@ -6,6 +6,7 @@ import { Icon } from "../../components/Icon";
 import { ago, T, typeLabel, when } from "../../i18n";
 import { openSheet, useSheet } from "../../layers";
 import { useGraph } from "./context";
+import { useActiveFilters } from "./Cut";
 import { hiddenReason, shortLabel } from "./model";
 import { validPeriod } from "./state";
 
@@ -16,12 +17,13 @@ export function GraphHeader({ searchInput, progress }: { searchInput: RefObject<
   const { state, actions, idx, view, mobile, panels, layoutFocused, toggleLayoutFocus } = g;
   const { open } = useSheet();
   const hasPreview = idx.nodes.has(state.sel) || view.groups.has(state.sel);
+  const active = useActiveFilters().length;
   return (
     <div className="grafo-barra" role="toolbar" aria-label={T.graph.toolbar}>
       <button
         type="button"
         className={mobile ? "fantasma filtros-movel" : "icone fantasma"}
-        aria-label={mobile ? T.graph.filtersButton : T.graph.toggleSide}
+        aria-label={mobile ? (active ? T.graph.filtersButtonCount(active) : T.graph.filtersButton) : T.graph.toggleSide}
         title={mobile ? undefined : T.graph.toggleSideTitle}
         aria-expanded={mobile ? open === "filters" : !panels.sideCollapsed}
         aria-haspopup={mobile ? "dialog" : undefined}
@@ -29,6 +31,7 @@ export function GraphHeader({ searchInput, progress }: { searchInput: RefObject<
       >
         <Icon name={mobile ? "filtro" : "menu"} />
         {mobile && <span>{T.graph.filtersButton}</span>}
+        {mobile && active > 0 && <span className="contagem-filtros" aria-hidden="true">{active}</span>}
       </button>
       {mobile ? (
         <button type="button" className="fantasma busca-movel" onClick={() => actions.openPalette()} aria-label={T.graph.mobileSearch}>
