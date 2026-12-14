@@ -8,6 +8,7 @@ import { CanvasCtx, SemanticsContext } from "../../canvas/context";
 import { type ExportFormat, type ExportScope, exportCanvas } from "../../canvas/export";
 import { type Block, Blocks } from "../../components/CanvasBlocks";
 import { ExportMenu } from "../../components/ExportMenu";
+import { requestEdit } from "../../edit";
 import { Hl } from "../../components/Highlight";
 import { Icon } from "../../components/Icon";
 import { lookupNode, NodeRef, nodeStatus } from "../../components/NodeRef";
@@ -289,6 +290,10 @@ function Reader({
         )}
         <DocHeader project={project} doc={doc} mobile={mobile} suspects={suspects.length} extras={{ suspect, nodes: nodesRow, legend }}>
           <div className="doc-acoes" role="toolbar" aria-label={D.toolbar}>
+            <button type="button" className="acao" title={D.editTitle}
+              onClick={() => requestEdit({ entity: "canvases", id, guided: true })}>
+              <Icon name="lapis" /> {D.edit}
+            </button>
             <ExportMenu onChoose={choose} label={X.button} className="acao" />
             {/* link permanente (CAN-01): a revisão aberta e a seção vigente, para quem recebe não cair noutra versão */}
             <CopyButton

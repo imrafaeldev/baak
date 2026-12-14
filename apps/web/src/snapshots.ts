@@ -734,7 +734,7 @@ export function refreshSnapshot(project: string): Promise<void> {
             return [item];
           }
           if (result.status === "conflict" && before !== cursor) return [{ op }];
-          return [{ op, error: result.error?.message ?? "Edição inválida" }];
+          return [{ op, error: result.error?.message ?? "Edição inválida", field: result.error?.path || undefined }];
         }),
         () => receipts,
       );

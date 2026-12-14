@@ -13,6 +13,8 @@ export interface Pending {
   op: Mutation;
   sent?: boolean;
   error?: string;
+  /** campo apontado pelo servidor quando recusou a operação (`path` do erro) */
+  field?: string;
   conflicts?: string[];
   remote?: Row | null;
 }

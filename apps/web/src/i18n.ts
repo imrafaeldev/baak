@@ -1519,12 +1519,17 @@ export const T = {
       revision: (n: number | string) => `revisão ${n}`,
       updated: (date: string, by: string) => `atualizado ${date}${by ? ` por ${by}` : ""}`,
       linkedNodes: (n: number) => plural(n, "nó ligado", "nós ligados"),
+      // criação guiada (EDT-03): título, descrição, vínculo e um bloco simples, sem JSON
+      newCanvas: "Novo Canvas",
+      newCanvasTitle: "Criar um Canvas com título, descrição, nós vinculados e um bloco de texto",
     },
     // @@reader-gallery
     doc: {
       notFoundTitle: "Canvas não encontrado",
       notFoundText: (id: string) => `Não há canvas com o id ${id}.`,
       toGallery: "Voltar à galeria",
+      edit: "Editar Canvas",
+      editTitle: "Editar título, descrição, vínculos e blocos (modo guiado quando o documento é simples)",
       trail: "Trilha",
       explains: "Explica:",
       explainsLabel: "Nós do grafo explicados",

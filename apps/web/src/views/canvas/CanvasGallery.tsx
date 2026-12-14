@@ -7,6 +7,7 @@ import { normalizeText } from "../../canvas/semantics";
 import { Icon } from "../../components/Icon";
 import { Async, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
+import { requestEdit } from "../../edit";
 import { T } from "../../i18n";
 import { href, useUrlParam } from "../../router";
 
@@ -62,7 +63,16 @@ export function CanvasGallery({ project }: { project: string }) {
   const filter = useMemo(() => ({ q, no, tag }), [q, no, tag]);
   return (
     <div className="pagina galeria leitor">
-      <ScreenHeader title={T.canvas.title} sub={T.canvas.sub} />
+      <ScreenHeader
+        title={T.canvas.title}
+        sub={T.canvas.sub}
+        actions={
+          <button type="button" className="acao" title={G.newCanvasTitle}
+            onClick={() => requestEdit({ entity: "canvases", action: "create", guided: true })}>
+            <Icon name="mais" /> {G.newCanvas}
+          </button>
+        }
+      />
       <Async of={index} loading={T.canvas.loading}>
         {(all) => {
           const found = all.filter((r) => matches(r, filter));

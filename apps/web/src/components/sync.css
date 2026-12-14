@@ -140,3 +140,33 @@
     max-width: 9rem;
   }
 }
+/* Canvas guiado (EDT-03) */
+.baak-sync .canvas-guiado {
+  border: 1px solid var(--line, #68758a);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+}
+.baak-sync .canvas-guiado legend {
+  font-weight: 600;
+  padding-inline: 0.3rem;
+}
+.baak-sync .vinculos ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.baak-sync .vinculos li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.baak-sync .erro-campo {
+  color: var(--perigo, #fb7185);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.baak-sync [aria-invalid="true"] {
+  border: 2px solid var(--perigo, #fb7185);
+}

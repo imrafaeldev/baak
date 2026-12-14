@@ -20,7 +20,17 @@ import { invalidate } from "../data";
 import { EDIT_EVENT, intentAction, type EditIntent } from "../edit";
 import { relationLabel, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
+import { CANVAS_FIELD_LABEL, CanvasForm, checkCanvas, fieldOfPath, simpleBlock, type FieldError } from "./CanvasForm";
 import "./sync.css";
+
+/** Identificador a partir do título, como o `slugify` do baak-core: "Revisão de Fontes!" → "revisao-de-fontes". */
+export const slug = (text: string) =>
+  text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 
 // Vocabulário visível e estável dos estados de uma escrita (EDT-04): o mesmo no indicador, na fila e nos recibos.
 const STATES: Record<WriteState, { label: string; hint: string }> = {
@@ -77,6 +87,18 @@ function describe(i: EditIntent): string {
   }
   if (action === "delete") return `${removal[i.entity]?.label ?? "Remover"}: ${i.id}`;
   return `${i.entity === "tasks" ? "Vincular" : "Editar"} ${(labels[i.entity] ?? i.entity).toLowerCase()}: ${i.id}`;
+}
+const opening: Record<string, string> = {
+  canvases: "Abrir no leitor",
+  tasks: "Abrir a tarefa",
+  nodes: "Ver no Grafo",
+  edges: "Ver no Grafo",
+  changes: "Abrir a Change",
+};
+/** Nome legível do campo apontado por um erro do servidor. */
+function fieldLabel(entity: string, path: string) {
+  const field = entity === "canvases" ? fieldOfPath(path) : undefined;
+  return field ? CANVAS_FIELD_LABEL[field] : (names[path] ?? path);
 }
 /** Resumo do indicador "Sincronização": o estado mais urgente primeiro. */
 function summary(items: Pending[], draft: boolean, online: boolean, issue: string): { text: string; state?: WriteState } {
@@ -280,11 +302,14 @@ function mutation(f: Form): Mutation {
     if (fields.source === print(base.source)) delete data.source;
   }
   if (data.contract) data.contract.id = id;
+  // a DSL recusa descrição vazia: sem texto, o campo fica de fora
+  if (entity === "canvases" && typeof data.descricao === "string" && !data.descricao.trim()) delete data.descricao;
   if (entity === "nodes" && action === "create" && !data.domain) {
     delete data.domain;
     data.noDomain = true;
   }
-  if (entity === "nodes" && action === "update" && base)
+  // campo ausente no registro e intocado no formulário não vira alteração (ex.: Canvas por seções sem `blocos`)
+  if ((entity === "nodes" || entity === "canvases") && action === "update" && base)
     for (const k of Object.keys(data)) {
       if (base[k] == null && fields[k] === form(entity, action, null).fields[k]) delete data[k];
     }
@@ -326,7 +351,7 @@ function Resolution({
 }: {
   item: Pending;
   project: string;
-  edit: (form: Form) => void;
+  edit: (form: Form, error?: FieldError) => void;
   blocked: boolean;
 }) {
   const [choices, choose] = useState<Record<string, "local" | "remote">>({});
@@ -340,6 +365,11 @@ function Resolution({
       <p>
         <StateTag state={state} /> {item.error && <span>{item.error}</span>}
       </p>
+      {item.field && (
+        <p>
+          Campo: <code>{fieldLabel(op.entity, item.field)}</code>
+        </p>
+      )}
       <p className="dica">
         {blocked && state === "fila" ? "Espera outra pendência desta fila que falhou." : STATES[state].hint}
       </p>
@@ -388,7 +418,11 @@ function Resolution({
             for (const [k, v] of Object.entries(op.patch)) {
               if (k in next.fields) next.fields[k] = typeof v === "string" ? v : print(v);
             }
-            edit({ ...next, id: op.entityId, replace: op.operationId });
+            const field = op.entity === "canvases" ? fieldOfPath(item.field) : undefined;
+            edit(
+              { ...next, id: op.entityId, replace: op.operationId, guided: op.entity === "canvases" },
+              field && { field, message: item.error ?? "" },
+            );
           }}
         >
           Corrigir edição
@@ -428,7 +462,8 @@ export function SyncCenter({ project }: { project: string }) {
   const [history, save] = useState<Form[]>([]);
   const [index, at] = useState(-1);
   const f = history[index];
-  const update = (next: Form) => {
+  const update = (next: Form, error?: FieldError) => {
+    setFieldError(error);
     const list = [...history.slice(0, index + 1), next].slice(-80);
     save(list);
     at(list.length - 1);
@@ -439,6 +474,10 @@ export function SyncCenter({ project }: { project: string }) {
     at(-1);
     void draft(key(project), null);
   };
+  // criação acompanhada até o recibo do servidor: então o status oferece abrir o registro (leitor, tarefa, Grafo)
+  const [follow, setFollow] = useState<string>();
+  // campo do formulário guiado que precisa de correção (validação local ou erro do servidor)
+  const [fieldError, setFieldError] = useState<FieldError>();
   // intenção vinda de uma tela (Novo nó, Relacionar, Editar…) à espera da cópia local
   const [intent, aim] = useState<EditIntent>();
   const begin = useRef((_: EditIntent, __: Snapshot) => {});
@@ -446,6 +485,8 @@ export function SyncCenter({ project }: { project: string }) {
     const action = intentAction(next);
     if (action === "create") {
       const blank = form(next.entity, "create", null);
+      if (next.entity === "canvases" && next.guided)
+        blank.fields.blocos = print([{ id: "introducao", tipo: "markdown", texto: "" }]);
       update({ ...blank, id: next.id ?? "", fields: { ...blank.fields, ...next.fields }, guided: next.guided });
       return;
     }
@@ -553,13 +594,18 @@ export function SyncCenter({ project }: { project: string }) {
   const receipts = snapshot?.receipts ?? [];
   const failed = new Set(items.filter((p) => p.error).map((p) => p.op.operationId));
   const status = summary(items, !!f, online, issue);
+  const arrived = follow ? receipts.find((r) => r.operationId === follow) : undefined;
+  const arrivedHref = arrived && receiptHref(project, arrived);
   const rows = snapshot && f ? records(snapshot, f.entity) : [];
   const removalAction = f?.action === "delete" ? removal[f.entity] : undefined;
+  const canGuide = f?.entity === "canvases" && f.action !== "delete" && simpleBlock(f.fields, f.base) !== undefined;
+  const guided = canGuide && !!f?.guided;
   const start = (entity: string, action: Form["action"]) =>
     update(form(entity, entity === "workflow" ? "update" : action, null));
   const run = async (job: () => Promise<void>) => {
     wait(true);
     say("");
+    setFollow(undefined);
     try {
       await job();
     } catch (e) {
@@ -590,6 +636,10 @@ export function SyncCenter({ project }: { project: string }) {
       <dialog className="baak-sync" ref={dialog} aria-labelledby={titleId} onClose={() => {
           setOpen(false);
           aim(undefined);
+        }}
+        onClick={(e) => {
+          // abrir um registro confirmado (leitor, tarefa, Grafo) fecha o editor; a casca faz a navegação
+          if (e.target instanceof Element && e.target.closest("a[href^='#/']")) dialog.current?.close();
         }}>
         <div className="sync-bar">
           <h2 id={titleId}>{project} · Edição local</h2>
@@ -688,9 +738,17 @@ export function SyncCenter({ project }: { project: string }) {
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(async () => {
-                    const op = mutation(f);
+                    if (guided) {
+                      const problem = checkCanvas(f.fields, new Set(records(snapshot, "nodes").map((n) => n.id)));
+                      if (problem) {
+                        setFieldError(problem);
+                        throw Error(`Confira o campo ${CANVAS_FIELD_LABEL[problem.field]}: ${problem.message}`);
+                      }
+                    }
+                    const op = mutation(guided && !f.id.trim() ? { ...f, id: slug(f.fields.titulo) } : f);
                     // a cópia local já inclui a fila: criar de novo o mesmo registro nunca enfileira duas vezes
-                    if (f.action === "create" && rows.some((r) => r.id === op.entityId))
+                    // (ao corrigir uma criação recusada, o registro local é a própria operação substituída)
+                    if (f.action === "create" && !f.replace && rows.some((r) => r.id === op.entityId))
                       throw Error(
                         `${labels[f.entity]} ${op.entityId} já existe nesta cópia ou aguarda envio. Abra o registro para editar.`,
                       );
@@ -713,6 +771,7 @@ export function SyncCenter({ project }: { project: string }) {
                       if (!confirm(details.join("\n"))) return;
                     }
                     await queue(project, op, f.replace);
+                    setFollow(op.action === "create" ? op.operationId : undefined);
                     reset();
                     say(
                       (removalAction ? `${removalAction.label}: ${op.entityId}. ${removalAction.effect} ` : "") +
@@ -754,9 +813,15 @@ export function SyncCenter({ project }: { project: string }) {
                     <label>
                       {f.entity === "measurements" ? "ID do nó" : "Identificador"}
                       <input
-                        required
+                        required={!guided}
                         value={f.id}
-                        placeholder={f.entity === "nodes" ? "concept:meu-conceito" : ""}
+                        placeholder={
+                          f.entity === "nodes"
+                            ? "concept:meu-conceito"
+                            : guided
+                              ? "gerado do título: " + (slug(f.fields.titulo ?? "") || "…")
+                              : ""
+                        }
                         onChange={(e) => update({ ...f, id: e.target.value })}
                       />
                     </label>
@@ -822,7 +887,33 @@ export function SyncCenter({ project }: { project: string }) {
                     </label>
                   </>
                 )}
-                {Object.entries(f.fields)
+                {f.entity === "canvases" && f.action !== "delete" && (
+                  <div className="sync-bar">
+                    {guided ? (
+                      <button type="button" onClick={() => update({ ...f, guided: false })}>
+                        Modo avançado (JSON)
+                      </button>
+                    ) : canGuide ? (
+                      <button type="button" onClick={() => update({ ...f, guided: true })}>
+                        Modo guiado
+                      </button>
+                    ) : (
+                      <p className="dica">
+                        Este Canvas tem blocos ou seções avançados: edite no modo avançado para não perder nada.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {guided && (
+                  <CanvasForm
+                    fields={f.fields}
+                    nodes={records(snapshot, "nodes")}
+                    error={fieldError}
+                    onChange={(fields) => update({ ...f, fields })}
+                  />
+                )}
+                {!guided &&
+                  Object.entries(f.fields)
                   .filter(
                     ([k]) =>
                       f.entity !== "workflow" ||
@@ -924,9 +1015,18 @@ export function SyncCenter({ project }: { project: string }) {
           </>
         )}
         <p role="status">
-          {busy
-            ? "Aguarde…"
-            : issue || message || (!online ? "Sem rede. Suas edições ficam neste dispositivo." : "")}
+          {busy ? (
+            "Aguarde…"
+          ) : arrived && arrivedHref ? (
+            <>
+              {labels[arrived.entity]} {arrived.entityId} confirmado no projeto.{" "}
+              <a className="abrir-confirmado" href={arrivedHref}>
+                {opening[arrived.entity] ?? "Abrir"}
+              </a>
+            </>
+          ) : (
+            issue || message || (!online ? "Sem rede. Suas edições ficam neste dispositivo." : "")
+          )}
         </p>
       </dialog>
     </>
