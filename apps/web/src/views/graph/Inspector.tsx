@@ -10,6 +10,7 @@ import { Async, CopyButton, Failure, FilterChips, Sheet, TabPanel, Tabs } from "
 import { useApi, useQuery } from "../../data";
 import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, natureLabel, sourceKindLabel, T, typeLabel, when } from "../../i18n";
 import { setSheetHeight, useSheet, useSheetBack } from "../../layers";
+import { requestEdit } from "../../edit";
 import { href } from "../../router";
 import { domainColor, typeColor } from "../../theme";
 import { CanvasDocument } from "../canvas";
@@ -493,7 +494,15 @@ function NodeDetails({ node }: { node: Node }) {
           {h.critical && <span className="chip small perigo">{T.graph.critical}</span>}
         </div>
         <h2>{node.title}</h2>
-        <button onClick={()=>window.dispatchEvent(new CustomEvent("baak-edit",{detail:{entity:"nodes",id:node.id}}))}>Editar nó</button>
+        <div className="acoes-edicao">
+          <button type="button" onClick={() => requestEdit({ entity: "nodes", id: node.id })}>
+            <Icon name="lapis" /> {T.graph.editNode}
+          </button>
+          <button type="button" title={T.graph.relateTitle(node.id)}
+            onClick={() => requestEdit({ entity: "edges", action: "create", fields: { from: node.id } })}>
+            <Icon name="elo" /> {T.graph.relate}
+          </button>
+        </div>
         <code className="id">{node.id}</code>
         {(node.aliases?.length ?? 0) > 0 && (
           <p className="apelidos" title={T.graph.aliasesTitle}>
@@ -905,7 +914,11 @@ function EdgeDetails({ edge }: { edge: Edge }) {
           <NodeButton id={edge.from} /> → {relationLabel(edge.type)} → <NodeButton id={edge.to} />
         </h2>
         <code className="id">{edge.id}</code>
-        <button onClick={()=>window.dispatchEvent(new CustomEvent("baak-edit",{detail:{entity:"edges",id:edge.id}}))}>Editar relação</button>
+        <div className="acoes-edicao">
+          <button type="button" onClick={() => requestEdit({ entity: "edges", id: edge.id })}>
+            <Icon name="lapis" /> {T.graph.editEdge}
+          </button>
+        </div>
       </header>
       {edge.description && <p className="summary">{edge.description}</p>}
       <p className="muted">{T.graph.proximityValue(edge.proximity)}</p>

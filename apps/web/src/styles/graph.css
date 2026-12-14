@@ -1577,3 +1577,25 @@ input.switch:focus-visible {
   left: auto;
   right: 12px;
 }
+
+/* criação e edição no contexto do Grafo (EDT-01) */
+.acoes-edicao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.acoes-edicao button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+.grafo-barra .novo-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}

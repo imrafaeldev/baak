@@ -3,6 +3,7 @@
 // que a tela oferece (`GraphActions`).
 import type { Edge, Node } from "../../api";
 import type { IconName } from "../../components/Icon";
+import { requestEdit } from "../../edit";
 import { T } from "../../i18n";
 import { type HubInfo, LENSES, type LensId } from "./model";
 import { type GraphState, type Layout, LAYOUTS } from "./state";
@@ -144,6 +145,16 @@ export function buildCommands(a: GraphActions): Command[] {
     { id: "ir-origem", label: C.toSource, section: "acao", icon: "voltar", toolbar: true, available: (c) => !!c.edge, run: (c) => c.edge && a.select(c.edge.from) },
     { id: "ir-destino", label: C.toTarget, section: "acao", icon: "avancar", toolbar: true, available: (c) => !!c.edge, run: (c) => c.edge && a.select(c.edge.to) },
     { id: "desafixar", label: C.unpin, section: "acao", key: "u", icon: "alfinete", toolbar: true, available: (c) => c.pinned && !!c.state.sel, run: (c) => a.unpin(c.state.sel) },
+    { id: "novo-no", label: C.newNode, section: "acao", icon: "mais", run: () => requestEdit({ entity: "nodes", action: "create" }) },
+    {
+      id: "relacionar",
+      label: C.relate,
+      section: "acao",
+      icon: "elo",
+      toolbar: true,
+      available: hasNode,
+      run: (c) => c.node && requestEdit({ entity: "edges", action: "create", fields: { from: c.node.id } }),
+    },
     { id: "copiar-link-visao", label: C.copyViewLink, section: "acao", icon: "copiar", run: () => a.copyViewLink() },
     { id: "copiar-id", label: C.copyId, section: "acao", icon: "copiar", toolbar: true, available: (c) => !!c.state.sel, run: (c) => a.copyId(c.state.sel) },
     { id: "paleta", label: C.palette, section: "acao", key: "Ctrl+K", icon: "comando", hidden: true, run: () => a.openPalette() },

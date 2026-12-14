@@ -3,6 +3,7 @@
 // modo Mudanças, ajuda e recolher o inspector.
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { requestEdit } from "../../edit";
 import { ago, T, typeLabel, when } from "../../i18n";
 import { openSheet, useSheet } from "../../layers";
 import { useGraph } from "./context";
@@ -49,6 +50,13 @@ export function GraphHeader({ searchInput, progress }: { searchInput: RefObject<
       )}
       {progress}
       <ChangesControl />
+      {!mobile && (
+        <button type="button" className="fantasma novo-no" title={T.graph.newNodeTitle}
+          onClick={() => requestEdit({ entity: "nodes", action: "create" })}>
+          <Icon name="mais" />
+          <span className="rot">{T.graph.newNode}</span>
+        </button>
+      )}
       {!mobile && (
         <button type="button" className="icone fantasma" aria-label={T.graph.copyViewLink} title={T.graph.copyViewLink} onClick={() => actions.copyViewLink()}>
           <Icon name="copiar" />

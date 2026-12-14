@@ -17,7 +17,8 @@ import {
 import { draft, get } from "../replica";
 import { difference, type Mutation, type Pending, type Receipt, type Row } from "../merge";
 import { invalidate } from "../data";
-import { when } from "../i18n";
+import { EDIT_EVENT, intentAction, type EditIntent } from "../edit";
+import { relationLabel, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
 import "./sync.css";
 
@@ -57,6 +58,23 @@ function receiptHref(project: string, r: Receipt): string | undefined {
     case "workflow":
       return href(project, "changes", r.entityId);
   }
+}
+const creating: Record<string, string> = {
+  nodes: "Novo nó",
+  edges: "Nova relação",
+  canvases: "Novo Canvas",
+  tasks: "Nova tarefa",
+  domains: "Novo domínio",
+};
+/** O que a tela pediu, em palavras (aparece enquanto falta a cópia local). */
+function describe(i: EditIntent): string {
+  const action = intentAction(i);
+  if (action === "create") {
+    const base = creating[i.entity] ?? "Criar " + (labels[i.entity] ?? i.entity).toLowerCase();
+    return i.entity === "edges" && i.fields?.from ? `${base} a partir de ${i.fields.from}` : base;
+  }
+  if (action === "delete") return `${removal[i.entity]?.label ?? "Remover"}: ${i.id}`;
+  return `${i.entity === "tasks" ? "Vincular" : "Editar"} ${(labels[i.entity] ?? i.entity).toLowerCase()}: ${i.id}`;
 }
 /** Resumo do indicador "Sincronização": o estado mais urgente primeiro. */
 function summary(items: Pending[], draft: boolean, online: boolean, issue: string): { text: string; state?: WriteState } {
@@ -178,6 +196,8 @@ const names: Record<string, string> = {
 const print = (x: unknown) => JSON.stringify(x, null, 2);
 type Form = {
   replace?: string;
+  /** formulário guiado (Canvas simples, vínculos de tarefa) em vez dos campos JSON */
+  guided?: boolean;
   entity: string;
   id: string;
   action: Mutation["action"];
@@ -388,6 +408,24 @@ export function SyncCenter({ project }: { project: string }) {
     at(-1);
     void draft(key(project), null);
   };
+  // intenção vinda de uma tela (Novo nó, Relacionar, Editar…) à espera da cópia local
+  const [intent, aim] = useState<EditIntent>();
+  const begin = useRef((_: EditIntent, __: Snapshot) => {});
+  begin.current = (next, s) => {
+    const action = intentAction(next);
+    if (action === "create") {
+      const blank = form(next.entity, "create", null);
+      update({ ...blank, id: next.id ?? "", fields: { ...blank.fields, ...next.fields }, guided: next.guided });
+      return;
+    }
+    const base = records(s, next.entity).find((r) => r.id === next.id);
+    if (!base) {
+      say("Registro não encontrado na cópia local: " + next.id);
+      return;
+    }
+    const opened = form(next.entity, action, base);
+    update({ ...opened, fields: { ...opened.fields, ...next.fields }, guided: next.guided });
+  };
   useEffect(() => {
     let stopped = false;
     let stream: EventSource | undefined;
@@ -429,17 +467,14 @@ export function SyncCenter({ project }: { project: string }) {
       invalidate();
     };
     const edit = async (e: Event) => {
-      const { entity, id } = (e as CustomEvent).detail;
+      const next = (e as CustomEvent<EditIntent>).detail;
       show();
-      try {
-        if (!(await read(project))) await download(project);
-        const s = await read(project);
-        if (!s || stopped) return;
-        const base = records(s, entity).find((r) => r.id === id);
-        if (base) update(form(entity, "update", base));
-      } catch {
-        say("Disponibilize o projeto offline antes de editar.");
-      }
+      say("");
+      const s = await read(project).catch(() => undefined);
+      if (stopped) return;
+      // sem cópia local: explica o requisito e guarda a intenção para depois do download
+      if (!s) aim(next);
+      else begin.current(next, s);
     };
     void get<Form>("drafts", key(project))
       .then((d) => {
@@ -462,7 +497,7 @@ export function SyncCenter({ project }: { project: string }) {
     void reload();
     sync();
     document.addEventListener("visibilitychange", visibility);
-    window.addEventListener("baak-edit", edit);
+    window.addEventListener(EDIT_EVENT, edit);
     window.addEventListener("baak-replica", refresh);
     window.addEventListener("baak-sync-status", status);
     window.addEventListener("online", visibility);
@@ -473,7 +508,7 @@ export function SyncCenter({ project }: { project: string }) {
       stopped = true;
       stream?.close();
       clearTimeout(timer);
-      window.removeEventListener("baak-edit", edit);
+      window.removeEventListener(EDIT_EVENT, edit);
       window.removeEventListener("baak-replica", refresh);
       window.removeEventListener("baak-sync-status", status);
       window.removeEventListener("online", visibility);
@@ -521,12 +556,42 @@ export function SyncCenter({ project }: { project: string }) {
           {status.text}
         </button>
       )}
-      <dialog className="baak-sync" ref={dialog} aria-labelledby={titleId} onClose={() => setOpen(false)}>
+      <dialog className="baak-sync" ref={dialog} aria-labelledby={titleId} onClose={() => {
+          setOpen(false);
+          aim(undefined);
+        }}>
         <div className="sync-bar">
           <h2 id={titleId}>{project} · Edição local</h2>
           <button onClick={() => dialog.current?.close()}>Fechar</button>
         </div>
-        {!snapshot ? (
+        {!snapshot && intent ? (
+          <section className="intencao" aria-labelledby={titleId + "-intencao"}>
+            <h3 id={titleId + "-intencao"}>{describe(intent)}</h3>
+            <p>
+              Para criar ou editar, guarde antes uma cópia local deste projeto. As edições entram na fila deste
+              dispositivo e só ficam disponíveis no projeto depois que o servidor confirmar.
+            </p>
+            <p className="dica">Depois do download, este mesmo formulário abre já preenchido.</p>
+            <div className="sync-bar">
+              <button
+                disabled={busy || !online}
+                onClick={() =>
+                  void run(async () => {
+                    await download(project);
+                    const s = await read(project);
+                    aim(undefined);
+                    if (s) begin.current(intent, s);
+                  })
+                }
+              >
+                Baixar e continuar
+              </button>
+              <button type="button" onClick={() => aim(undefined)}>
+                Agora não
+              </button>
+            </div>
+          </section>
+        ) : !snapshot ? (
           <button disabled={busy} onClick={() => void run(() => download(project))}>
             Baixar para editar offline
           </button>
@@ -593,6 +658,15 @@ export function SyncCenter({ project }: { project: string }) {
                   e.preventDefault();
                   void run(async () => {
                     const op = mutation(f);
+                    // a cópia local já inclui a fila: criar de novo o mesmo registro nunca enfileira duas vezes
+                    if (f.action === "create" && rows.some((r) => r.id === op.entityId))
+                      throw Error(
+                        `${labels[f.entity]} ${op.entityId} já existe nesta cópia ou aguarda envio. Abra o registro para editar.`,
+                      );
+                    if (f.entity === "edges" && f.action === "create")
+                      for (const end of [op.patch.from, op.patch.to])
+                        if (!records(snapshot, "nodes").some((n) => n.id === end))
+                          throw Error("Nó não encontrado na cópia local: " + (end || "(vazio)"));
                     if (removalAction) {
                       const revision = f.base?.revision ?? f.base?.revisao;
                       const target = f.entity === "measurements"
@@ -726,9 +800,42 @@ export function SyncCenter({ project }: { project: string }) {
                         } as Record<string, string[]>
                       )[f.fields.command]?.includes(k),
                   )
-                  .map(([k, v]) => (
+                  .map(([k, v]) => {
+                    const label = names[k] ?? k;
+                    const set = (value: string) => update({ ...f, fields: { ...f.fields, [k]: value } });
+                    // relação: origem e destino escolhidos entre os nós da cópia local, tipo pelo vocabulário
+                    if (f.entity === "edges" && (k === "from" || k === "to"))
+                      return (
+                        <label key={k}>
+                          {label}
+                          <input
+                            aria-label={label}
+                            list={titleId + "-nos"}
+                            required
+                            value={v}
+                            placeholder="concept:…"
+                            onChange={(e) => set(e.target.value)}
+                          />
+                        </label>
+                      );
+                    if (k === "type" && (f.entity === "edges" || f.entity === "nodes")) {
+                      const kinds = (f.entity === "edges" ? snapshot.schema.relationTypes : snapshot.schema.nodeTypes) ?? [];
+                      return (
+                        <label key={k}>
+                          {label}
+                          <select aria-label={label} value={v} onChange={(e) => set(e.target.value)}>
+                            {[...new Set([v, ...kinds])].filter(Boolean).map((t) => (
+                              <option key={t} value={t}>
+                                {f.entity === "edges" ? relationLabel(t) : typeLabel(t)} ({t})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    }
+                    return (
                     <label key={k}>
-                      {names[k] ?? k}
+                      {label}
                       <textarea
                         aria-label={names[k] ?? k}
                         rows={Math.min(
@@ -736,10 +843,20 @@ export function SyncCenter({ project }: { project: string }) {
                           Math.max(["summary", "details", "descricao"].includes(k) ? 3 : 1, v.split("\n").length),
                         )}
                         value={v}
-                        onChange={(e) => update({ ...f, fields: { ...f.fields, [k]: e.target.value } })}
+                        onChange={(e) => set(e.target.value)}
                       />
                     </label>
-                  ))}
+                    );
+                  })}
+                {f.entity === "edges" && (
+                  <datalist id={titleId + "-nos"}>
+                    {records(snapshot, "nodes").map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.title}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
                 <div className="sync-bar">
                   <button
                     type="button"

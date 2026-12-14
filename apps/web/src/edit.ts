@@ -1,0 +1,27 @@
+// Abertura contextual do editor offline (EDT-01): as telas pedem uma intenção ("Novo nó", "Relacionar a partir de A",
+// "Editar este Canvas") e o editor (components/SyncCenter.tsx) abre o formulário certo, já preenchido. Sem cópia local,
+// o editor explica o requisito e retoma a mesma intenção depois do download; nada entra na fila sem o envio do
+// formulário, então voltar do download nunca cria duas vezes.
+
+export type EditAction = "create" | "update" | "delete";
+
+export interface EditIntent {
+  /** entidade do motor offline: nodes, edges, canvases, tasks… */
+  entity: string;
+  /** padrão: "update" quando há `id`, "create" quando não há */
+  action?: EditAction;
+  /** registro existente (update/delete) ou identificador sugerido (create) */
+  id?: string;
+  /** campos do formulário pré-preenchidos (texto, como no formulário) */
+  fields?: Record<string, string>;
+  /** formulário guiado em vez dos campos JSON (Canvas simples, vínculo de tarefa) */
+  guided?: boolean;
+}
+
+export const EDIT_EVENT = "baak-edit";
+
+export function requestEdit(intent: EditIntent) {
+  window.dispatchEvent(new CustomEvent<EditIntent>(EDIT_EVENT, { detail: intent }));
+}
+
+export const intentAction = (i: EditIntent): EditAction => i.action ?? (i.id ? "update" : "create");

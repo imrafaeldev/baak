@@ -169,6 +169,76 @@ try {
   await page.keyboard.press("Escape");
   done.push("estados de rascunho, fila, envio, confirmação, conflito e duas abas");
 
+  // ------------------------------------------------------------------ EDT-01
+  for (const [id, title, summary] of [
+    ["concept:a", "Armazenamento de eventos", "Guarda cada evento recebido em ordem"],
+    ["concept:b", "Política de retenção", "Define por quanto tempo os dados permanecem"],
+  ])
+    await remote("nodes", id, "create", null, {
+      type: "concept",
+      title,
+      summary,
+      noDomain: true,
+      sources: [{ kind: "conversation", reference: "Teste de escrita" }],
+    });
+  {
+    // aparelho novo, sem cópia local: a intenção sobrevive ao download e abre o formulário certo
+    const fresh = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await fresh.newPage();
+    p.on("pageerror", (error) => failures.push(error.message));
+    p.setDefaultTimeout(12000);
+    const d = p.locator(".baak-sync");
+    const b = (name) => d.getByRole("button", { name, exact: true });
+    let pushes = 0;
+    p.on("request", (r) => r.url().endsWith("/sync/push") && pushes++);
+    await p.goto(`${origin}/#/p/${project}/graph?sel=concept%3Aa`);
+    await p.locator(".grafo-inspector").getByRole("button", { name: "Editar nó", exact: true }).waitFor();
+    await p.locator(".grafo-barra").getByRole("button", { name: "Novo nó" }).waitFor();
+    await p.locator(".grafo-inspector").getByRole("button", { name: "Relacionar", exact: true }).click();
+    await d.getByRole("heading", { name: "Nova relação a partir de concept:a" }).waitFor();
+    await d.getByText("Para criar ou editar, guarde antes uma cópia local").waitFor();
+    assert.equal(await b("Salvar localmente").count(), 0, "nada a enviar antes da cópia local");
+    await b("Baixar e continuar").click();
+    await b("Salvar localmente").waitFor();
+    assert.equal(await d.getByLabel("Entidade", { exact: true }).inputValue(), "edges");
+    assert.equal(await d.getByLabel("Operação", { exact: true }).inputValue(), "create");
+    assert.equal(await d.getByLabel("Origem", { exact: true }).inputValue(), "concept:a", "relação sugere A");
+    await d.getByLabel("Destino", { exact: true }).fill("concept:b");
+    await d.getByLabel("Descrição", { exact: true }).fill("A usa B");
+    await b("Salvar localmente").click();
+    const edge = "concept:a|related-to|concept:b";
+    await d.locator(".recibos").getByRole("link", { name: edge }).waitFor({ timeout: 20000 });
+    const edges = (await graph()).edges.filter((e) => e.id === edge);
+    assert.equal(edges.length, 1);
+    assert.equal(edges[0].description, "A usa B");
+    // pedir a mesma relação de novo não enfileira outra criação
+    await b("Fechar").click();
+    const sent = pushes;
+    await p.locator(".grafo-inspector").getByRole("button", { name: "Relacionar", exact: true }).click();
+    await d.getByLabel("Destino", { exact: true }).fill("concept:b");
+    await b("Salvar localmente").click();
+    await d.getByText(`Relação ${edge} já existe nesta cópia ou aguarda envio.`, { exact: false }).waitFor();
+    assert.equal(await d.locator("article[data-estado]").count(), 0, "nenhuma pendência nova");
+    await b("Descartar rascunho").click();
+    await b("Fechar").click();
+    // Novo nó pela paleta e pela barra do Grafo, com a cópia já presente: abre direto o formulário de criação
+    await p.locator(".grafo-barra").getByRole("button", { name: /paleta/i }).click();
+    await p.locator(".paleta").getByRole("combobox").fill(">Novo nó");
+    await p.locator(".paleta").getByRole("combobox").press("Enter");
+    assert.equal(await d.getByLabel("Entidade", { exact: true }).inputValue(), "nodes");
+    await b("Descartar rascunho").click();
+    await b("Fechar").click();
+    await p.locator(".grafo-barra").getByRole("button", { name: "Novo nó" }).click();
+    assert.equal(await d.getByLabel("Entidade", { exact: true }).inputValue(), "nodes");
+    assert.equal(await d.getByLabel("Operação", { exact: true }).inputValue(), "create");
+    assert.equal(await d.getByLabel("Identificador", { exact: true }).inputValue(), "");
+    await b("Descartar rascunho").click();
+    await b("Fechar").click();
+    assert.equal(pushes, sent, "nenhum envio ao repetir a relação");
+    await fresh.close();
+  }
+  done.push("Novo nó e Relacionar no Grafo, retomada após download e sem dupla criação");
+
   assert.deepEqual(failures, []);
   console.log(`OK • ${done.join("; ")}`);
 } finally {

@@ -826,7 +826,16 @@ export const T = {
       showMap: "Mostrar o mapa",
       showList: "Mostrar a lista do recorte",
       copyViewLink: "Copiar link desta visão",
+      newNode: "Novo nó",
+      relate: "Relacionar a outro nó",
     },
+    // criação e edição no contexto do Grafo (EDT-01): abrem o editor offline já preenchido
+    newNode: "Novo nó",
+    newNodeTitle: "Criar um nó neste projeto (fica na fila deste dispositivo até o servidor confirmar)",
+    editNode: "Editar nó",
+    editEdge: "Editar relação",
+    relate: "Relacionar",
+    relateTitle: (id: string) => `Criar uma relação a partir de ${id}`,
   },
   // validade, confiança, fonte e prazo, separados (GRA-05)
   trust: {
