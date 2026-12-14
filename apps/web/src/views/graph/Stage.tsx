@@ -1,9 +1,9 @@
 // Palco do grafo: chips dos filtros ativos, avisos (corte por limite, região mais conectada), fundo (grade e regiões),
 // o contêiner do cytoscape, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../../components/Icon";
-import { Notice } from "../../components/ui";
+import { Notice, TabPanel, Tabs } from "../../components/ui";
 import { relationLabel, statusLabel, T, typeLabel } from "../../i18n";
 import { drawBackdrop, drawMinimap } from "./backdrop";
 import { activeMode, commandAvailable, commandLabel } from "./commands";
@@ -11,10 +11,12 @@ import { type Store, useGraph } from "./context";
 import type { HoverInfo } from "./engine";
 import { ActiveChips, ForcedNote, useActiveFilters } from "./Cut";
 import { ContextBar } from "./Orientation";
+import { GraphList } from "./ListView";
 
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
   const { view, state, mobile, actions } = useGraph();
   const chips = useActiveFilters();
+  const tabs = useId();
   return (
     <section className="grafo-centro" aria-label={T.graph.graphLabel}>
       <ActiveChips chips={chips} />
@@ -42,25 +44,43 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
           </Notice>
         </div>
       )}
-      <div className="palco">
-        <Backdrop />
-        <p id="grafo-instrucoes" className="vh">
-          {T.graph.instructions}
-        </p>
-        <div
-          ref={box}
-          id="grafo-palco"
-          className="grafo-cy"
-          tabIndex={0}
-          role="application"
-          aria-roledescription={T.graph.graphRole}
-          aria-label={`${T.graph.graphLabel}: ${T.ui.nodeCount(view.ids.length)}`}
-          aria-describedby="grafo-instrucoes"
-        />
-        <Minimap />
-        <Controls />
-        {!mobile && <FloatingToolbar />}
-        {!mobile && <HoverCard store={hover} />}
+      <div className={`palco-area ${state.list ? "em-lista" : ""}`}>
+        <div className="vista-alternar">
+          <Tabs
+            ids={tabs}
+            label={T.graph.viewModeLabel}
+            active={state.list ? "lista" : "mapa"}
+            onChange={(id) => actions.setListView(id === "lista")}
+            items={[
+              { id: "mapa", label: T.graph.viewMap },
+              { id: "lista", label: T.graph.viewList },
+            ]}
+          />
+        </div>
+        <TabPanel ids={tabs} active={state.list ? "lista" : "mapa"} className="palco-painel">
+          {/* o motor continua montado sob a lista (mesma seleção e câmera ao voltar ao mapa) */}
+          <div className="palco" inert={state.list} aria-hidden={state.list || undefined}>
+            <Backdrop />
+            <p id="grafo-instrucoes" className="vh">
+              {T.graph.instructions}
+            </p>
+            <div
+              ref={box}
+              id="grafo-palco"
+              className="grafo-cy"
+              tabIndex={0}
+              role="application"
+              aria-roledescription={T.graph.graphRole}
+              aria-label={`${T.graph.graphLabel}: ${T.ui.nodeCount(view.ids.length)}`}
+              aria-describedby="grafo-instrucoes"
+            />
+            <Minimap />
+            <Controls />
+            {!mobile && !state.list && <FloatingToolbar />}
+            {!mobile && <HoverCard store={hover} />}
+          </div>
+          {state.list && <GraphList />}
+        </TabPanel>
       </div>
       {!mobile && <StatusBar />}
     </section>

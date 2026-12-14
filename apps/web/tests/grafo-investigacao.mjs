@@ -38,7 +38,8 @@ try {
   run(["record", "--from-json", "-"], {
     operations: [
       { op: "create_node", type: "concept", id: API, title: "API pública", summary: "Porta de entrada das chamadas.", sources: conv },
-      { op: "create_node", type: "concept", id: SERVICE, title: "Serviço de pedidos", summary: "Regras de pedidos.", sources: conv },
+      { op: "create_node", type: "concept", id: SERVICE, title: "Serviço de pedidos", summary: "Regras de pedidos.",
+        sources: [{ kind: "code", repo: ".", path: "apps/web/src/router.ts", lines: [1, 4] }] },
       { op: "create_node", type: "concept", id: DATABASE, title: "Banco de pedidos", summary: "Onde os pedidos ficam.", sources: conv },
       { op: "create_node", type: "module", id: LEGACY, title: "Módulo legado", summary: "Código antigo ainda ligado à API.", sources: conv },
       { op: "link", from: API, type: "depends-on", to: SERVICE, description: "a API chama o serviço" },
@@ -58,6 +59,25 @@ try {
       ],
     },
   }).toString()).id;
+  // projeto com volume, para a paginação da lista
+  const volume = "grafo-inv-volume";
+  execFileSync(baak, ["project", "create", volume, ...db], { stdio: "ignore" });
+  const syl = ["ka", "zo", "ri", "mu", "te", "pla", "vor", "ne", "xi", "lu", "dra", "be", "so", "gim", "fe", "ta", "qu", "wen", "yo", "hu"];
+  let seed = 11;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const word = () => Array.from({ length: 3 }, () => syl[Math.floor(rnd() * syl.length)]).join("");
+  execFileSync(baak, ["record", "--from-json", "-", ...db, "--project", volume, "--by", "test"], {
+    input: JSON.stringify({
+      operations: Array.from({ length: 60 }, (_, i) => {
+        for (let k = 0; k < i; k++) rnd();
+        return {
+          op: "create_node", type: "concept", id: `concept:v-${i}`, title: `${word()} ${word()} ${word()}`,
+          summary: `${word()} ${word()} ${word()}.`, sources: conv, isolatedAllowed: "teste de volume",
+        };
+      }),
+    }),
+    stdio: ["pipe", "ignore", "ignore"],
+  });
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
     env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
@@ -217,6 +237,80 @@ try {
     await context.close();
   }
   console.log("OK • GRA-03: pergunta, direção, origem e profundidade; 1 direto e 1 transitivo; inverter mantém nomes; relação e vizinho preservam origem e recorte; sair restaura a visão; trilha sai e retoma o passo");
+
+  // ---------------------------------------------------------------- GRA-04: Mapa | Lista
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(projectUrl + `graph?tipos=concept&sel=${encodeURIComponent(API)}`);
+    await page.locator("#grafo-palco canvas").first().waitFor();
+    // só teclado: a aba Mapa → seta → Lista
+    const map = page.getByRole("tab", { name: "Mapa" });
+    await map.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.getByRole("tab", { name: "Lista" }).getAttribute("aria-selected"), "true");
+    await page.waitForFunction(() => location.hash.includes("vista=lista"));
+    const list = page.getByRole("region", { name: "Lista do recorte" });
+    await list.getByRole("heading", { name: "Nós (3)" }).waitFor();
+    await list.getByText("3 nós e 2 relações no recorte, os mesmos do mapa.").waitFor();
+    assert.equal(await page.locator(".palco").getAttribute("aria-hidden"), "true");
+    // a seleção do mapa é a mesma da lista
+    const apiItem = list.getByRole("button", { name: /^API pública conceito · ativo/ });
+    assert.equal(await apiItem.getAttribute("aria-current"), "true");
+    // abrir um nó: Enter seleciona, "Abrir detalhes" leva o foco ao inspector, onde está a fonte
+    const service = list.getByRole("button", { name: /^Serviço de pedidos conceito · ativo · Sem domínio · 2 relações · 1 fonte/ });
+    await service.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, SERVICE);
+    assert.equal(await service.getAttribute("aria-current"), "true");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Abrir os detalhes de Serviço de pedidos");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.activeElement?.id === "grafo-inspector");
+    const inspector = page.locator(".grafo-inspector");
+    await inspector.getByRole("heading", { name: "Serviço de pedidos", level: 2 }).waitFor();
+    const excerpt = inspector.getByRole("button", { name: "Ver trecho" });
+    await excerpt.focus();
+    await page.keyboard.press("Enter");
+    await inspector.locator(".estado-fonte").waitFor();
+    // abrir uma relação pela lista, com tipo e status em texto
+    const edge = list.getByRole("button", { name: /^API pública → depende de → Serviço de pedidos categoria: dependência · ativo/ });
+    await edge.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => decodeURIComponent(location.hash).includes("sel=concept:api|depends-on|concept:servico"));
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await inspector.getByText("relação", { exact: true }).waitFor();
+    // mudar o filtro atualiza a lista e mantém a seleção
+    await page.locator(".grafo-lateral").getByRole("button", { name: "Limpar filtros" }).click();
+    await list.getByRole("heading", { name: "Nós (4)" }).waitFor();
+    assert.equal(await edge.getAttribute("aria-current"), "true");
+    // de volta ao mapa: mesma seleção
+    await page.getByRole("tab", { name: "Mapa" }).click();
+    await page.waitForFunction(() => !location.hash.includes("vista="));
+    await list.waitFor({ state: "hidden" });
+    assert.match(await hashOf(page), /sel=concept:api\|depends-on\|concept:servico/);
+    assert.equal(await page.locator(".palco").getAttribute("aria-hidden"), null);
+    await context.close();
+  }
+  {
+    // zoom de 200% num monitor de 1280 px: 640 px CSS; a lista pagina sem esconder o total e sem rolagem lateral
+    const context = await browser.newContext({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(`${origin}/#/p/grafo-inv-volume/graph?vista=lista`);
+    const list = page.getByRole("region", { name: "Lista do recorte" });
+    await list.getByRole("heading", { name: "Nós (60)" }).waitFor();
+    await list.getByText("Mostrando 50 de 60.").waitFor();
+    assert.equal(await list.locator(".lista-grafo").first().locator("li").count(), 50);
+    await list.getByRole("button", { name: "Mostrar mais 10" }).click();
+    assert.equal(await list.locator(".lista-grafo").first().locator("li").count(), 60);
+    assert.equal(await list.getByText(/^Mostrando/).count(), 0);
+    assert.ok(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), "lista sem rolagem lateral a 200%");
+    await context.close();
+  }
+  console.log("OK • GRA-04: Mapa | Lista por teclado com a mesma seleção; nó, relação e fonte pelo inspector; filtro atualiza a lista; paginação com total; movimento reduzido e 200%");
 
 } finally {
   await browser?.close();

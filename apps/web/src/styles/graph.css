@@ -625,6 +625,130 @@ input.switch:focus-visible {
   text-align: left;
   color: var(--texto-2);
 }
+/* Mapa | Lista (GRA-04): a alternância flutua no canto do palco; a lista cobre o mapa, que continua montado */
+.palco-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.palco-painel {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.palco-painel:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: -2px;
+}
+.vista-alternar {
+  position: absolute;
+  z-index: 8;
+  top: 8px;
+  left: 10px;
+}
+.vista-alternar .abas {
+  margin: 0;
+  gap: 0;
+  border: 1px solid var(--borda-controle);
+  border-radius: var(--raio-p);
+  background: var(--sup-2);
+  overflow: hidden;
+}
+.vista-alternar [role="tab"] {
+  min-height: 32px;
+  margin: 0;
+  padding: 2px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 13px;
+}
+.vista-alternar [role="tab"][aria-selected="true"] {
+  background: var(--azul);
+  color: var(--texto-inverso);
+}
+.grafo-lista {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  overflow: auto;
+  padding: 48px 14px 24px;
+  background: var(--sup-0);
+  overflow-wrap: anywhere;
+}
+.grafo-lista h3 {
+  font-size: 13px;
+  margin: 14px 0 6px;
+}
+.lista-resumo {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.lista-grafo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lista-grafo li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.item-grafo {
+  flex: 1 1 260px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 8px;
+}
+.item-grafo .tit {
+  font-weight: 600;
+}
+.item-grafo .meta,
+.item-grafo .marcas-item {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--texto-2);
+}
+.item-grafo .marcas-item {
+  color: var(--texto);
+}
+.item-grafo[aria-current="true"] {
+  background: var(--acento-fundo);
+  border-color: var(--acento);
+}
+@media (max-width: 767px) {
+  .vista-alternar [role="tab"],
+  .abrir-detalhes {
+    min-height: 44px;
+  }
+  .grafo-lista {
+    padding-top: 62px;
+    /* a prévia do nó selecionado fica sobre o fim da lista */
+    padding-bottom: 180px;
+  }
+}
+.abrir-detalhes {
+  flex: none;
+  min-height: 32px;
+}
+.lista-mais {
+  font-size: 13px;
+  color: var(--texto-2);
+}
 .palco {
   position: relative;
   flex: 1;

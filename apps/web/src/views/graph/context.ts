@@ -46,6 +46,8 @@ export interface ScreenActions extends GraphActions {
   restoreView: () => void;
   /** amplia ou reduz a profundidade da análise de impacto em um nível */
   stepDepth: (delta: 1 | -1) => void;
+  /** abre os detalhes da seleção e leva o foco a eles (inspector no desktop, folha no celular) */
+  openDetails: (opener?: HTMLElement | null) => void;
   setChanges: (period: string) => void;
   goToEvent: (nature: string, id: string) => void;
   openCanvas: (id: string, section?: string) => void;

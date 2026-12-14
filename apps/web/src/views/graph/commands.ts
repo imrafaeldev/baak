@@ -69,6 +69,8 @@ export interface GraphActions {
   closeCanvas: () => void;
   frameCanvas: () => void;
   help: () => void;
+  /** alterna entre o mapa e a lista do recorte */
+  setListView: (list: boolean) => void;
 }
 
 export interface Command {
@@ -170,6 +172,15 @@ export function buildCommands(a: GraphActions): Command[] {
     { id: "canvases", label: C.canvases, section: "acao", icon: "documento", available: (c) => c.hasCanvases, run: () => a.openCanvases() },
     { id: "fechar-canvas", label: C.closeCanvas, section: "acao", icon: "fechar", available: (c) => c.canvasOpen, run: () => a.closeCanvas() },
     { id: "enquadrar-canvas", label: C.frameCanvas, section: "acao", icon: "ajustar", available: (c) => c.canvasOpen, run: () => a.frameCanvas() },
+    {
+      id: "vista",
+      label: C.listView,
+      section: "acao",
+      key: "v",
+      icon: "tabela",
+      labelFor: (c) => (c.state.list ? C.showMap : C.showList),
+      run: (c) => a.setListView(!c.state.list),
+    },
     { id: "ajuda", label: C.help, section: "acao", key: "?", icon: "ajuda", run: () => a.help() },
   ];
 }

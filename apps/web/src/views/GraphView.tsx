@@ -837,6 +837,22 @@ function GraphScreen({
         });
       },
       restoreView: () => void restore(),
+      setListView: (list) => {
+        updateState((s) => {
+          s.list = list;
+        });
+        announce(list ? T.graph.listShown : T.graph.mapShown);
+        const sel = parseState(currentRoute().query, resolve).sel;
+        if (!list && sel) requestAnimationFrame(() => engine?.has(sel) && engine.goTo([sel], { zoomMin: 1 }));
+      },
+      openDetails: (opener) => {
+        if (mobile) {
+          openSheet("details", opener ?? null, "full");
+          return;
+        }
+        setPanels({ inspectorCollapsed: false });
+        requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById("grafo-inspector")?.focus()));
+      },
       stepDepth: (delta) =>
         updateState((s) => {
           s.depth = Math.max(1, Math.min(6, s.depth + delta));

@@ -60,6 +60,8 @@ export interface GraphState {
   step: number;
   /** termo da busca do cabeçalho */
   q: string;
+  /** apresentação em lista (alternativa textual ao mapa, GRA-04) */
+  list: boolean;
 }
 
 const STATUS_ALIAS: Record<string, StatusId> = { ativo: "active", vencido: "expired", suspeito: "suspect", obsoleto: "obsolete" };
@@ -140,6 +142,7 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
     trail: q.get("t") ?? "",
     step: Math.max(1, Math.floor(num("passo", 1))),
     q: q.get("q") ?? "",
+    list: q.get("vista") === "lista",
   };
 }
 
@@ -188,6 +191,7 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
     t: s.trail || undefined,
     passo: s.trail ? String(s.step) : undefined,
     q: s.q || undefined,
+    vista: s.list ? "lista" : undefined,
     // chaves antigas (tela anterior e leitor do viewer)
     focus: undefined,
     perfil: undefined,
