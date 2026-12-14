@@ -224,6 +224,28 @@
 .rm-det-lista[data-papel="dependente"] .rm-ir { border-left-color: var(--info); }
 .rm-abrir { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; color: var(--acento); font-size: 14px; font-weight: 600; }
 
+/* prontidão das dependências e aprovação: dois eixos lado a lado, nunca fundidos em "pronta" */
+.rm-det-eixos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: baseline; margin: 12px 0 0; }
+.rm-det-eixos > div { display: contents; }
+.rm-det-eixos dt { color: var(--texto-2); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.rm-det-eixos dd { margin: 0; color: var(--texto); font-size: 13px; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------------ forma de leitura e lista */
+.rm-vista { display: flex; justify-content: center; margin: 12px 0 0; }
+.rm-vista [role="group"] { display: inline-flex; border: 1px solid var(--borda-forte); border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--sup-1) 80%, transparent); }
+.rm-vista button { min-height: 40px; min-width: 72px; padding: 4px 16px; border: 0; border-radius: 0; background: none; color: var(--texto-2); font-size: 13px; font-weight: 600; }
+.rm-vista button[aria-pressed="true"] { background: var(--acento-fundo); color: var(--texto); box-shadow: inset 0 -2px 0 var(--acento); }
+.rm-l { position: relative; display: grid; gap: 6px; max-width: 1180px; margin: 16px auto 0; padding: 0; list-style: none; }
+.rm-l-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--borda); border-left: 3px solid var(--c); border-radius: 10px; background: color-mix(in srgb, var(--sup-1) 82%, transparent); }
+.rm-l-item[aria-current="true"] { border-color: var(--acento); border-left-color: var(--acento); background: var(--acento-fundo); }
+.rm-l-txt { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.rm-l-id { display: flex; align-items: center; gap: 8px; color: var(--texto-2); font-family: var(--fonte-mono); font-size: 12px; }
+.rm-l-titulo { color: var(--texto); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.rm-l-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--texto-2); font-size: 12px; }
+.rm-l-meta .rm-estado { padding: 1px 8px; border-radius: 99px; background: var(--c-fundo); color: var(--texto); }
+.rm-l-abrir { flex: none; min-height: 44px; min-width: 44px; padding: 6px 14px; border: 1px solid var(--borda-forte); border-radius: 99px; background: color-mix(in srgb, var(--sup-2) 70%, transparent); color: var(--acento); font-weight: 600; }
+.rm-l-abrir:hover { border-color: var(--acento); }
+
 /* ------------------------------------------------------------------ doca, folha e gestos (só existem de fato no celular) */
 .rm-doca { display: contents; }
 .rm-alca, .rm-doca-det, .rm-dica-gesto { display: none; }
@@ -234,7 +256,7 @@
 @media (max-width: 767px) {
   .rm-raiz { -webkit-tap-highlight-color: transparent; }
   .rm-corpo { --rm-borda: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)); display: flex; flex-direction: column; padding: 0 var(--rm-borda) calc(210px + env(safe-area-inset-bottom)); }
-  .rm-capitulos { order: 1; } .rm-foco { order: 2; } .rm-status { order: 3; } .rm-raias { order: 4; }
+  .rm-vista { order: 0; } .rm-capitulos { order: 1; } .rm-foco { order: 2; } .rm-status { order: 3; } .rm-raias, .rm-l { order: 4; }
   .rm-filtros { order: 6; } .rm-legenda { order: 7; } .rm-cab { order: 8; }
 
   /* capítulos: seletor de cenas no topo */
@@ -283,7 +305,10 @@
   .rm-alca::after, .rm-scrub::after { content: ""; position: absolute; inset: -9px 0; }
   .rm-alca { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 26px; padding: 0; border: 0; border-radius: 0; background: none; touch-action: none; }
   .rm-alca-traco { width: 38px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--texto-2) 70%, transparent); }
-  .rm-alca-txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* o texto da alça fica visível: abrir o detalhe não depende de descobrir o gesto */
+  .rm-alca { gap: 10px; min-height: 32px; }
+  .rm-alca-txt { color: var(--acento); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .rm-alca-txt::after { content: " ↑"; }
   .rm-doca-det { display: block; max-height: 34px; overflow: hidden; touch-action: none; }
   .rm-doca-det .rm-det-meta { margin: 0 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .rm-det-cab h2 { font-size: 19px; }
@@ -291,6 +316,9 @@
   .rm-detalhe .rm-ir { grid-template-columns: 46px 1fr; min-height: 44px; }
   .rm-detalhe .rm-ir:hover { transform: none; }
   .rm-ir-estado { display: none; }
+  .rm-det-eixos { grid-template-columns: 1fr; gap: 2px; }
+  .rm-det-eixos dd + dt, .rm-det-eixos > div + div dt { margin-top: 8px; }
+  .rm-l-item { padding: 10px; }
   .rm-scrub { width: 100%; height: 26px; margin: 2px 0 0; }
   .rm-scrub-marcas { inset: 9px 0; }
   .rm-controles { flex-wrap: nowrap; justify-content: space-between; gap: 6px; width: 100%; margin: 4px 0 0; }

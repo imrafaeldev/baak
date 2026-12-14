@@ -2,9 +2,7 @@
 // No desktop é o painel ao fim da página; no celular mora na folha (Sheet) e a doca mostra só a linha de metadados.
 import { changeStateLabel, T } from "../../i18n";
 import { href } from "../../router";
-import { phaseTag, plainTitle, shortId, type RmChange, tasksText } from "./model";
-
-const NOT_STARTED = ["rascunho", "proposta", "aprovada"];
+import { depsReadiness, phaseTag, plainTitle, shortId, startText, type RmChange, tasksText } from "./model";
 
 /** "<estado> · F1 · revisão 3 · 2 de 5 tarefas" (a linha que a doca mostra fechada). */
 export function DetailMeta({ change }: { change: RmChange }) {
@@ -62,11 +60,12 @@ export function Detail({
   onClose?: () => void;
 }) {
   const D = T.roadmap.detail;
-  const waiting = change.blockedBy.length && NOT_STARTED.includes(change.state);
+  const readiness = depsReadiness(change);
+  const start = startText(change);
   return (
     <div className="rm-detalhe" aria-live="polite">
       <div className="rm-det-cab">
-        <h2>{change.title}</h2>
+        <h2 tabIndex={-1}>{change.title}</h2>
         {onClose && (
           <button type="button" className="rm-fechar" aria-label={T.roadmap.closeDetail} onClick={onClose}>
             ×
@@ -74,7 +73,23 @@ export function Detail({
         )}
       </div>
       <DetailMeta change={change} />
-      {change.ready ? <p className="rm-det-ok">{D.ok}</p> : waiting ? <p>{D.waits(change.blockedBy.length, change.dependencies.length)}</p> : null}
+      {/* prontidão das dependências e aprovação são eixos separados: "dependências atendidas" não autoriza iniciar */}
+      <dl className="rm-det-eixos">
+        {readiness && (
+          <div data-eixo="dependencias" data-valor={readiness}>
+            <dt>{D.depsTitle}</dt>
+            <dd className={readiness === "ok" ? "rm-det-ok" : undefined}>
+              {readiness === "ok" ? D.ok : readiness === "waits" ? D.waits(change.blockedBy.length, change.dependencies.length) : T.roadmap.missingHint(change.missingDependencies)}
+            </dd>
+          </div>
+        )}
+        {start && (
+          <div data-eixo="aprovacao">
+            <dt>{D.approvalTitle}</dt>
+            <dd>{start}</dd>
+          </div>
+        )}
+      </dl>
       {change.dependencies.length || change.dependents.length ? (
         <div className="rm-det-colunas">
           <IdList label={D.dependsOn} ids={change.dependencies} role="dependencia" byId={byId} onGo={onGo} />

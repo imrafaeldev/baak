@@ -1,7 +1,10 @@
 // Roadmap (`/roadmap`): a linha de Changes do projeto (um nó por Change, com capítulos), o plano principal da Change em
 // foco, o minimapa, o transporte ("Assistir", setas, "ir ao agora"), os filtros e o detalhe. No celular a doca guarda o
 // minimapa e a prévia do detalhe, e o detalhe completo abre numa folha (layers.ts).
-// Estado na URL: `?m=<change>` (selecionada), `?estado=<a,b>` e `?prontas=1` (filtros).
+// Estado na URL: `?m=<change>` (selecionada), `?estado=<a,b>` e `?prontas=1` (filtros), `?vista=lista|linha` (forma de
+// leitura; sem o parâmetro, a lista é o padrão com movimento reduzido e a linha nos demais casos).
+// "Prontas" (`ready` do motor) é só a prontidão das dependências: o rótulo diz "dependências atendidas", separado do estado
+// de aprovação, e a regra do motor não muda.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RoadmapData } from "../../api";
 import { FilterChips, Async, MAIN_ID, Sheet } from "../../components/ui";
@@ -13,7 +16,8 @@ import { setParams, useUrlList, useUrlParam } from "../../router";
 import "../../styles/roadmap.css";
 import { Detail } from "./Detail";
 import { DETAIL_SHEET, Dock } from "./Dock";
-import { applyFilter, isFiltered, isNoPhase, links, nowChange, orderLine, phaseName, presentStates, progressOf, type RmChange } from "./model";
+import { List } from "./List";
+import { applyFilter, isFiltered, isNoPhase, links, nowChange, orderLine, phaseName, presentStates, progressOf, type RmChange, shortId } from "./model";
 import { Stage } from "./Stage";
 import { Timeline } from "./Timeline";
 
@@ -61,6 +65,12 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
   const [m] = useUrlParam("m");
   const [stateList] = useUrlList("estado");
   const [readyParam] = useUrlParam("prontas");
+  const [viewParam] = useUrlParam("vista");
+  const listView = viewParam ? viewParam === "lista" : !motion;
+  /** Change que um comando trouxe de fora dos filtros (os filtros foram limpos para mostrá-la). */
+  const [revealedId, setRevealedId] = useState<string | null>(null);
+  /** Leva o foco ao detalhe (desktop) depois que a seleção pela lista renderiza. */
+  const toDetail = useRef(false);
   const line = useMemo(() => orderLine(data), [data]);
   const now = useMemo(() => nowChange(line), [line]);
   const states = useMemo(() => presentStates(data), [data]);
@@ -79,8 +89,8 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
   const ambient = useRef<HTMLDivElement>(null);
   const focusNext = useRef(false);
   const settled = useRef<string | null>(null);
-  const live = useRef({ visible, selected, index, line, now, mobile, playing });
-  live.current = { visible, selected, index, line, now, mobile, playing };
+  const live = useRef({ visible, selected, index, line, now, mobile, playing, listView });
+  live.current = { visible, selected, index, line, now, mobile, playing, listView };
 
   // --- seleção e navegação -------------------------------------------------------------------------------------------
 
@@ -102,14 +112,12 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
     });
   }, []);
   /** Escolhe uma Change; se o filtro a esconde, limpa os filtros na mesma troca de URL. */
-  const reveal = useCallback(
-    (id: string, focus = true) => {
-      focusNext.current = focus;
-      const hidden = !live.current.visible.some((c) => c.id === id);
-      setParams({ m: id, ...(hidden ? { estado: undefined, prontas: undefined } : {}) });
-    },
-    [],
-  );
+  const reveal = useCallback((id: string, focus = true) => {
+    focusNext.current = focus;
+    const hidden = !live.current.visible.some((c) => c.id === id);
+    setRevealedId(hidden ? id : null);
+    setParams({ m: id, ...(hidden ? { estado: undefined, prontas: undefined } : {}) });
+  }, []);
   const step = useCallback(
     (delta: number) => {
       const { visible: list, index: i } = live.current;
@@ -223,7 +231,7 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
       if (ev.key === "Escape") {
         if (l.playing) setPlaying(false);
         else if (l.selected) choose(null);
-      } else if ((ev.key === " " || ev.code === "Space") && free && l.visible.length >= 2) {
+      } else if ((ev.key === " " || ev.code === "Space") && free && !l.listView && l.visible.length >= 2) {
         ev.preventDefault();
         if (l.playing) setPlaying(false);
         else togglePlayRef.current();
@@ -269,12 +277,18 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
       return;
     }
     stage.current?.querySelectorAll<HTMLElement>("[data-corte]").forEach((el, i) =>
-      el.animate([{ opacity: 0, transform: "translateY(18px)", filter: "blur(12px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }], {
-        duration: 820,
-        delay: i * 70,
-        easing: "cubic-bezier(.16, 1, .3, 1)",
-        fill: "backwards",
-      }),
+      el.animate(
+        [
+          { opacity: 0, transform: "translateY(18px)", filter: "blur(12px)" },
+          { opacity: 1, transform: "none", filter: "blur(0)" },
+        ],
+        {
+          duration: 820,
+          delay: i * 70,
+          easing: "cubic-bezier(.16, 1, .3, 1)",
+          fill: "backwards",
+        },
+      ),
     );
     ambient.current?.querySelector(".rm-luz")?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 1200, easing: "ease-out" });
   }, [selectedId, motion]);
@@ -311,7 +325,8 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
   const done = line.changes.filter((c) => c.state === "arquivada").length;
   const running = data.totals.byState["em-implementacao"] ?? 0;
   const filtered = isFiltered(filter);
-  const status = line.cyclic.length ? R.cycles : visible.length === 0 ? R.noMatch : filtered ? R.inFilters(visible.length) : "";
+  const revealed = revealedId && !filtered && selected?.id === revealedId ? R.revealed(shortId(revealedId)) : "";
+  const status = line.cyclic.length ? R.cycles : visible.length === 0 ? R.noMatch : filtered ? R.inFilters(visible.length) : revealed;
   const phases = data.phases.filter((f) => f.changes.length);
   const filterOptions = [
     { id: READY, label: R.readyFilter, count: data.totals.ready, color: STATE_COLOR.arquivada },
@@ -322,7 +337,30 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
     const ready = ids.includes(READY);
     // como no viewer: uma seleção que o filtro esconde é esquecida
     const hidden = selected && !applyFilter([selected], { states: list.length ? new Set(list) : null, ready }).length;
+    setRevealedId(null);
     setParams({ prontas: ready ? "1" : undefined, estado: list.length ? list : undefined, ...(hidden ? { m: undefined } : {}) });
+  };
+
+  const openFromList = (id: string, from: HTMLElement) => {
+    interact();
+    if (mobile) {
+      choose(id);
+      openSheet(DETAIL_SHEET, from, "half");
+    } else {
+      toDetail.current = true;
+      choose(id);
+    }
+  };
+  useEffect(() => {
+    if (!toDetail.current || !selectedId) return;
+    toDetail.current = false;
+    const h = document.querySelector<HTMLElement>(".rm-corpo > .rm-detalhe h2, .rm-corpo .rm-detalhe h2");
+    h?.focus({ preventScroll: true });
+    h?.closest(".rm-detalhe")?.scrollIntoView({ block: "nearest", behavior: motion ? "smooth" : "instant" });
+  }, [selectedId, motion]);
+  const setView = (id: string) => {
+    setPlaying(false);
+    setParams({ vista: id === (motion ? "linha" : "lista") ? undefined : id });
   };
 
   return (
@@ -339,39 +377,63 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
           <h1>{R.title}</h1>
           <p className="rm-totais">{R.totals(done, line.changes.length, running, data.totals.ready, links(line.changes))}</p>
         </div>
-        <Stage stageRef={stage} change={focus} index={focusIndex} total={visible.length} next={next} onNext={(id) => choose(id, true)} hint={mobile && !hintDone && visible.length > 0} onSwipe={swipe} />
+        <div className="rm-vista">
+          <div role="group" aria-label={R.viewLabel}>
+            {(["linha", "lista"] as const).map((id) => (
+              <button key={id} type="button" aria-pressed={listView === (id === "lista")} onClick={() => setView(id)}>
+                {id === "lista" ? R.viewList : R.viewLine}
+              </button>
+            ))}
+          </div>
+        </div>
         <p className="rm-status" role="status" aria-live="polite">
           {status}
         </p>
-        <Timeline
-          items={visible}
-          selected={selected}
-          nowId={now?.id}
-          mobile={mobile}
-          motion={motion}
-          scrollerRef={scroller}
-          focusNext={focusNext}
-          onPick={pick}
-          onPreview={preview}
-          onSettle={settle}
-          onInteract={interact}
-          onStep={stepUser}
-          onEdge={edge}
-        />
-        <Dock
-          scrollerRef={scroller}
-          items={visible}
-          selected={selected}
-          index={index}
-          playing={playing}
-          onToggle={togglePlay}
-          onStep={stepUser}
-          onNow={goNow}
-          nowDisabled={!now}
-          onPick={pickFromScrub}
-          onInteract={interact}
-          mobile={mobile}
-        />
+        {listView ? (
+          <List items={visible} selected={selected} nowId={now?.id} onOpen={openFromList} />
+        ) : (
+          <>
+            <Stage
+              stageRef={stage}
+              change={focus}
+              index={focusIndex}
+              total={visible.length}
+              next={next}
+              onNext={(id) => choose(id, true)}
+              hint={mobile && !hintDone && visible.length > 0}
+              onSwipe={swipe}
+            />
+            <Timeline
+              items={visible}
+              selected={selected}
+              nowId={now?.id}
+              mobile={mobile}
+              motion={motion}
+              scrollerRef={scroller}
+              focusNext={focusNext}
+              onPick={pick}
+              onPreview={preview}
+              onSettle={settle}
+              onInteract={interact}
+              onStep={stepUser}
+              onEdge={edge}
+            />
+            <Dock
+              scrollerRef={scroller}
+              items={visible}
+              selected={selected}
+              index={index}
+              playing={playing}
+              onToggle={togglePlay}
+              onStep={stepUser}
+              onNow={goNow}
+              nowDisabled={!now}
+              onPick={pickFromScrub}
+              onInteract={interact}
+              mobile={mobile}
+            />
+          </>
+        )}
         <nav className="rm-capitulos" aria-label={R.chapters}>
           {phases.map((f) => {
             const members = f.changes.map((c) => line.byId.get(c.id)!);
@@ -397,27 +459,18 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
           })}
         </nav>
         <div className="rm-filtros">
-          <FilterChips
-            bare
-            label={R.filters}
-            options={filterOptions}
-            selected={[...(filter.ready ? [READY] : []), ...(filter.states ? [...filter.states] : [])]}
-            onChange={setFilter}
-          />
+          <FilterChips bare label={R.filters} options={filterOptions} selected={[...(filter.ready ? [READY] : []), ...(filter.states ? [...filter.states] : [])]} onChange={setFilter} />
         </div>
-        <p className="rm-legenda">
-          <span>{R.legend.dependency}</span>
-          <span>{R.legend.selected}</span>
-          <span>{R.legend.dependent}</span>
-          <small>{R.legend.note}</small>
-        </p>
+        {!listView && (
+          <p className="rm-legenda">
+            <span>{R.legend.dependency}</span>
+            <span>{R.legend.selected}</span>
+            <span>{R.legend.dependent}</span>
+            <small>{R.legend.note}</small>
+          </p>
+        )}
         {selected && (
-          <Sheet
-            id={DETAIL_SHEET}
-            title={R.sheetTitle}
-            halfable
-            desktop={<Detail project={project} change={selected} byId={line.byId} onGo={goFromDetail} onClose={() => closeDetail(selected.id)} />}
-          >
+          <Sheet id={DETAIL_SHEET} title={R.sheetTitle} halfable desktop={<Detail project={project} change={selected} byId={line.byId} onGo={goFromDetail} onClose={() => closeDetail(selected.id)} />}>
             <Detail project={project} change={selected} byId={line.byId} onGo={goFromDetail} />
           </Sheet>
         )}
