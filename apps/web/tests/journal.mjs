@@ -55,6 +55,8 @@ export async function checkJournal(browser, origin, project, baak, db) {
       const record = editor.getByLabel("Registro");
       const option = record.locator("option").filter({ hasText: id });
       await record.selectOption(await option.getAttribute("value"));
+      // cancelar Change pede o motivo antes da confirmação (EDT-02)
+      if (entity === "changes") await editor.getByLabel("Motivo", { exact: true }).fill("Teste do Diário");
       let message;
       page.once("dialog", async (confirmation) => {
         message = confirmation.message();

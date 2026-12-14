@@ -435,8 +435,10 @@ function overlay(s: Snapshot, op: Mutation) {
   const rows = records(s, entity);
   const i = rows.findIndex((r) => r.id === id);
   if (action === "delete") {
-    if (i >= 0) rows.splice(i, 1);
-    if (entity === "nodes") s.graph.edges = s.graph.edges.filter((e) => e.from !== id && e.to !== id);
+    // nó e relação não são apagados: o servidor os invalida (obsoletos, com histórico) e a cópia local mostra o mesmo
+    if (entity === "nodes" || entity === "edges") {
+      if (i >= 0) rows[i] = { ...rows[i], cycle: { ...rows[i].cycle, status: "obsolete" } };
+    } else if (i >= 0) rows.splice(i, 1);
   } else if (i >= 0) Object.assign(rows[i], patch);
   else
     rows.push({

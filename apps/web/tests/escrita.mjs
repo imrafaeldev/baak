@@ -239,6 +239,101 @@ try {
   }
   done.push("Novo nó e Relacionar no Grafo, retomada após download e sem dupla criação");
 
+  // ------------------------------------------------------------------ EDT-02
+  {
+    await remote("tasks", "fixture-fechar", "create", null, {});
+    seed(["change", "create", "--from", "-"], {
+      esquema: 1, id: "change-descartavel", titulo: "Change descartável", objetivo: "Testar confirmações",
+      escopo: ["Escrita"], naoObjetivos: ["Produção"], design: "Fixture de teste", decisoes: [], deltas: [], tarefas: [],
+    });
+    const edge = "concept:a|related-to|concept:b";
+    await page.getByRole("button", { name: "Editar", exact: true }).click();
+    await button("Sincronizar").click();
+    const choose = async (entity, action, id) => {
+      if (!(await button("Nova edição").count()) && !(await dialog.getByLabel("Entidade").count())) return;
+      if (await button("Nova edição").count()) await button("Nova edição").click();
+      await dialog.getByLabel("Entidade", { exact: true }).selectOption(entity);
+      if (action) await dialog.getByLabel("Operação", { exact: true }).selectOption(action);
+      const record = dialog.getByLabel("Registro");
+      const option = record.locator("option").filter({ hasText: id });
+      await option.first().waitFor({ state: "attached", timeout: 20000 });
+      await record.selectOption(await option.first().getAttribute("value"));
+    };
+    const answer = (accept) =>
+      new Promise((resolve) =>
+        page.once("dialog", async (c) => {
+          resolve(c.message());
+          await (accept ? c.accept() : c.dismiss());
+        }),
+      );
+
+    // invalidar sem rede: cancelar não enfileira; confirmar cria uma operação e explica a obsolescência
+    await choose("edges", "delete", edge);
+    await context.setOffline(true);
+    let prompt = answer(false);
+    await button("Invalidar relação").click();
+    assert.match(await prompt, new RegExp(`^Invalidar relação: ${edge.replaceAll("|", "\\|")}\nProjeto: ${project}\n.*obsoleta`, "s"));
+    assert.equal(await dialog.locator("article[data-estado]").count(), 0, "cancelar não enfileira");
+    prompt = answer(true);
+    await button("Invalidar relação").click();
+    await prompt;
+    await dialog.getByText(/Invalidar relação: .*obsoleta, sem apagar seu histórico\. Salvo neste dispositivo/).waitFor();
+    const article = dialog.locator("article[data-estado=fila]");
+    assert.equal(await article.count(), 1, "uma operação");
+    await article.getByText(`Relação · invalidação · ${edge}`).waitFor();
+    // a cópia local mostra a relação obsoleta, não apagada
+    await button("Fechar").click();
+    await page.goto(`${origin}/#/p/${project}/graph?sel=${encodeURIComponent(edge)}`);
+    const inspector = page.locator(".grafo-inspector");
+    await inspector.getByRole("button", { name: "Editar relação", exact: true }).waitFor();
+    await inspector.locator(".chip.status").filter({ hasText: "obsolet" }).first().waitFor();
+    await context.setOffline(false);
+    await indicator.filter({ hasText: "Tudo confirmado" }).waitFor({ timeout: 20000 });
+    const invalidated = (await graph()).edges.find((e) => e.id === edge);
+    assert.equal(invalidated?.cycle.status, "obsolete", "invalidada no servidor, não apagada");
+
+    // aprovação mantém pessoa, confirmação expressa e o confirm com revisão; cancelar não enfileira
+    await indicator.click();
+    await choose("workflow", null, "change-descartavel");
+    await dialog.getByLabel("Ação", { exact: true }).selectOption("approve");
+    await button("Salvar localmente").click();
+    await dialog.getByText("Informe a pessoa e a confirmação expressa da revisão.").waitFor();
+    await dialog.getByLabel("Pessoa que aprovou", { exact: true }).fill("Pessoa de teste");
+    await dialog.getByLabel("Confirmação expressa", { exact: true }).fill("aprovo a revisão 1");
+    prompt = answer(false);
+    await button("Salvar localmente").click();
+    assert.match(await prompt, /^Confirmar aprovação de change-descartavel na revisão 1\?$/);
+    await dialog.getByText("Operação cancelada").waitFor();
+    assert.equal(await dialog.locator("article[data-estado]").count(), 0);
+    await button("Descartar rascunho").click();
+
+    // fechar tarefa e cancelar Change com rede: rótulo, efeito e recibo próprios
+    for (const [entity, id, label, effect, noun, check] of [
+      ["tasks", "fixture-fechar", "Fechar tarefa", "mantendo seu dossiê", "fechamento",
+        async () => (await graph()).tasks["fixture-fechar"]?.state === "closed"],
+      ["changes", "change-descartavel", "Cancelar Change", "mantendo seu histórico", "cancelamento",
+        async () => JSON.stringify(await (await fetch(`${api}/changes/change-descartavel`)).json()).includes("cancelada")],
+    ]) {
+      await choose(entity, "delete", id);
+      if (entity === "changes") {
+        // o motivo é pedido antes da confirmação; sem ele nada vai à fila
+        await button(label).click();
+        await dialog.getByText("Informe o motivo do cancelamento.").waitFor();
+        assert.equal(await dialog.locator("article[data-estado]").count(), 0);
+        await dialog.getByLabel("Motivo", { exact: true }).fill("Fixture descartável");
+      }
+      prompt = answer(true);
+      await button(label).click();
+      const message = await prompt;
+      assert.ok(message.startsWith(`${label}: ${id}\nProjeto: ${project}\n`), message);
+      assert.ok(message.includes(effect));
+      await dialog.locator(".recibos li").filter({ hasText: `${noun} · ${id}` }).waitFor({ timeout: 20000 });
+      assert.ok(await check(), `${label} aplicado no servidor`);
+    }
+    await button("Fechar").click();
+  }
+  done.push("invalidar, fechar, cancelar e aprovar com confirmação por efeito, offline e online");
+
   assert.deepEqual(failures, []);
   console.log(`OK • ${done.join("; ")}`);
 } finally {

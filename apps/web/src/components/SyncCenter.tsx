@@ -42,6 +42,8 @@ function StateTag({ state }: { state: WriteState }) {
   );
 }
 const actionNames: Record<Mutation["action"], string> = { create: "criação", update: "alteração", delete: "remoção" };
+const actionName = (entity: string, action: Mutation["action"]) =>
+  action === "delete" ? (removal[entity]?.noun ?? actionNames.delete) : entity === "tasks" && action === "update" ? "vínculo" : actionNames[action];
 /** Onde ver o registro depois de confirmado (nada quando ele deixou de existir). */
 function receiptHref(project: string, r: Receipt): string | undefined {
   if (r.action === "delete" && !["nodes", "edges", "tasks", "changes", "specs"].includes(r.entity)) return;
@@ -107,15 +109,41 @@ const labels: Record<string, string> = {
   workflow: "Fluxo de Change",
   specs: "Spec via Change",
 };
-const removal: Record<string, { label: string; effect: string }> = {
-  nodes: { label: "Invalidar nó", effect: "O nó será marcado como obsoleto, sem apagar seu histórico." },
-  edges: { label: "Invalidar relação", effect: "A relação será marcada como obsoleta, sem apagar seu histórico." },
-  domains: { label: "Remover domínio", effect: "O domínio será retirado do vocabulário do projeto." },
-  canvases: { label: "Remover Canvas", effect: "O Canvas e suas revisões serão removidos." },
-  tasks: { label: "Fechar tarefa", effect: "A tarefa será encerrada, mantendo seu dossiê." },
-  measurements: { label: "Remover medição", effect: "A medição selecionada será removida do nó." },
-  changes: { label: "Cancelar Change", effect: "A Change será cancelada, mantendo seu histórico." },
-  specs: { label: "Cancelar Change", effect: "A Change será cancelada; a especificação vigente não será alterada." },
+// Um rótulo e um efeito por operação destrutiva (EDT-02): invalidar não é apagar, fechar e cancelar mantêm histórico.
+// `noun` nomeia a operação na fila e nos recibos.
+const removal: Record<string, { label: string; effect: string; noun: string }> = {
+  nodes: {
+    label: "Invalidar nó",
+    effect: "O nó será marcado como obsoleto, sem apagar seu histórico.",
+    noun: "invalidação",
+  },
+  edges: {
+    label: "Invalidar relação",
+    effect: "A relação será marcada como obsoleta, sem apagar seu histórico.",
+    noun: "invalidação",
+  },
+  domains: {
+    label: "Remover domínio",
+    effect: "O domínio será retirado do vocabulário do projeto.",
+    noun: "remoção",
+  },
+  canvases: { label: "Remover Canvas", effect: "O Canvas e suas revisões serão removidos.", noun: "remoção" },
+  tasks: { label: "Fechar tarefa", effect: "A tarefa será encerrada, mantendo seu dossiê.", noun: "fechamento" },
+  measurements: {
+    label: "Remover medição",
+    effect: "A medição selecionada será removida do nó.",
+    noun: "remoção",
+  },
+  changes: {
+    label: "Cancelar Change",
+    effect: "A Change será cancelada, mantendo seu histórico.",
+    noun: "cancelamento",
+  },
+  specs: {
+    label: "Cancelar Change",
+    effect: "A Change será cancelada; a especificação vigente não será alterada.",
+    noun: "cancelamento",
+  },
 };
 const templates: Record<string, Row> = {
   nodes: {
@@ -243,6 +271,9 @@ function mutation(f: Form): Mutation {
   if (entity === "edges" && action === "create") id = [data.from, data.type, data.to].join("|");
   if (!id) throw Error("Informe o identificador");
   if (action !== "create" && !base) throw Error("Escolha um registro");
+  // o servidor exige o motivo do cancelamento: perguntar antes da confirmação, não depois da fila
+  if (action === "delete" && ["changes", "specs"].includes(entity) && !String(data.reason ?? "").trim())
+    throw Error("Informe o motivo do cancelamento.");
   if (entity === "measurements" && base) {
     base = { ...base };
     delete base.node;
@@ -304,7 +335,7 @@ function Resolution({
   return (
     <article data-estado={state}>
       <strong>
-        {labels[op.entity]} · {actionNames[op.action]} · {op.entityId}
+        {labels[op.entity]} · {actionName(op.entity, op.action)} · {op.entityId}
       </strong>
       <p>
         <StateTag state={state} /> {item.error && <span>{item.error}</span>}
@@ -641,7 +672,7 @@ export function SyncCenter({ project }: { project: string }) {
                     const link = receiptHref(project, r);
                     return (
                       <li key={r.operationId}>
-                        <StateTag state="confirmada" /> {labels[r.entity] ?? r.entity} · {actionNames[r.action]} ·{" "}
+                        <StateTag state="confirmada" /> {labels[r.entity] ?? r.entity} · {actionName(r.entity, r.action)} ·{" "}
                         {link ? <a href={link}>{r.entityId}</a> : <code>{r.entityId}</code>}{" "}
                         <time dateTime={r.at}>{when(r.at)}</time>
                       </li>
@@ -676,6 +707,7 @@ export function SyncCenter({ project }: { project: string }) {
                         `${removalAction.label}: ${target}`,
                         `Projeto: ${project}`,
                         ...(revision == null ? [] : [`Revisão: ${revision}`]),
+                        ...(op.patch.reason ? [`Motivo: ${op.patch.reason}`] : []),
                         removalAction.effect,
                       ];
                       if (!confirm(details.join("\n"))) return;
@@ -683,7 +715,8 @@ export function SyncCenter({ project }: { project: string }) {
                     await queue(project, op, f.replace);
                     reset();
                     say(
-                      "Salvo neste dispositivo. Aguarda envio: só fica disponível no projeto quando aparecer como confirmada.",
+                      (removalAction ? `${removalAction.label}: ${op.entityId}. ${removalAction.effect} ` : "") +
+                        "Salvo neste dispositivo. Aguarda envio: só fica disponível no projeto quando aparecer como confirmada.",
                     );
                   });
                 }}
@@ -768,6 +801,7 @@ export function SyncCenter({ project }: { project: string }) {
                     <label>
                       Ação
                       <select
+                        aria-label="Ação"
                         value={f.fields.command}
                         onChange={(e) => update({ ...f, fields: { ...f.fields, command: e.target.value } })}
                       >
