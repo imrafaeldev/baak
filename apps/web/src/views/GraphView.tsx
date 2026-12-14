@@ -151,6 +151,32 @@ const OPERATION_MARK: Record<string, keyof ChangeMark> = {
   merge: "alterado",
 };
 
+/** Visão anterior a um modo, à visão por domínio ou a uma trilha (consulta e câmera). */
+export interface ReturnPoint {
+  query: string;
+  kind: "modo" | "dominio" | "trilha";
+  zoom?: number;
+  pan?: { x: number; y: number };
+}
+const returnKey = (project: string) => `baak.grafo.retorno:${project}`;
+function readReturn(project: string): ReturnPoint | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(returnKey(project)) ?? "null") as ReturnPoint | null;
+  } catch {
+    return null;
+  }
+}
+function writeReturn(project: string, p: ReturnPoint | null) {
+  try {
+    if (p) sessionStorage.setItem(returnKey(project), JSON.stringify(p));
+    else sessionStorage.removeItem(returnKey(project));
+  } catch {
+    /* sem armazenamento: o retorno vale só enquanto a tela está aberta */
+  }
+}
+/** Visão comum: sem modo de análise, sem visão por domínio e sem trilha. */
+const plainView = (s: GraphState) => s.mode === "foco" && s.group !== "dominio" && !s.trail;
+
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
 
 function GraphScreen({
@@ -252,10 +278,10 @@ function GraphScreen({
   const includeObsolete = state.filters.status.includes("obsolete");
   const impactResult = useMemo(
     () =>
-      state.mode === "impacto" && idx.nodes.has(state.sel)
-        ? computeImpact(idx, state.sel, { direction: state.direction, depth: state.depth, types: state.relImpact, includeObsolete })
+      state.mode === "impacto" && idx.nodes.has(state.from)
+        ? computeImpact(idx, state.from, { direction: state.direction, depth: state.depth, types: state.relImpact, includeObsolete })
         : undefined,
-    [idx, state.mode, state.sel, state.direction, state.depth, state.relImpact, includeObsolete],
+    [idx, state.mode, state.from, state.direction, state.depth, state.relImpact, includeObsolete],
   );
   const pathResult = useMemo(
     () =>
@@ -287,7 +313,7 @@ function GraphScreen({
     }
     if (impactResult) for (const id of impactResult.nodes.keys()) out.add(id);
     if (pathResult) for (const id of pathResult.nodes) out.add(id);
-    if (state.mode === "caminho" && idx.nodes.has(state.from)) out.add(state.from);
+    if ((state.mode === "caminho" || state.mode === "impacto") && idx.nodes.has(state.from)) out.add(state.from);
     if (openCanvasEntry) for (const id of canvasNodes(openCanvasEntry)) if (idx.nodes.has(id)) out.add(id);
     return out;
   }, [idx, state.sel, state.filters, state.mode, state.from, impactResult, pathResult, openCanvasEntry, canvasNodes]);
@@ -433,6 +459,10 @@ function GraphScreen({
         cls.destaque.add(info.edge.id);
         keep.add(info.edge.id);
       }
+      // a seleção dentro do modo (uma relação, um vizinho) continua acesa sem trocar a origem da análise
+      const selEdge = view.edges.find((x) => x.id === state.sel);
+      if (selEdge) for (const id of [selEdge.id, selEdge.source, selEdge.target]) keep.add(id);
+      else if (state.sel) keep.add(state.sel);
     } else if (pathResult && pathResult.kind) {
       keep = new Set();
       for (const id of pathResult.nodes) {
@@ -501,6 +531,24 @@ function GraphScreen({
     setHistVersion((v) => v + 1);
   }, [state.sel]);
 
+  // ---------------------------------------------------------------- ponto de retorno (GRA-03)
+  // Entrar num modo (impacto, caminho), na visão por domínio ou numa trilha guarda a visão de antes; "Sair" e "Voltar à
+  // visão anterior" a restauram (consulta e câmera). Fica na sessão do navegador, por projeto, e some quando a visão
+  // volta a ser comum (por exemplo, com Voltar do navegador).
+  const returnRef = useRef<ReturnPoint | null>(readReturn(project));
+  const [, setReturnVersion] = useState(0);
+  const saveReturn = useCallback((p: ReturnPoint | null) => {
+    returnRef.current = p;
+    writeReturn(project, p);
+    setReturnVersion((v) => v + 1);
+  }, [project]);
+  useEffect(() => {
+    if (returnRef.current && plainView(state)) saveReturn(null);
+  }, [state, saveReturn]);
+
+  // trilha retomada num passo: espera o documento da trilha para abrir o alvo do passo
+  const pendingStep = useRef(0);
+
   // ---------------------------------------------------------------- diálogos
 
   const [palette, setPalette] = useState<PaletteRequest | null>(null);
@@ -531,11 +579,33 @@ function GraphScreen({
       );
     };
     const announceMode = (m: string) => announce(T.graph.announceMode(T.graph.modes[m]));
+    const remember = (kind: ReturnPoint["kind"]) => {
+      if (returnRef.current) return;
+      const q = currentRoute().query;
+      if (!plainView(parseState(q, resolve))) return;
+      const vp = engine ? { zoom: engine.cy.zoom(), pan: { ...engine.cy.pan() } } : undefined;
+      saveReturn({ query: q.toString(), kind, ...vp });
+    };
+    const restore = () => {
+      const p = returnRef.current;
+      if (!p) return false;
+      saveReturn(null);
+      pending.current = null;
+      setParams(stateParams(parseState(new URLSearchParams(p.query), resolve)), { push: true });
+      if (p.zoom && p.pan) {
+        const { zoom, pan } = p;
+        requestAnimationFrame(() => requestAnimationFrame(() => engine?.cy.viewport({ zoom, pan })));
+      }
+      announce(T.graph.viewRestored);
+      return true;
+    };
     const impact = (id: string, direction: "impactados" | "dependencias") => {
+      remember("modo");
       pending.current = { center: false, pulse: false };
       updateState(
         (s) => {
           s.sel = id;
+          s.from = id;
           s.mode = "impacto";
           s.direction = direction;
         },
@@ -545,6 +615,7 @@ function GraphScreen({
       if (compact) setPanels({ inspectorCollapsed: false });
     };
     const path = (id: string) => {
+      remember("modo");
       updateState(
         (s) => {
           s.sel = id;
@@ -618,6 +689,7 @@ function GraphScreen({
             { push: true },
           );
         } else if (m === "dominio") {
+          remember("dominio");
           updateState(
             (s) => {
               s.group = "dominio";
@@ -756,11 +828,18 @@ function GraphScreen({
         updateState((s) => {
           s.undirected = v;
         }),
-      exitMode: () =>
+      exitMode: () => {
+        if (restore()) return;
         updateState((s) => {
           s.mode = "foco";
           s.from = "";
           s.to = "";
+        });
+      },
+      restoreView: () => void restore(),
+      stepDepth: (delta) =>
+        updateState((s) => {
+          s.depth = Math.max(1, Math.min(6, s.depth + delta));
         }),
       setChanges: (period) => {
         updateState((s) => {
@@ -783,10 +862,13 @@ function GraphScreen({
       openTrail: () => {},
       trailStep: () => {},
       trailIntro: () => {},
-      closeTrail: () =>
+      closeTrail: () => {
+        pendingStep.current = 0;
+        if (restore()) return;
         updateState((s) => {
           s.trail = "";
-        }),
+        });
+      },
       historyMove: (step) => {
         const h = hist.current;
         const j = h.i + step;
@@ -833,6 +915,7 @@ function GraphScreen({
       writePref(`trilha:${id}`, { step: n, seen: [...new Set([...p.seen, n])].sort((x, y) => x - y) });
     };
     a.openTrail = (id, step = 1, openTarget = false) => {
+      remember("trilha");
       updateState(
         (s) => {
           s.trail = id;
@@ -845,7 +928,8 @@ function GraphScreen({
         { push: true },
       );
       saveStep(id, step);
-      if (openTarget) requestAnimationFrame(() => a.trailStep(step));
+      // o passo só abre com o documento da trilha carregado (antes disso, voltaria ao passo 1)
+      if (openTarget) pendingStep.current = step;
       else if (mobile) openSheet("canvas", null, "full");
       else if (compact) setPanels({ inspectorCollapsed: false });
     };
@@ -891,7 +975,14 @@ function GraphScreen({
       if (s0.trail) a.openCanvas(s0.trail);
     };
     return a;
-  }, [idx, view, resolve, mobile, compact, panels.sideCollapsed, panels.inspectorCollapsed, engine, canvases, canvasNodes, project, setEdgeStyle, setReducedMotion, setMinimap, search, changes, trailSteps]);
+  }, [idx, view, resolve, mobile, compact, panels.sideCollapsed, panels.inspectorCollapsed, engine, canvases, canvasNodes, project, setEdgeStyle, setReducedMotion, setMinimap, search, changes, trailSteps, saveReturn]);
+
+  useEffect(() => {
+    const n = pendingStep.current;
+    if (!n || !state.trail || !trailSteps.length) return;
+    pendingStep.current = 0;
+    actions.trailStep(n);
+  }, [trailSteps, state.trail, actions]);
 
   // ---------------------------------------------------------------- comandos e eventos do motor
 
@@ -1014,6 +1105,7 @@ function GraphScreen({
     minimap,
     history: { canBack: hist.current.i > 0, canForward: hist.current.i < hist.current.stack.length - 1 },
     forcedOutside,
+    returnPoint: returnRef.current,
   };
 
   const side = !mobile && !panels.sideCollapsed;

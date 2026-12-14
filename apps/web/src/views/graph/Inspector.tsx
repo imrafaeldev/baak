@@ -27,6 +27,7 @@ import {
   PROPAGATION,
   twoHop,
 } from "./model";
+import { EdgePhrase } from "./Orientation";
 import { ResizeHandle } from "./Sidebar";
 import { PANEL_LIMITS, usePref } from "./state";
 
@@ -256,7 +257,7 @@ function ChangesPanel() {
 
 function ModeBlock() {
   const { state, idx } = useGraph();
-  if (state.mode === "impacto" && idx.nodes.has(state.sel)) return <ImpactBlock />;
+  if (state.mode === "impacto" && idx.nodes.has(state.from)) return <ImpactBlock />;
   if (state.mode === "caminho" && idx.nodes.has(state.from)) return <PathBlock />;
   return null;
 }
@@ -275,7 +276,7 @@ function NodeButton({ id, extra }: { id: string; extra?: React.ReactNode }) {
 
 function ImpactBlock() {
   const { state, idx, impact, actions } = useGraph();
-  const root = idx.nodes.get(state.sel)!;
+  const root = idx.nodes.get(state.from)!;
   const relTypes = Object.keys(PROPAGATION).filter((t) => idx.graph.edges.some((e) => e.type === t));
   const selected = state.relImpact ?? defaultImpactTypes().filter((t) => relTypes.includes(t));
   const entries = impact ? [...impact.nodes].sort((a, b) => a[1].depth - b[1].depth || (idx.nodes.get(a[0])?.title ?? "").localeCompare(idx.nodes.get(b[0])?.title ?? "")) : [];
@@ -300,6 +301,7 @@ function ImpactBlock() {
           ))}
         </div>
       </div>
+      <p className="dica-lente">{T.graph.ctxNamesStay}</p>
       <div className="campo-num bloco-range">
         <label>
           {T.graph.depth} <output>{fmt(state.depth)}</output>
@@ -326,7 +328,8 @@ function ImpactBlock() {
         <ul className="lista-impacto">
           {direct.map(([id, info]) => (
             <li key={id}>
-              <NodeButton id={id} /> <span className="muted">{relationLabel(info.edge.type)}</span>
+              <NodeButton id={id} />
+              <EdgePhrase edge={info.edge} />
             </li>
           ))}
         </ul>
@@ -339,10 +342,14 @@ function ImpactBlock() {
           {transitive.map(([id, info]) => (
             <li key={id}>
               <NodeButton id={id} extra={<span className="chip small prof-chip">{T.graph.depthShort(info.depth)}</span>} />
+              <EdgePhrase edge={info.edge} />
               <span className="cadeia muted">
-                {chainToRoot(impact!, id)
-                  .map((x) => idx.nodes.get(x)?.title ?? x)
-                  .join(" ← ")}
+                {T.graph.ctxChain(
+                  chainToRoot(impact!, id)
+                    .reverse()
+                    .map((x) => idx.nodes.get(x)?.title ?? x)
+                    .join(" › "),
+                )}
               </span>
             </li>
           ))}
@@ -793,7 +800,7 @@ function AnalysisTab({ node, direction }: { node: Node; direction: "impactados" 
         <ul className="relations">
           {one.map(([id, i]) => (
             <li key={id}>
-              <NodeButton id={id} /> <span className="muted">{relationLabel(i.edge.type)}</span>
+              <NodeButton id={id} /> <EdgePhrase edge={i.edge} />
             </li>
           ))}
         </ul>

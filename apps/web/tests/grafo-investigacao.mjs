@@ -46,6 +46,18 @@ try {
       { op: "link", from: LEGACY, type: "related-to", to: API, description: "convive com a API" },
     ],
   });
+  const trail = JSON.parse(run(["canvas", "create", "--from-json", "-"], {
+    titulo: "Trilha dos pedidos", versao: 1, nos: [API, SERVICE, DATABASE], fontes: ["conversa:grafo-inv"],
+    blocos: [{ id: "intro", tipo: "markdown", texto: "Da API ao banco." }],
+    trilha: {
+      publico: "iniciante",
+      passos: [
+        { id: "p1", no: API, porque: "Comece pela API" },
+        { id: "p2", no: SERVICE, porque: "Veja o serviço" },
+        { id: "p3", no: DATABASE, porque: "Termine no banco" },
+      ],
+    },
+  }).toString()).id;
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
     env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
@@ -66,7 +78,7 @@ try {
     await page.goto(projectUrl + `graph?tipos=concept&sel=${encodeURIComponent(LEGACY)}&layout=concentrico`);
     const sidebar = page.locator(".grafo-lateral");
     await sidebar.waitFor();
-    assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Recorte", "Aparência"]);
+    assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Recorte", "Explicações", "Aparência"]);
     await sidebar.getByText(/^1 filtro ativo · \d+ de 4 nós na visão$/).waitFor();
     // seleção fora do recorte é explicada no palco
     await page.locator(".grafo-centro .nota-forcados").getByText("“Módulo legado” está fora do recorte: aparece porque está selecionado.").waitFor();
@@ -100,7 +112,7 @@ try {
     // modo e recorte (com total ativo, chips e nota) antes dos ajustes de aparência
     const order = await sheet.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2, .resumo-recorte, .chips-recorte, .nota-forcados")
       .evaluateAll((all) => all.map((el) => el.className.includes("resumo") ? "total" : el.className.includes("chips") ? "chips" : el.className.includes("nota") ? "nota" : el.textContent));
-    assert.deepEqual(order, ["Modo", "Recorte", "total", "chips", "nota", "Aparência"]);
+    assert.deepEqual(order, ["Modo", "Recorte", "total", "chips", "nota", "Explicações", "Aparência"]);
     await sheet.getByText("1 filtro ativo", { exact: false }).waitFor();
     // nenhuma opção de minimapa no celular (nem com a seção aberta, nem na paleta)
     await sheet.locator("#sec-visao > summary").tap();
@@ -117,6 +129,95 @@ try {
     await context.close();
   }
   console.log("OK • GRA-02: grupos Modo, Recorte e Aparência; total ativo e chips antes dos ajustes a 390px; sem minimapa no celular; limpar preserva seleção e layout; seleção fora do recorte explicada");
+
+  // ---------------------------------------------------------------- GRA-03: orientação, direção e retorno
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const start = `graph?tipos=concept&sel=${encodeURIComponent(API)}&layout=concentrico`;
+    await page.goto(projectUrl + start);
+    const inspector = page.locator(".grafo-inspector");
+    const bar = page.getByRole("region", { name: "Contexto da investigação" });
+    await inspector.locator(".acoes-no").getByRole("button", { name: "Dependências" }).click();
+    // cadeia de três nós: 1 direto e 1 transitivo, com as relações no sentido real
+    await bar.getByText("Do que “API pública” depende?").waitFor();
+    await bar.getByText("1 direto · 1 transitivo", { exact: false }).waitFor();
+    const block = inspector.locator(".bloco-modo");
+    await block.getByRole("heading", { name: "Diretos (1)" }).waitFor();
+    const phrases = () => block.locator(".frase-relacao").allTextContents();
+    assert.deepEqual(await phrases(), ["API pública → depende de → Serviço de pedidos", "Serviço de pedidos → depende de → Banco de pedidos"]);
+    await block.getByText("caminho: API pública › Serviço de pedidos › Banco de pedidos").waitFor();
+    let p = await params(page);
+    assert.equal(p.get("modo"), "impacto");
+    assert.equal(p.get("de"), API);
+    // selecionar a relação e depois o vizinho não troca a origem nem o recorte; Voltar refaz o caminho
+    await block.getByRole("button", { name: "API pública → depende de → Serviço de pedidos" }).click();
+    await page.waitForFunction(() => decodeURIComponent(location.hash).includes("sel=concept:api|depends-on|concept:servico"));
+    await inspector.locator(".detalhe-no header h2").getByRole("button", { name: "Serviço de pedidos" }).click();
+    await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, SERVICE);
+    await bar.getByText("Do que “API pública” depende?").waitFor();
+    p = await params(page);
+    assert.equal(p.get("de"), API);
+    assert.equal(p.get("tipos"), "concept");
+    await page.goBack();
+    await page.goBack();
+    await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, API);
+    p = await params(page);
+    assert.equal(p.get("modo"), "impacto");
+    assert.equal(p.get("tipos"), "concept");
+    // inverter a direção mantém os nomes das relações
+    await page.goto(projectUrl + `graph?sel=${encodeURIComponent(SERVICE)}&modo=impacto&sentido=dependencias`);
+    await bar.getByText("Do que “Serviço de pedidos” depende?").waitFor();
+    assert.deepEqual(await phrases(), ["Serviço de pedidos → depende de → Banco de pedidos"]);
+    await bar.getByRole("button", { name: "Inverter direção" }).click();
+    await bar.getByText("O que é afetado se “Serviço de pedidos” mudar?").waitFor();
+    assert.deepEqual(await phrases(), ["API pública → depende de → Serviço de pedidos"]);
+    // ampliar e reduzir a profundidade, um nível por vez
+    await bar.getByRole("button", { name: "Reduzir um nível" }).click();
+    await page.waitForFunction(() => location.hash.includes("prof=2"));
+    await bar.getByRole("button", { name: "Ampliar um nível" }).click();
+    await page.waitForFunction(() => !location.hash.includes("prof="));
+    // sair do modo restaura a visão de antes (seleção, filtros e layout)
+    await page.goto(projectUrl + start);
+    await inspector.locator(".acoes-no").getByRole("button", { name: "Impacto" }).click();
+    await bar.getByText("O que é afetado se “API pública” mudar?").waitFor();
+    await page.getByRole("button", { name: "Sair e voltar à visão anterior" }).click();
+    await bar.waitFor({ state: "hidden" });
+    assert.equal(await hashOf(page), `#/p/${project}/${start.replace(encodeURIComponent(API), API)}`);
+    // trilha: sair volta à visão de antes; retomar abre o passo guardado
+    await page.goto(projectUrl + `graph?sel=${encodeURIComponent(LEGACY)}`);
+    const sidebar = page.locator(".grafo-lateral");
+    if (!(await sidebar.count())) await page.locator(".grafo-barra").getByRole("button", { name: /barra lateral/ }).click();
+    await sidebar.locator("#sec-trilhas > summary").click();
+    await sidebar.getByRole("button", { name: /Trilha dos pedidos/ }).click();
+    const conductor = page.getByRole("region", { name: "Condutor da trilha" });
+    await conductor.getByText("Passo 1: Comece pela API").waitFor();
+    await conductor.getByRole("button", { name: /Próximo/ }).click();
+    await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, SERVICE);
+    await conductor.getByRole("button", { name: "Fechar condutor da trilha" }).click();
+    await conductor.waitFor({ state: "hidden" });
+    assert.equal(await hashOf(page), `#/p/${project}/graph?sel=${LEGACY}`);
+    await sidebar.getByRole("button", { name: "Continuar no passo 2" }).click();
+    await conductor.getByText("Passo 2: Veja o serviço").waitFor();
+    await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, SERVICE);
+    p = await params(page);
+    assert.equal(p.get("t"), trail);
+    assert.equal(p.get("passo"), "2");
+    await context.close();
+  }
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(projectUrl + `graph?sel=${encodeURIComponent(API)}&modo=impacto&sentido=dependencias`);
+    const bar = page.getByRole("region", { name: "Contexto da investigação" });
+    await bar.getByText("Do que “API pública” depende?").waitFor();
+    assert.ok(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth), "a barra de contexto cabe em 390px");
+    await context.close();
+  }
+  console.log("OK • GRA-03: pergunta, direção, origem e profundidade; 1 direto e 1 transitivo; inverter mantém nomes; relação e vizinho preservam origem e recorte; sair restaura a visão; trilha sai e retoma o passo");
+
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

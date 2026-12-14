@@ -40,7 +40,12 @@ export interface ScreenActions extends GraphActions {
   setImpact: (patch: { direction?: "impactados" | "dependencias"; depth?: number; relImpact?: string[] | null }) => void;
   setPathTarget: (to: string) => void;
   setUndirected: (v: boolean) => void;
+  /** sai do modo e, se houver, restaura a visão de antes dele */
   exitMode: () => void;
+  /** volta à visão de antes do modo, da visão por domínio ou da trilha */
+  restoreView: () => void;
+  /** amplia ou reduz a profundidade da análise de impacto em um nível */
+  stepDepth: (delta: 1 | -1) => void;
   setChanges: (period: string) => void;
   goToEvent: (nature: string, id: string) => void;
   openCanvas: (id: string, section?: string) => void;
@@ -87,6 +92,8 @@ export interface GraphCtx {
   history: { canBack: boolean; canForward: boolean };
   /** nós forçados à visão que não passam nos filtros */
   forcedOutside: Set<string>;
+  /** visão guardada ao entrar num modo, na visão por domínio ou numa trilha */
+  returnPoint: { kind: "modo" | "dominio" | "trilha" } | null;
 }
 
 export const GraphContext = createContext<GraphCtx | null>(null);

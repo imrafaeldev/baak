@@ -552,6 +552,79 @@ input.switch:focus-visible {
 .aviso-corte {
   padding: 6px 10px 0;
 }
+/* barra de contexto da investigação (GRA-03) */
+.barra-contexto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--borda);
+  background: var(--sup-1);
+  font-size: 13px;
+}
+.ctx-pergunta {
+  margin: 0;
+  flex: 1 1 100%;
+}
+.ctx-fatos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ctx-fatos > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ctx-fatos dt {
+  color: var(--texto-3);
+}
+.ctx-fatos dd {
+  margin: 0;
+}
+.ctx-prof {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.ctx-prof button.icone {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+}
+.ctx-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ctx-acoes button {
+  min-height: 28px;
+  font-size: 13px;
+}
+.ctx-acoes button[aria-pressed="true"] {
+  background: var(--acento-fundo);
+  border-color: var(--acento);
+}
+.barra-contexto.compacta {
+  gap: 4px 10px;
+  font-size: 12px;
+}
+.barra-contexto.compacta .ctx-acoes button,
+.barra-contexto.compacta .ctx-prof button.icone {
+  min-height: 44px;
+  min-width: 44px;
+}
+.frase-relacao {
+  display: block;
+  font-size: 12px;
+  text-align: left;
+  color: var(--texto-2);
+}
 .palco {
   position: relative;
   flex: 1;

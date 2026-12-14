@@ -123,7 +123,9 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
     direction: q.get("sentido") === "dependencias" ? "dependencias" : "impactados",
     depth: depth >= 1 && depth <= 6 ? depth : 3,
     relImpact: q.has("relImpacto") ? list("relImpacto").map(relationType) : null,
-    from: resolve(q.get("de") ?? ""),
+    // impacto: a origem é fixa (`de`), para que escolher um vizinho ou uma relação não troque a pergunta (GRA-03);
+    // links antigos com só `sel` usam a seleção como origem
+    from: resolve(q.get("de") ?? (mode === "impacto" ? (q.get("sel") ?? "") : "")),
     to: resolve(q.get("para") ?? ""),
     undirected: q.get("semDirecao") === "1",
     layout: (LAYOUTS as string[]).includes(q.get("layout") ?? "") ? (q.get("layout") as Layout) : "forcas",
@@ -171,7 +173,7 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
     sentido: s.mode === "impacto" && s.direction !== "impactados" ? s.direction : undefined,
     prof: s.mode === "impacto" && s.depth !== 3 ? String(s.depth) : undefined,
     relImpacto: s.mode === "impacto" && s.relImpact ? s.relImpact.join(",") || "-" : undefined,
-    de: s.mode === "caminho" && s.from ? s.from : undefined,
+    de: (s.mode === "caminho" || s.mode === "impacto") && s.from ? s.from : undefined,
     para: s.mode === "caminho" && s.to ? s.to : undefined,
     semDirecao: s.mode === "caminho" && s.undirected ? "1" : undefined,
     layout: s.layout !== "forcas" ? s.layout : undefined,

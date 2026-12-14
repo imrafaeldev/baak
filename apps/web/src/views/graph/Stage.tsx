@@ -10,6 +10,7 @@ import { activeMode, commandAvailable, commandLabel } from "./commands";
 import { type Store, useGraph } from "./context";
 import type { HoverInfo } from "./engine";
 import { ActiveChips, ForcedNote, useActiveFilters } from "./Cut";
+import { ContextBar } from "./Orientation";
 
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
   const { view, state, mobile, actions } = useGraph();
@@ -18,6 +19,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
     <section className="grafo-centro" aria-label={T.graph.graphLabel}>
       <ActiveChips chips={chips} />
       <ForcedNote />
+      <ContextBar />
       {view.vis.cut && (
         <div className="aviso-corte">
           <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>
