@@ -6,7 +6,8 @@ import { api, type Edge, type Node, type Source, type SourcePreview } from "../.
 import { BarsChart, LinesChart, PieChart } from "../../components/Charts";
 import { Markdown, StatusChip, SuspicionReasons, TypeChip, sourceText, suspicionOf } from "../../components/common";
 import { Icon } from "../../components/Icon";
-import { Async, CopyButton, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
+import { ReviewHandoff } from "../../components/ReviewHandoff";
+import { Async, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
 import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, natureLabel, sourceKindLabel, T, typeLabel, when } from "../../i18n";
 import { setSheetHeight, useSheet, useSheetBack } from "../../layers";
@@ -568,22 +569,11 @@ function GeneralTab({ node }: { node: Node }) {
   const lens = state.filters.lens;
   const band = lensActive(lens) ? bandOf(idx, node, lens) : null;
   const main = [...(idx.edgesOf.get(node.id) ?? [])].sort((a, b) => b.proximity - a.proximity).slice(0, 5);
-  const command = `baak revalidate '${node.id.replace(/'/g, "'\\''")}' --result unchanged --note "..."`;
   return (
     <>
       {node.summary && <p className="summary">{node.summary}</p>}
       <ReviewFacts item={node} sourcesId={`fontes-${node.id}`} />
-      {(st === "expired" || st === "suspect") && (
-        <section className="warn revalidar">
-          <h3>{T.graph.revalidate}</h3>
-          <p>{T.graph.revalidateWarn}</p>
-          <pre className="comando">
-            <code>{command}</code>
-          </pre>
-          <CopyButton text={command} label={T.graph.copyCommand} />
-          <p className="muted">{T.graph.revalidateHint}</p>
-        </section>
-      )}
+      {(st === "expired" || st === "suspect") && <ReviewBlock item={node} nature="node" />}
       {node.details && (
         <section>
           <h3>{T.panel.details}</h3>
@@ -923,6 +913,7 @@ function EdgeDetails({ edge }: { edge: Edge }) {
       {edge.description && <p className="summary">{edge.description}</p>}
       <p className="muted">{T.graph.proximityValue(edge.proximity)}</p>
       <ReviewFacts item={edge} sourcesId={`fontes-${edge.id}`} />
+      {(st === "expired" || st === "suspect") && <ReviewBlock item={edge} nature="edge" />}
       {edge.sources.length > 0 && (
         <section id={`fontes-${edge.id}`} tabIndex={-1}>
           <h3>{T.graph.edgeSources}</h3>
@@ -1047,6 +1038,18 @@ function ReviewFacts({ item, sourcesId }: { item: Node | Edge; sourcesId: string
         <dd className={overdue ? "prazo-vencido" : undefined}>{T.trust.nextReviewText(when(c.nextReviewAt), ago(c.nextReviewAt), overdue)}</dd>
       </dl>
     </section>
+  );
+}
+
+/** GOV-01: decisão de revisão com o comando da CLI e o caminho para a fila, onde a posição é preservada. */
+function ReviewBlock({ item, nature }: { item: Node | Edge; nature: "node" | "edge" }) {
+  const { project } = useGraph();
+  return (
+    <div className="warn revalidar">
+      <p>{T.graph.revalidateWarn}</p>
+      <ReviewHandoff project={project} item={item} nature={nature} showReasons={false} />
+      <a href={href(project, "pending", undefined, { rev: item.id })}>{T.graph.openInQueue}</a>
+    </div>
   );
 }
 

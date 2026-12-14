@@ -1,23 +1,37 @@
-import { useId, useMemo } from "react";
-import type { JournalEntry } from "../api";
+import { useId, useMemo, useRef, useState } from "react";
+import type { JournalEntry, PendingItem } from "../api";
 import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common";
-import { Async, Empty, List, ListItem, ScreenHeader, TabPanel, Tabs } from "../components/ui";
-import { useApi } from "../data";
-import { ago, clock, day, natureLabel, operationLabel, T, when } from "../i18n";
+import { fetchReviewable, ReviewHandoff, type Reviewable } from "../components/ReviewHandoff";
+import { Async, Empty, List, ScreenHeader, TabPanel, Tabs } from "../components/ui";
+import { invalidate, useApi, useQuery } from "../data";
+import { ago, clock, day, natureLabel, operationLabel, statusLabel, T, when } from "../i18n";
 import { href, nodeHref, setParams, useUrlNumber, useUrlParam } from "../router";
 
 const PENDING_FILTERS = ["all", "suspect", "expired"] as const;
 
+/** Item revisado nesta visita: continua no mesmo lugar da fila, com o status novo, até a pessoa sair da tela. */
+interface Resolved {
+  item: PendingItem;
+  index: number;
+  status: string;
+}
+
 export function PendingView({ project }: { project: string }) {
   const pending = useApi("pending", project);
   const [filter, setFilter] = useUrlParam("status", "all");
+  // GOV-01: `?rev=<id>` abre a revisão do item na própria fila (sobrevive a recarregar e ao Voltar)
+  const [reviewing, setReviewing] = useUrlParam("rev");
+  const [resolved, setResolved] = useState<Map<string, Resolved>>(new Map());
   const tabs = useId();
   return (
     <div className="pagina">
       <ScreenHeader title={T.pending.title} sub={T.pending.sub} />
       <Async of={pending}>
         {(items) => {
-          const shown = items.filter((p) => filter === "all" || p.status === filter);
+          const fresh = items.filter((p) => filter === "all" || p.status === filter);
+          // os revisados ficam na posição em que estavam quando a revisão foi aberta
+          const shown: (PendingItem & { resolved?: Resolved })[] = fresh.filter((p) => !resolved.has(p.id));
+          for (const r of [...resolved.values()].sort((a, b) => a.index - b.index)) shown.splice(Math.min(r.index, shown.length), 0, { ...r.item, resolved: r });
           return (
             <>
               <Tabs
@@ -32,30 +46,30 @@ export function PendingView({ project }: { project: string }) {
                 }))}
               />
               <TabPanel ids={tabs} active={filter}>
+                {reviewing && !shown.some((p) => p.id === reviewing) && (
+                  <p className="fila-revisado" role="status">
+                    {T.pending.notInQueue(reviewing)} <a href={nodeHref(project, reviewing)}>{T.review.seeInGraph}</a>
+                  </p>
+                )}
                 {shown.length === 0 ? (
                   <Empty>{T.pending.empty}</Empty>
                 ) : (
                   <List>
-                    {shown.map((p) => (
-                      <ListItem
+                    {shown.map((p, index) => (
+                      <PendingRow
                         key={p.id}
-                        href={nodeHref(project, p.id)}
-                        meta={
-                          <>
-                            <span className="chip small">{T.pending.nature[p.nature] ?? p.nature}</span>
-                            <StatusChip status={p.status} />
-                            <span className="muted">{T.pending.review(ago(p.nextReviewAt))}</span>
-                          </>
-                        }
-                        title={p.title}
-                      >
-                        {p.status === "suspect" && (
-                          <SuspicionReasons
-                            suspicion={suspicionOf(p)}
-                            neighbor={(id) => <span className="motivo-vizinho">{items.find((x) => x.id === id)?.title ?? id}</span>}
-                          />
-                        )}
-                      </ListItem>
+                        project={project}
+                        item={p}
+                        resolved={p.resolved}
+                        open={reviewing === p.id}
+                        onToggle={() => setReviewing(reviewing === p.id ? "" : p.id)}
+                        neighborTitle={(id) => items.find((x) => x.id === id)?.title ?? id}
+                        onReviewed={(record) => {
+                          setResolved((m) => new Map(m).set(p.id, { item: p, index, status: record.cycle.status }));
+                          invalidate("revisao-item", project, p.id);
+                          void pending.reload();
+                        }}
+                      />
                     ))}
                   </List>
                 )}
@@ -65,6 +79,73 @@ export function PendingView({ project }: { project: string }) {
         }}
       </Async>
     </div>
+  );
+}
+
+function PendingRow({
+  project,
+  item: p,
+  resolved,
+  open,
+  onToggle,
+  neighborTitle,
+  onReviewed,
+}: {
+  project: string;
+  item: PendingItem;
+  resolved?: Resolved;
+  open: boolean;
+  onToggle: () => void;
+  neighborTitle: (id: string) => string;
+  onReviewed: (record: Reviewable) => void;
+}) {
+  const panel = useId();
+  const status = resolved?.status ?? p.status;
+  return (
+    <li className="fila-item" data-id={p.id} data-revisado={resolved ? "true" : undefined}>
+      <a href={nodeHref(project, p.id)}>
+        <span className="lista-corpo">
+          <span className="lista-meta">
+            <span className="chip small">{T.pending.nature[p.nature] ?? p.nature}</span>
+            <StatusChip status={status} />
+            {!resolved && <span className="muted">{T.pending.review(ago(p.nextReviewAt))}</span>}
+          </span>
+          <strong className="lista-titulo">{p.title}</strong>
+          {!resolved && p.status === "suspect" && (
+            <span className="lista-txt">
+              <SuspicionReasons suspicion={suspicionOf(p)} neighbor={(id) => <span className="motivo-vizinho">{neighborTitle(id)}</span>} />
+            </span>
+          )}
+        </span>
+      </a>
+      {resolved && (
+        <p className="fila-revisado" role="status">
+          {T.pending.reviewed(p.title, statusLabel(resolved.status))} <span className="muted">{T.pending.reviewedHint}</span>
+        </p>
+      )}
+      <div className="fila-acoes">
+        <button type="button" aria-expanded={open} aria-controls={panel} onClick={onToggle}>
+          {open ? T.pending.reviewClose : T.pending.reviewOpen(p.title)}
+        </button>
+      </div>
+      <div id={panel} hidden={!open}>
+        {open && <ReviewPanel project={project} item={p} onReviewed={onReviewed} />}
+      </div>
+    </li>
+  );
+}
+
+function ReviewPanel({ project, item, onReviewed }: { project: string; item: PendingItem; onReviewed: (record: Reviewable) => void }) {
+  const record = useQuery(["revisao-item", project, item.id], () => fetchReviewable(project, item.id, item.nature));
+  // a base da comparação é o registro lido na abertura; as releituras posteriores não a trocam sem a pessoa pedir
+  const first = useRef<Reviewable | null>(null);
+  return (
+    <Async of={record} loading={T.review.loading} empty={(r) => !r} emptyText={T.review.gone}>
+      {(r) => {
+        first.current ??= r;
+        return <ReviewHandoff project={project} item={first.current!} nature={item.nature} onReviewed={onReviewed} />;
+      }}
+    </Async>
   );
 }
 

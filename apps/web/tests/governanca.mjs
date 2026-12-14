@@ -1,4 +1,5 @@
-// Épico C (governança): rótulo de prontidão e vista em lista do Roadmap (GOV-03). Run from the repository root after
+// Épico C (governança): rótulo de prontidão e vista em lista do Roadmap (GOV-03) e jornada de revisão de nó/relação
+// com handoff para a CLI (GOV-01). Run from the repository root after
 // building baak-cli and the web app. Cada seção usa fixtures descartáveis num banco temporário.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -159,6 +160,117 @@ try {
     await calm.close();
   }
   done.push("Roadmap separa dependências atendidas de aprovação, lista em ordem com Detalhes visível em 390 px e movimento reduzido sem playback");
+
+  // ------------------------------------------------------------------ GOV-01
+  {
+    // suspeita sintética: três nós dependem de uma fonte cujo conteúdo muda
+    const node = (n) => seed(["add-node", "--type", "concept", "--id", `concept:gov-${n}`, "--title", `Gov ${n}`, "--summary", `Resumo ${n}`, "--source", "conversation:teste de governança", "--no-domain"]);
+    for (const n of ["fonte", "dependente", "outro", "terceiro"]) node(n);
+    for (const n of ["dependente", "outro", "terceiro"]) seed(["link", `concept:gov-${n}`, "depends-on", "concept:gov-fonte", "--description", "depende da fonte"]);
+    seed(["update-node", "concept:gov-fonte", "--summary", "Resumo novo da fonte"]);
+    const edge = "concept:gov-outro|depends-on|concept:gov-fonte";
+
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => failures.push(e.message));
+    page.setDefaultTimeout(10000);
+    await page.goto(`${origin}/#/p/${project}/pending`);
+    const queue = page.locator(".lista");
+    await queue.locator("li.fila-item").first().waitFor();
+    const ids = () => queue.locator("li.fila-item").evaluateAll((lis) => lis.map((li) => li.dataset.id));
+    const before = await ids();
+    const position = before.indexOf("concept:gov-outro");
+    assert.ok(position > 0, `o item revisado não é o primeiro da fila: ${before.join()}`);
+    const row = queue.locator('li.fila-item[data-id="concept:gov-outro"]');
+
+    // motivo e fonte na própria fila
+    await row.getByRole("button", { name: "Revisar Gov outro" }).click();
+    assert.ok(page.url().includes("rev=concept%3Agov-outro"), page.url());
+    const panel = row.locator(".revisao-handoff");
+    await panel.getByRole("heading", { name: "Por que revisar" }).waitFor();
+    await panel.getByText("Vizinho mudou:").waitFor();
+    await panel.getByRole("link", { name: "concept:gov-fonte" }).waitFor();
+    await panel.locator(".revisao-fontes li").filter({ hasText: "teste de governança" }).waitFor();
+    // não se confunde com edição; efeitos de alteração e invalidação explícitos
+    await panel.getByText(/Editar campos não é revisar/).waitFor();
+    await panel.getByText(/nível de confiança rebaixado e os itens que dependem dele ficam suspeitos/).waitFor();
+    await panel.getByText(/O item fica obsoleto: sai das leituras de válidos, mas não é apagado/).waitFor();
+    assert.equal(await panel.getByRole("radio", { name: /Sem alteração/ }).isChecked(), true);
+
+    // decisão "sem alteração" com nota: o comando sai com item, projeto e nota
+    await panel.getByLabel("Nota da revisão (motivo, opcional)").fill("fonte conferida, nada muda");
+    const command = await panel.locator(".comando code").innerText();
+    assert.equal(command, `baak revalidate 'concept:gov-outro' --result unchanged --project '${project}' --by "$USER" --note 'fonte conferida, nada muda'`);
+    await panel.getByRole("button", { name: "Copiar comando" }).click();
+    await panel.getByText("Comando copiado. Rode no terminal e depois atualize o status.").first().waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command);
+
+    // atualizar antes de rodar não dá a revisão como feita
+    await panel.getByRole("button", { name: "Já rodei: atualizar status" }).click();
+    await panel.getByText(/Ainda não há revisão nova registrada/).waitFor();
+
+    // a pessoa roda o comando copiado (o mesmo texto, no shell)
+    execFileSync("bash", ["-c", command], {
+      env: { ...process.env, PATH: `${join(process.cwd(), "target/debug")}:${process.env.PATH}`, BAAK_DATABASE_URL: db[1], USER: "pessoa-revisora" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    await panel.getByRole("button", { name: "Já rodei: atualizar status" }).click();
+    await panel.getByText(/Revisão registrada: .*, por pessoa-revisora, .*Agora o item está ativo\./).waitFor();
+    // a posição na fila é preservada e o status atualizado
+    await row.getByText("Gov outro foi revisado e saiu da fila: agora está ativo.").waitFor();
+    const after = await ids();
+    assert.equal(after.indexOf("concept:gov-outro"), position, `mesma posição: ${after.join()}`);
+    assert.equal(after.length, before.length, "a linha revisada continua no lugar");
+    const pending = await (await fetch(`${origin}/api/projects/${project}/pending`)).json();
+    assert.ok(!pending.some((p) => p.id === "concept:gov-outro"), "fora da fila no servidor");
+
+    // revisão concorrente: outra pessoa revisa a relação depois que a revisão foi aberta
+    const edgeRow = queue.locator(`li.fila-item[data-id="${edge}"]`);
+    await edgeRow.getByRole("button", { name: /^Revisar / }).click();
+    const edgePanel = edgeRow.locator(".revisao-handoff");
+    await edgePanel.getByRole("radio", { name: /Inválido/ }).check();
+    assert.match(await edgePanel.locator(".comando code").innerText(), /--result invalid/);
+    seed(["revalidate", edge, "--result", "changed"]);
+    await edgePanel.getByRole("button", { name: "Copiar comando" }).click();
+    const conflict = edgePanel.getByRole("alert");
+    await conflict.getByText("O item mudou desde que você abriu a revisão").waitFor();
+    await conflict.getByText(/Outra revisão foi registrada: .*, por test/).waitFor();
+    await conflict.getByText("O comando não foi copiado. Releia o motivo e as fontes antes de decidir.").waitFor();
+    assert.notEqual(await page.evaluate(() => navigator.clipboard.readText()), await edgePanel.locator(".comando code").innerText());
+    // reler adota o estado atual; copiar volta a funcionar
+    await conflict.getByRole("button", { name: "Reler o item e continuar" }).click();
+    await edgePanel.getByRole("button", { name: "Copiar comando" }).click();
+    await edgePanel.getByText("Comando copiado. Rode no terminal e depois atualize o status.").first().waitFor();
+
+    // depois de copiar, uma decisão diferente registrada por outra pessoa também aparece como conflito
+    const third = queue.locator('li.fila-item[data-id="concept:gov-terceiro"]');
+    await third.getByRole("button", { name: "Revisar Gov terceiro" }).click();
+    const thirdPanel = third.locator(".revisao-handoff");
+    await thirdPanel.getByRole("button", { name: "Copiar comando" }).click();
+    await thirdPanel.getByText(/Comando copiado/).first().waitFor();
+    seed(["revalidate", "concept:gov-terceiro", "--result", "invalid"]);
+    await thirdPanel.getByRole("button", { name: "Já rodei: atualizar status" }).click();
+    await thirdPanel.getByRole("alert").getByText(/Outra revisão foi registrada/).waitFor();
+
+    // a revisão aberta pela URL de um item que já saiu da fila é explicada, não some em silêncio
+    await page.goto(`${origin}/#/p/${project}/pending?rev=${encodeURIComponent(edge)}`);
+    await page.reload();
+    await page.getByText(`${edge} não está mais na fila desta visão`, { exact: false }).waitFor();
+    // recarregar mantém a revisão aberta pela URL; o inspector leva à fila
+    await queue.locator('li.fila-item[data-id="concept:gov-dependente"]').getByRole("button", { name: "Revisar Gov dependente" }).click();
+    await page.reload();
+    await queue.locator('li.fila-item[data-id="concept:gov-dependente"] .revisao-handoff').waitFor();
+    await page.goto(`${origin}/#/p/${project}/graph?sel=${encodeURIComponent("concept:gov-dependente")}`);
+    const inspector = page.locator(".grafo-inspector");
+    await inspector.locator(".revisao-handoff").waitFor();
+    assert.match(await inspector.locator(".comando code").innerText(), /^baak revalidate 'concept:gov-dependente' --result unchanged --project 'governanca'/);
+    const toQueue = inspector.getByRole("link", { name: "Revisar na fila de Revisão →" });
+    assert.match(await toQueue.getAttribute("href"), /\/pending\?rev=concept%3Agov-dependente$/);
+    await toQueue.click();
+    await queue.locator('li.fila-item[data-id="concept:gov-dependente"] .revisao-handoff').waitFor();
+    await context.close();
+  }
+  done.push("Revisão com motivo e fonte na fila, comando da CLI com item e nota, status atualizado na mesma posição e conflito de revisão concorrente");
 
   assert.deepEqual(failures, [], "sem erros de página");
   console.log(`OK • governança: ${done.join("; ")}`);

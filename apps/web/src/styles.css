@@ -1488,3 +1488,142 @@ section.warn {
 .diario-cobertura p {
   margin: 2px 0;
 }
+
+/* GOV-01: revisão na fila e no inspector (decisão, efeito, comando da CLI e conflito) */
+.fila-item > a {
+  display: flex;
+}
+.fila-item[data-revisado] > a {
+  opacity: 0.75;
+}
+.fila-acoes {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 6px 8px;
+}
+.fila-acoes button {
+  min-height: 40px;
+}
+.fila-revisado {
+  margin: 0 6px 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--ok);
+  border-radius: var(--raio-p);
+  background: var(--ok-fundo);
+  font-size: 13px;
+}
+.revisao-handoff {
+  display: grid;
+  gap: 8px;
+  margin: 4px 6px 12px;
+  padding: 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  background: var(--sup-1);
+  font-size: 13px;
+}
+.revisao-handoff h3,
+.revisao-handoff h4 {
+  margin: 0;
+}
+.revisao-handoff h4 {
+  color: var(--texto-2);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.revisao-contexto {
+  display: grid;
+  gap: 6px;
+}
+.revisao-contexto p,
+.revisao-handoff > p {
+  margin: 0;
+}
+.revisao-fontes {
+  margin: 0;
+  padding-left: 18px;
+}
+.revisao-fontes code {
+  overflow-wrap: anywhere;
+}
+.revisao-cli {
+  color: var(--texto-2);
+}
+.revisao-decisao {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+}
+.revisao-decisao label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.revisao-decisao input {
+  margin-top: 3px;
+}
+.revisao-decisao label > span {
+  display: grid;
+  gap: 2px;
+}
+.revisao-efeito {
+  color: var(--texto-2);
+}
+.revisao-nota {
+  display: grid;
+  gap: 4px;
+}
+.revisao-nota input {
+  min-height: 40px;
+}
+.revisao-rotulo {
+  font-weight: 600;
+}
+.revisao-handoff .comando {
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--raio-p);
+  background: var(--sup-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.revisao-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.revisao-acoes button {
+  min-height: 44px;
+}
+.revisao-resultado:empty {
+  display: none;
+}
+.revisao-resultado .ok {
+  color: var(--ok);
+}
+.revisao-resultado .erro {
+  color: var(--perigo);
+}
+.revisao-conflito {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-left: 3px solid var(--perigo);
+  border-radius: var(--raio-p);
+  background: var(--perigo-fundo);
+}
+.revisao-conflito p {
+  margin: 0;
+}
+.revisao-conflito button {
+  justify-self: start;
+  min-height: 40px;
+}
