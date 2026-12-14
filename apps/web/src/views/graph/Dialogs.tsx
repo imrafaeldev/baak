@@ -11,6 +11,9 @@ import { commandAvailable, commandLabel } from "./commands";
 import { useGraph } from "./context";
 import { hiddenReason } from "./model";
 import { readPref, writePref } from "./state";
+import { destinations } from "../../components/destinations";
+import { navigate } from "../../router";
+import "../../styles/palette.css";
 
 export interface PaletteRequest {
   /** só nós (escolher o alvo de um modo) */
@@ -147,6 +150,9 @@ export function Palette({ request, onClose }: { request: PaletteRequest; onClose
         run: () => c.run(cmdCtx),
       }));
 
+  // "Ir para" (NAV-06): as mesmas telas da paleta do projeto, com o escopo na dica
+  const goToItems = (filter: string): Item[] =>
+    destinations(project, filter).map((d) => ({ key: d.key, group: T.palette.goTo, label: d.label, hint: d.scope, icon: d.icon, run: () => navigate(d.href) }));
   const items = useMemo<Item[]>(() => {
     if (commandMode) {
       const order = ["acao", "modo", "layout"].map((s) => T.graph.paletteGroups[s]);
@@ -173,6 +179,7 @@ export function Palette({ request, onClose }: { request: PaletteRequest; onClose
         const it = nodeItem(state.sel, T.graph.paletteGroups.nos);
         if (it) out.push(it);
       }
+      if (!request.nodesOnly) out.push(...goToItems(""));
       return out;
     }
     const seen = new Set<string>();
@@ -192,6 +199,7 @@ export function Palette({ request, onClose }: { request: PaletteRequest; onClose
           if (it) out.push(it);
         }
       }
+      out.push(...goToItems(term));
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps

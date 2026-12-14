@@ -2,7 +2,7 @@ import { SyncCenter } from "./SyncCenter";
 // Casca de todas as telas: "ir ao conteúdo", cabeçalho (marca, projeto, menu, tema), aviso de conexão, conteúdo,
 // barra inferior do celular e região de anúncios. As telas só desenham o miolo (`children`).
 // Celular (< 768 px): os destinos do projeto ficam na barra inferior.
-import { type MouseEventHandler, type ReactNode, useEffect, useRef } from "react";
+import { type MouseEventHandler, type ReactNode, useEffect, useRef, useState } from "react";
 import { invalidate, useApi } from "../data";
 import { T, when } from "../i18n";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
@@ -13,6 +13,7 @@ import {
 } from "../router";
 import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
 import { Icon } from "./Icon";
+import { ProjectPalette } from "./ProjectPalette";
 import { ThemeButton } from "./ThemePicker";
 import { Announcer, announce, MAIN_ID, Sheet, SkipLink } from "./ui";
 
@@ -20,6 +21,20 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   const project = route.project;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  // paleta do projeto (NAV-06): no Grafo, Ctrl+K abre a paleta do Grafo, que também tem "Ir para"
+  const [palette, setPalette] = useState(false);
+  const inGraph = route.view === "graph";
+  useEffect(() => {
+    if (!project || inGraph) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== "k" && e.key !== "K")) return;
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      setPalette(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [project, inGraph]);
 
   // troca de tela: fecha folhas e diálogos, volta ao topo, leva o foco ao conteúdo e anuncia a tela
   const place = routePlace(route);
@@ -64,6 +79,16 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
           </div>
         </div>
         {project && <ProjectNav key={place} project={project} section={route.view} />}
+        {/* no Grafo, a barra do palco já tem o botão da paleta do Grafo (que também tem "Ir para") */}
+        {project && !inGraph && (
+          <button type="button" className="abrir-paleta" aria-haspopup="dialog" aria-label={T.palette.openLabel} aria-keyshortcuts="Control+K Meta+K"
+            onClick={() => setPalette(true)}>
+            <Icon name="lupa" />
+            <span>{T.palette.open}</span>
+            <kbd>{T.palette.shortcut}</kbd>
+          </button>
+        )}
+        {project && palette && <ProjectPalette key={place} project={project} onClose={() => setPalette(false)} />}
         {project && <SyncCenter key={project} project={project} />}
         <ThemeButton />
         {onLogout && <button type="button" className="baak-auth-logout" onClick={async () => {

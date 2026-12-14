@@ -1425,3 +1425,30 @@ section.warn {
     margin-bottom: 4px;
   }
 }
+
+/* botão da paleta do projeto (NAV-06): o atalho fica escrito ao lado; no celular, Buscar já está na barra */
+.abrir-paleta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.abrir-paleta kbd {
+  padding: 0 5px;
+  border: 1px solid var(--borda);
+  border-radius: 4px;
+  color: var(--texto-3);
+  font-size: 11px;
+}
+@media (max-width: 1099px) {
+  .abrir-paleta span,
+  .abrir-paleta kbd {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .abrir-paleta {
+    display: none;
+  }
+}

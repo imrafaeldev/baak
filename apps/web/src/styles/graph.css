@@ -991,98 +991,6 @@ input.switch:focus-visible {
 
 /* ---------------------------------------------------------------- diálogos: paleta, ajuda, menu do nó */
 
-.dialogo-grafo {
-  padding: 0;
-  color: var(--texto);
-  background: var(--sup-1);
-  border: 1px solid var(--borda-forte);
-  border-radius: var(--raio);
-  box-shadow: 0 20px 60px var(--sombra);
-}
-.dialogo-grafo::backdrop {
-  background: var(--veu);
-}
-.dialogo-grafo.paleta {
-  width: min(640px, calc(100vw - 24px));
-  margin-top: 12vh;
-  max-height: 70vh;
-}
-.paleta-corpo {
-  display: flex;
-  flex-direction: column;
-  max-height: inherit;
-}
-.paleta-titulo {
-  margin: 0;
-  padding: 10px 14px 0;
-  font-weight: 600;
-}
-.paleta-entrada {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--borda);
-}
-.paleta-entrada input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font-size: 16px;
-}
-.paleta-lista {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-}
-.paleta-grupo {
-  padding: 8px 8px 2px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--texto-3);
-}
-.paleta-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 8px;
-  border-radius: var(--raio-p);
-  cursor: pointer;
-}
-.paleta-item[aria-selected="true"] {
-  background: var(--acento-fundo);
-}
-.paleta-item .rot {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.paleta-item .dica {
-  font-size: 12px;
-  color: var(--texto-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 50%;
-}
-.paleta-lista > li.muted,
-.paleta-lista > li.erro {
-  padding: 10px;
-}
-.paleta-rodape {
-  margin: 0;
-  padding: 6px 14px;
-  font-size: 12px;
-  border-top: 1px solid var(--borda);
-}
 .dialogo-grafo.ajuda {
   width: min(720px, calc(100vw - 24px));
   max-height: 80vh;
@@ -1291,13 +1199,6 @@ input.switch:focus-visible {
     min-height: 44px;
     min-width: 44px;
   }
-  .dialogo-grafo.paleta {
-    position: fixed;
-    margin: 0 auto;
-    top: 8px;
-    width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
-  }
   .folha .inspector {
     padding: 0;
   }
@@ -1376,12 +1277,6 @@ input.switch:focus-visible {
 .cab-bloco > button {
   flex: none;
   white-space: nowrap;
-}
-.paleta-entrada input[type="text"] {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 4px 0;
 }
 .atalhos dt {
   flex: 0 0 120px;

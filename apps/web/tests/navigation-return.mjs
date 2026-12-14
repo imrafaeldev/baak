@@ -178,7 +178,35 @@ try {
   await page.locator("summary", { hasText: "Mais" }).click();
   assert.equal(await page.getByRole("group", { name: "Esta instalação" }).getByRole("link", { name: "Administração local" }).getAttribute("href"), "#/admin");
 
-  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local");
+  // NAV-06: paleta do projeto por atalho e botão; Ir para, Encontrar e Nesta tela separados; Esc devolve o foco
+  await page.goto(projectUrl + "home");
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Ir para ou encontrar" });
+  await palette.waitFor();
+  const groups = await palette.locator(".paleta-grupo").allTextContents();
+  assert.deepEqual(groups, ["Ir para", "Nesta tela"]);
+  await page.keyboard.type("diár");
+  assert.equal(await palette.getByRole("option").first().locator(".rot").textContent(), "Diário");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => location.hash.endsWith("/journal"));
+  const opener = page.getByRole("button", { name: /^Abrir a paleta/ });
+  await opener.click();
+  await palette.waitFor();
+  await page.keyboard.type("gateway");
+  await palette.getByRole("option", { name: /Gateway/ }).waitFor();
+  assert.ok((await palette.locator(".paleta-grupo").allTextContents()).includes("Encontrar"));
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "hidden" });
+  assert.ok(await opener.evaluate((el) => el === document.activeElement), "Esc devolve o foco ao botão");
+  await page.goto(projectUrl + "graph");
+  await page.locator("#grafo-palco canvas").first().waitFor();
+  await page.keyboard.press("Control+k");
+  const graphPalette = page.locator("dialog.paleta[open]");
+  await graphPalette.getByRole("option", { name: /Diário/ }).waitFor();
+  await page.keyboard.press("Escape");
+
+  console.log("OK • retorno com rolagem e foco, entrada direta, Voltar/Avançar e links antigos; grupos de Trabalho e Biblioteca; abas, diálogo e h1; troca de projeto; administração local; paleta");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {
