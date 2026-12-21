@@ -3,6 +3,8 @@
 Grafo de conhecimento para agentes, com CLI e servidor MCP em Rust e interface
 web em React.
 
+[English getting started guide](docs/quickstart.en.md)
+
 ## Executar localmente
 
 Com Rust 1.88+ e Node.js 22+, execute a partir da raiz do repositório:
@@ -51,6 +53,10 @@ Após `baak install` em um terminal interativo, o assistente também pode ser
 executado na CLI. Para reabri-lo, execute `baak wizard`; para abrir diretamente
 o painel local, execute `baak wizard --web`. Comandos não interativos não
 solicitam respostas.
+
+Para usar o assistente de terminal em inglês, defina o idioma antes de abri-lo:
+`BAAK_LANG=en-US baak wizard`. A escolha fica salva em `setup.json` e é propagada
+para a integração MCP quando `baak install` registra o harness.
 
 O assistente testa a conexão antes de salvar. Para um arquivo SQLite novo,
 verifica a possibilidade de escrita no diretório ancestral; o arquivo e as

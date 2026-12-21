@@ -29,6 +29,24 @@
         ],
         "createdAt": "2026-12-11T13:45:07.947Z",
         "reason": "Codex: a linha inferior é o indicador da aba ativa em #cf-abas button[aria-selected=true]; somente os cantos superiores da aba são arredondados."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/web/src/styles.css"
+        ],
+        "createdAt": "2026-12-14T15:55:26.283Z",
+        "reason": "Codex: os três usos verificados servem à leitura dos estados da Revisão: motivos de suspeita em lista, confirmação com role=status e conflito com role=alert. As bordas usam tokens de estado e já constam dos commits efd5e0b e cc14263."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/web/src/styles/canvas.css"
+        ],
+        "createdAt": "2026-12-21T13:10:23.614Z",
+        "reason": ".leitor .aviso is a semantic alert banner rather than a card; its left border is the alert status accent."
       }
     ]
   }

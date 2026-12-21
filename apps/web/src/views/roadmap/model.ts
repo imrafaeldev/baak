@@ -53,9 +53,9 @@ export function applyFilter(changes: RmChange[], f: Filter): RmChange[] {
   return changes.filter((c) => (!f.states || f.states.has(c.state)) && (!f.ready || c.ready));
 }
 
-/** Progresso de um conjunto de Changes: quantas já foram arquivadas. */
+/** Progresso de um conjunto de Changes: quantas já foram concluídas. */
 export function progressOf(changes: { state: string }[]) {
-  const done = changes.filter((c) => c.state === "arquivada").length;
+  const done = changes.filter((c) => c.state === "concluida").length;
   return { done, total: changes.length, pct: changes.length ? Math.round((done / changes.length) * 100) : 0 };
 }
 
@@ -69,10 +69,10 @@ export const isNoPhase = (c: RmChange) => c.phase.id === NO_PHASE;
 export const phaseTag = (c: RmChange) => (isNoPhase(c) ? T.roadmap.noPhase : c.phase.id);
 export const phaseName = (c: { id: string; name?: string | null }) => (c.id === NO_PHASE ? T.roadmap.noPhase : c.name || c.id);
 
-/** Onde o projeto está agora: a que está em implementação, senão a primeira pronta, senão a primeira não arquivada. */
+/** Onde o projeto está agora: a que está em implementação, senão a primeira pronta, senão a primeira não concluída. */
 export function nowChange(line: Line): RmChange | undefined {
   const c = line.changes;
-  return c.find((x) => x.state === "em-implementacao") ?? c.find((x) => x.ready) ?? c.find((x) => x.state !== "arquivada") ?? c[0];
+  return c.find((x) => x.state === "em-implementacao") ?? c.find((x) => x.ready) ?? c.find((x) => x.state !== "concluida") ?? c[0];
 }
 
 /** Estados que aparecem como filtro: os do ciclo com Changes, na ordem da rota (mais os desconhecidos ao final). */
@@ -86,13 +86,13 @@ export function presentStates(data: RoadmapData): ChangeState[] {
 export const links = (changes: RmChange[]) => changes.reduce((n, c) => n + c.dependencies.length, 0);
 
 /** Frase "aguarda N Changes" só vale para Changes ainda não iniciadas e sem dependência ausente. */
-export const showsWaiting = (c: RmChange) => c.blockedBy.length > 0 && !["arquivada", "cancelada", "verificada", "em-implementacao"].includes(c.state);
+export const showsWaiting = (c: RmChange) => c.blockedBy.length > 0 && c.state === "proposta";
 
-/** Ainda não iniciada: só nesses estados a prontidão das dependências (`ready`) faz sentido. */
-export const NOT_STARTED = ["rascunho", "proposta", "aprovada"];
+/** Ainda não iniciada: só nesse estado a prontidão das dependências (`ready`) faz sentido. */
+export const NOT_STARTED = ["proposta"];
 
 /**
- * Prontidão das dependências, separada do estado de aprovação: "ok" (todas arquivadas), "waits" (aguarda), "missing"
+ * Prontidão das dependências: "ok" (todas concluídas), "waits" (aguarda), "missing"
  * (dependência inexistente) ou null (já iniciada, concluída ou cancelada). Lê o `ready` do motor sem recalcular a regra.
  */
 export function depsReadiness(c: RmChange): "ok" | "waits" | "missing" | null {
@@ -102,10 +102,10 @@ export function depsReadiness(c: RmChange): "ok" | "waits" | "missing" | null {
   return c.blockedBy.length ? "waits" : null;
 }
 
-/** Frase de aprovação e início: aprovada só "pode iniciar" com as dependências atendidas (regra de `baak change start`). */
+/** Frase de início: proposta só "pode iniciar" com as dependências concluídas (regra de `baak change start`). */
 export function startText(c: RmChange): string | null {
   const S = T.roadmap.detail.start;
-  if (c.state === "aprovada") return c.ready ? S.aprovadaPronta : S.aprovadaBloqueada;
+  if (c.state === "proposta") return c.ready ? S.propostaPronta : S.propostaBloqueada;
   if (c.state === "em-implementacao") return S.emImplementacao;
   return S[c.state] ?? null;
 }

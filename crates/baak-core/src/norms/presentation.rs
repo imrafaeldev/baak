@@ -510,7 +510,7 @@ fn v_scope(bid: &str, ctx: &Context) -> Vec<Value> {
     let k = ctx.contract;
     let mut out = md(bid, &format!("**Objetivo.** {}", s(k, "objetivo")));
     let motivation = s(k, "motivacao");
-    // OpenSpec imports repeat the goal as motivation: showing it twice only tires the reader
+    // imported Changes repeat the goal as motivation: showing it twice only tires the reader
     if !motivation.is_empty()
         && clip(&json!(motivation), 1_000_000) != clip(&json!(s(k, "objetivo")), 1_000_000)
     {
@@ -586,12 +586,12 @@ fn v_comparison(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
             .as_ref()
             .map(|p| requirement_md(s(p, "nome"), p))
             .unwrap_or("_Não existe na especificação vigente._".into());
-        if s(ctx.state, "estado") == "arquivada"
+        if super::model::canonical_state(s(ctx.state, "estado")) == "concluida"
             && ctx.state.get("consolidacao").is_none_or(Value::is_null)
         {
             prev = None;
             text_before =
-                "_Mudança arquivada importada: a versão anterior não está disponível no baak._"
+                "_Mudança concluída importada: a versão anterior não está disponível no baak._"
                     .into();
         }
         let after = match op {

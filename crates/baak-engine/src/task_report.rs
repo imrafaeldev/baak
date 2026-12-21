@@ -1,9 +1,10 @@
 //! Read-only reports that combine the same task across independent projects.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use baak_core::{BaakError, Status, lifecycle, tasks, time};
+use baak_core::{Graph, BaakError, Status, lifecycle, tasks, time};
 use serde_json::{Value, json};
+use tokio::sync::OnceCell;
 
 use crate::{Baak, Result, home::encode};
 
@@ -17,7 +18,57 @@ const GROUPS: &[&str] = &[
     "obsolete",
 ];
 
+struct TaskProject<'a> {
+    name: &'a str,
+    graph: Graph,
+    canvases: Vec<(tasks::CanvasRef, Value)>,
+    specs: OnceCell<TaskSpecs>,
+}
+
+struct TaskSpecs {
+    id_map: HashMap<String, String>,
+    documents: Vec<(String, Value)>,
+}
+
+impl<'a> TaskProject<'a> {
+    async fn load(baak: &Baak, name: &'a str) -> Result<Self> {
+        let ((graph, _), canvases) = tokio::try_join!(baak.graph(name), baak.canvases(name))?;
+        Ok(Self {
+            name,
+            graph,
+            canvases,
+            specs: OnceCell::new(),
+        })
+    }
+
+    async fn specs(&self, baak: &Baak) -> Result<&TaskSpecs> {
+        self.specs
+            .get_or_try_init(|| async {
+                let (id_map, summaries) =
+                    tokio::try_join!(baak.id_map(self.name), baak.specs(self.name))?;
+                let mut documents = Vec::with_capacity(summaries.len());
+                for summary in summaries {
+                    let capability = summary["capability"].as_str().unwrap_or("");
+                    documents.push((capability.to_owned(), baak.spec(self.name, capability).await?));
+                }
+                Ok(TaskSpecs { id_map, documents })
+            })
+            .await
+    }
+}
+
 impl Baak {
+    async fn task_projects<'a>(&self, projects: &'a [String]) -> Result<Vec<TaskProject<'a>>> {
+        let mut seen = BTreeSet::new();
+        let mut inputs = Vec::new();
+        for name in projects {
+            if seen.insert(name) {
+                inputs.push(TaskProject::load(self, name).await?);
+            }
+        }
+        Ok(inputs)
+    }
+
     /// A task's data and Markdown report, aggregating all requested projects.
     pub async fn task_report_multi(
         &self,
@@ -26,7 +77,19 @@ impl Baak {
         base_url: Option<&str>,
     ) -> Result<Value> {
         let (id, tag) = tasks::task_id(task)?;
-        let now = time::now();
+        let projects = self.task_projects(projects).await?;
+        let data = self.task_data(&projects, id, tag, time::now()).await?;
+        let markdown = markdown(&data, base_url);
+        Ok(json!({"data": data, "markdown": markdown}))
+    }
+
+    async fn task_data(
+        &self,
+        projects: &[TaskProject<'_>],
+        id: String,
+        tag: String,
+        now: time::Timestamp,
+    ) -> Result<Value> {
         let mut groups: BTreeMap<&str, Vec<Value>> =
             GROUPS.iter().map(|g| (*g, Vec::new())).collect();
         let mut nodes = Vec::new();
@@ -36,19 +99,16 @@ impl Baak {
         let mut registered = Vec::new();
         let mut present = BTreeSet::new();
         let mut types: BTreeMap<String, usize> = BTreeMap::new();
-        let mut seen_projects = BTreeSet::new();
-        for project in projects {
-            if !seen_projects.insert(project) {
-                continue;
-            }
-            let (graph, _) = self.graph(project).await?;
-            let canvases = self.canvases(project).await?;
+        for input in projects {
+            let project = input.name;
+            let graph = &input.graph;
             let members: Vec<_> = graph
                 .nodes
                 .iter()
                 .filter(|n| tasks::has_task_tag(&n.tags, &id) && !tasks::is_extracted(n))
                 .collect();
-            let docs: Vec<_> = canvases
+            let docs: Vec<_> = input
+                .canvases
                 .iter()
                 .filter(|(c, _)| tasks::has_task_tag(&c.tags, &id))
                 .collect();
@@ -56,7 +116,7 @@ impl Baak {
             if members.is_empty() && docs.is_empty() && record.is_none() {
                 continue;
             }
-            present.insert(project.clone());
+            present.insert(project);
             if let Some(record) = record {
                 registered.push(
                     serde_json::to_value(record).map_err(|e| BaakError::invalid(e.to_string()))?,
@@ -140,16 +200,17 @@ impl Baak {
                 .filter_map(Value::as_str)
                 .map(str::to_string)
                 .collect();
-            let id_map = self.id_map(project).await?;
+            let TaskSpecs { id_map, documents } = input.specs(self).await?;
             let mut spec_items = BTreeMap::new();
             for capability in &linked {
                 spec_items.insert(capability.clone(), json!({"capability": capability, "linked": true, "exists": false,
                     "purpose": "", "revision": null, "requirements": 0, "cites": [], "project": project}));
             }
-            for summary in self.specs(project).await? {
-                let capability = summary["capability"].as_str().unwrap_or("");
-                let spec = self.spec(project, capability).await?;
-                let requirements = spec["requisitos"].as_array().cloned().unwrap_or_default();
+            for (capability, spec) in documents {
+                let requirements = spec["requisitos"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
                 let cites: Vec<Value> = requirements.iter().filter_map(|r| {
                     let ids: Vec<String> = r["nos"].as_array().into_iter().flatten().filter_map(Value::as_str)
                         .map(|n| id_map.get(n).cloned().unwrap_or_else(|| n.to_string()))
@@ -223,27 +284,28 @@ impl Baak {
         for (name, items) in groups {
             data[name] = json!(items);
         }
-        let markdown = markdown(&data, base_url);
-        Ok(json!({"data": data, "markdown": markdown}))
+        Ok(data)
     }
 
     /// Unified index of task IDs from the requested projects.
     pub async fn tasks_multi(&self, projects: &[String]) -> Result<Vec<Value>> {
+        let projects = self.task_projects(projects).await?;
         let mut ids = BTreeSet::new();
-        for project in projects.iter().collect::<BTreeSet<_>>() {
-            let (graph, _) = self.graph(project).await?;
-            ids.extend(graph.tasks.keys().cloned());
-            for node in &graph.nodes {
+        for project in &projects {
+            ids.extend(project.graph.tasks.keys().cloned());
+            for node in &project.graph.nodes {
                 ids.extend(tasks::tasks_of(&node.tags));
             }
-            for (canvas, _) in self.canvases(project).await? {
+            for (canvas, _) in &project.canvases {
                 ids.extend(tasks::tasks_of(&canvas.tags));
             }
         }
+        let now = time::now();
         let mut result = Vec::new();
         for id in ids {
-            let data = match self.task_report_multi(projects, &id, None).await {
-                Ok(report) => report["data"].clone(),
+            let (report_id, tag) = tasks::task_id(&id)?;
+            let data = match self.task_data(&projects, report_id, tag, now).await {
+                Ok(data) => data,
                 Err(error) if error.code == "TASK_UNKNOWN" => continue,
                 Err(error) => return Err(error),
             };

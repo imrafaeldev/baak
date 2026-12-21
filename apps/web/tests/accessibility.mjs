@@ -236,6 +236,82 @@ async function themeSwitch(page, origin, from, to, disableFix) {
   return { min: Math.min(...frames.slice(1)), first: frames[1], last: frames.at(-1) };
 }
 
+/**
+ * Indicadores de status e de lente (GRA-05) na página aberta: texto (≥ 4,5:1) e amostras/marcas gráficas (≥ 3:1, WCAG
+ * 1.4.11) contra o fundo efetivo. Lê qualquer formato de cor (rgb, color-mix, cores de sistema) pelo canvas 2D. Também
+ * confere que cada indicador tem texto, para o significado não depender só da cor. `probes` acrescenta, no lugar real,
+ * selos dos status que a fixture não produz (vencido, obsoleto) e os remove depois.
+ */
+async function indicators(page, { scope, text, graphic = [], probes, labelled = [] }) {
+  return page.evaluate(({ scope, text, graphic, probes, labelled }) => {
+    const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgb = (c) => {
+      if (!c || c === "transparent") return null;
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = "#000";
+      pen.fillStyle = c;
+      pen.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+      return a ? [r, g, b, a / 255] : null;
+    };
+    const over = (top, bottom) => [0, 1, 2].map((i) => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const bgOf = (el) => {
+      const layers = [];
+      for (let e = el; e; e = e.parentElement) {
+        const c = rgb(getComputedStyle(e).backgroundColor);
+        if (c) layers.push(c);
+        if (c && c[3] === 1) break;
+      }
+      let bg = rgb(getComputedStyle(document.documentElement).backgroundColor) ?? [255, 255, 255, 1];
+      if (bg[3] < 1) bg = over(bg, [255, 255, 255, 1]);
+      for (const layer of layers.reverse()) bg = over(layer, bg);
+      return bg;
+    };
+    const root = document.querySelector(scope);
+    if (!root) return { missing: scope };
+    const added = [];
+    if (probes) {
+      const host = root.querySelector(probes.host);
+      for (const [token, label] of probes.items) {
+        const chip = document.createElement("span");
+        chip.className = "chip status";
+        chip.style.setProperty("--c", `var(${token})`);
+        chip.textContent = label;
+        chip.dataset.sonda = token;
+        host.append(chip);
+        added.push(chip);
+      }
+    }
+    const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+    const name = (el) => `${el.tagName.toLowerCase()}.${[...el.classList].join(".")}${el.dataset.sonda ? "[" + el.dataset.sonda + "]" : ""} “${el.textContent.trim().slice(0, 24)}”`;
+    const texts = [];
+    for (const el of root.querySelectorAll(text)) {
+      if (!visible(el)) continue;
+      const bg = bgOf(el);
+      texts.push({ name: name(el), ratio: ratio(over(rgb(getComputedStyle(el).color), bg), bg) });
+    }
+    const graphics = [];
+    for (const [selector, prop] of graphic) {
+      for (const el of root.querySelectorAll(selector)) {
+        if (!visible(el)) continue;
+        const s = getComputedStyle(el);
+        // a marca vale pelo preenchimento (ou borda) e, com cores forçadas, pelo contorno que a desenha
+        const bg = bgOf(el.parentElement);
+        const marks = [rgb(s[prop])];
+        if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 1) marks.push(rgb(s.outlineColor));
+        const best = Math.max(...marks.filter(Boolean).map((c) => ratio(over(c, bg), bg)), 1);
+        graphics.push({ name: name(el.closest("li, span.chip, button") ?? el), ratio: best });
+      }
+    }
+    const unlabeled = [];
+    for (const selector of labelled) for (const el of root.querySelectorAll(selector)) if (visible(el) && !el.textContent.trim()) unlabeled.push(name(el));
+    for (const chip of added) chip.remove();
+    return { texts, graphics, unlabeled };
+  }, { scope, text, graphic, probes, labelled });
+}
+
 // ------------------------------------------------------------------ execução
 
 const socket = createServer().listen(0, "127.0.0.1");
@@ -380,6 +456,80 @@ try {
       await context.close();
     }
     console.log("Alvos (tema Grafite):\n  " + lines.join("\n  "));
+  }
+
+  // 4) status e lentes (GRA-05): Inspector, legenda do Grafo e fila de Revisão, por tema e com cores forçadas
+  {
+    const STATUS = [["--st-vencido", "vencido"], ["--st-suspeito", "suspeito"], ["--st-obsoleto", "obsoleto"]];
+    const LENSES = ["tipo", "confianca", "idade", "procedencia", "autor", "cobertura"];
+    const lines = [];
+    const scenarios = [
+      ...THEMES.map((theme) => ({ label: theme, theme, options: {} })),
+      { label: "cores forçadas, claro", theme: "papel", options: { forcedColors: "active", colorScheme: "light" } },
+      { label: "cores forçadas, escuro", theme: "grafite", options: { forcedColors: "active", colorScheme: "dark" } },
+    ];
+    for (const { label, theme, options } of scenarios) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce", serviceWorkers: "block", ...options });
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      const min = (list) => (list.length ? Math.min(...list.map((x) => x.ratio)) : NaN);
+      const check = (surface, r) => {
+        if (r.missing) return fail(`${label} · ${surface}: ${r.missing} não encontrado`);
+        for (const t of r.texts) if (t.ratio < 4.5) fail(`${label} · ${surface}: texto ${t.name} com ${f(t.ratio)}:1`);
+        for (const g of r.graphics) if (g.ratio < 3) fail(`${label} · ${surface}: marca ${g.name} com ${f(g.ratio)}:1`);
+        for (const u of r.unlabeled) fail(`${label} · ${surface}: indicador sem texto ${u}`);
+      };
+
+      // Inspector: nó suspeito real (validade, motivos, prazo) e selos sintéticos dos três status
+      await page.goto(`${origin}/#/p/${project}/graph?sel=concept:fila`);
+      await page.evaluate((t) => localStorage.setItem("baak.tema", t), theme);
+      await page.reload();
+      await page.locator(".grafo-inspector .fatos-revisao .validade").waitFor();
+      await page.locator(".grafo-inspector .motivo-tipo").first().waitFor();
+      const inspector = await indicators(page, {
+        scope: ".grafo-inspector",
+        text: ".validade, .motivo-tipo, .motivos li, .prazo-vencido, .chip.status, .fatos-revisao dt",
+        graphic: [[".motivos li", "borderLeftColor"]],
+        probes: { host: ".fatos-revisao dd", items: STATUS },
+        labelled: [".validade", ".chip.status", ".motivo-tipo"],
+      });
+      check("Inspector", inspector);
+
+      // legenda: cada lente, rótulo e contagem em texto, amostra com contraste de objeto gráfico
+      await page.locator("#sec-visao > summary").click();
+      let legendTexts = [];
+      let swatches = [];
+      for (const lens of LENSES) {
+        await page.locator(".grafo-lateral").getByLabel("Lente").selectOption(lens);
+        await page.locator(".grafo-lateral .legenda-faixas li").first().waitFor();
+        const legend = await indicators(page, {
+          scope: ".grafo-lateral .legenda",
+          text: ".legenda-faixas button:enabled .rot, .legenda-faixas button:enabled .n",
+          graphic: [[".legenda-faixas .amostra", "backgroundColor"]],
+          labelled: [".legenda-faixas button"],
+        });
+        check(`legenda ${lens}`, legend);
+        legendTexts = legendTexts.concat(legend.texts ?? []);
+        swatches = swatches.concat((legend.graphics ?? []).map((g) => ({ ...g, name: `${lens}: ${g.name}` })));
+      }
+
+      // fila de Revisão: item suspeito real com motivos e selos sintéticos dos três status
+      await page.goto(`${origin}/#/p/${project}/pending`);
+      await page.locator(".fila-item .motivo-tipo").first().waitFor();
+      const queue = await indicators(page, {
+        scope: ".pagina",
+        text: ".lista-meta .chip, .lista-meta .muted, .motivo-tipo, .motivos li",
+        graphic: [[".motivos li", "borderLeftColor"]],
+        probes: { host: ".fila-item .lista-meta", items: STATUS },
+        labelled: [".chip.status", ".motivo-tipo"],
+      });
+      check("fila de Revisão", queue);
+      const weakest = swatches.sort((a, b) => a.ratio - b.ratio)[0];
+      lines.push([label, f(min(inspector.texts)), f(min(inspector.graphics)), f(min(legendTexts)), f(min(swatches)), weakest ? weakest.name.replace(/ “.*$/, "") : "—",
+        f(min(queue.texts)), f(min(queue.graphics))].join(" | "));
+      await context.close();
+    }
+    console.log("Status e lentes (menor contraste) | Inspector texto | Inspector marca | Legenda texto | Amostra | Amostra mais fraca | Fila texto | Fila marca\n  " + lines.join("\n  "));
   }
 
   assert.deepEqual(failures, [], failures.join("\n"));

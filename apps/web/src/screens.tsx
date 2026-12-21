@@ -8,7 +8,7 @@ import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type { IconName } from "./components/Icon";
 import { Failure, Loading } from "./components/ui";
 import { T } from "./i18n";
-import type { Route } from "./router";
+import { parseHash, type Route } from "./router";
 import { ConfigView } from "./views/Config";
 import { ChangePage, ChangesIndex, SpecPage, SpecsIndex } from "./views/changes";
 import { HomeView } from "./views/home/HomeView";
@@ -21,9 +21,10 @@ import { TasksView, TaskView } from "./views/tasks";
  * Tela carregada sob demanda (PERF-01): o motor do Grafo (cytoscape) e o leitor de Canvas saem da entrada principal.
  * O service worker pré-carrega os pedaços como qualquer outro arquivo do build, então abrem offline. Sem `Suspense` de
  * propósito: o React 19 segura o conteúdo por pelo menos 300 ms depois de mostrar um fallback; aqui o mesmo
- * `<Loading/>` fica só até o módulo chegar, e uma falha (sem rede nem cópia) oferece tentar de novo.
+ * `<Loading/>` fica só até o módulo chegar, e uma falha (sem rede nem cópia) oferece tentar de novo. `preload` baixa o
+ * pedaço antes da primeira ida (ver `startScreenPreload`); uma falha ali fica calada e a tela tenta de novo ao abrir.
  */
-function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> & { preload: () => void } {
   let loaded: ComponentType<P> | undefined;
   let pending: Promise<ComponentType<P>> | undefined;
   const get = () =>
@@ -34,7 +35,7 @@ function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): Co
         throw error;
       },
     ));
-  return function LazyScreen(props: P) {
+  function LazyScreen(props: P) {
     const [Screen, setScreen] = useState(() => loaded);
     const [failed, setFailed] = useState(false);
     useEffect(() => {
@@ -54,11 +55,65 @@ function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): Co
         {failed ? <Failure error={new Error(navigator.onLine ? T.errors.client : T.errors.offline)} retry={() => setFailed(false)} /> : <Loading />}
       </div>
     );
-  };
+  }
+  return Object.assign(LazyScreen, { preload: () => void get().catch(() => {}) });
 }
 
 const GraphView = lazyScreen(() => import("./views/GraphView").then((m) => m.GraphView));
 const CanvasScreen = lazyScreen(() => import("./views/canvas").then((m) => m.CanvasScreen));
+const HEAVY: Record<string, () => void> = { graph: GraphView.preload, canvas: CanvasScreen.preload };
+
+/** Conexão que pediu economia de dados ou é 2G: nada de baixar o que a pessoa não pediu. */
+function frugal() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !!connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? "");
+}
+
+/**
+ * Pré-carga do Grafo e do Canvas (PERF-01) sem pesar na entrada: a entrada fria nunca pede os pedaços. Eles vêm
+ * 1. por intenção: ponteiro, foco ou toque num link para o Grafo/Canvas ou no grupo Explorar (`data-preload`),
+ *    mesmo com economia de dados, porque a pessoa está a um clique de abrir;
+ * 2. por ociosidade: depois do `load`, sem resposta da API a caminho (a tela atual primeiro) e com o navegador ocioso
+ *    (`requestIdleCallback`, ou um intervalo onde não houver). Nunca com economia de dados ou em 2G.
+ * Devolve a função que desfaz os dois.
+ */
+export function startScreenPreload(busy: () => boolean): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let idle: number | undefined;
+  const intent = (event: Event) => {
+    const target = event.target instanceof Element ? event.target.closest("a[href], [data-preload]") : null;
+    if (!target) return;
+    const link = target.getAttribute("href");
+    const views = target.getAttribute("data-preload")?.split(" ") ?? (link?.startsWith("#") ? [parseHash(link).view] : []);
+    for (const view of views) HEAVY[view]?.();
+  };
+  const events = ["pointerover", "focusin", "touchstart"] as const;
+  for (const name of events) document.addEventListener(name, intent, { passive: true });
+  const whenIdle = (run: () => void) => {
+    if ("requestIdleCallback" in window) idle = requestIdleCallback(run, { timeout: 3000 });
+    else timer = setTimeout(run, 1500);
+  };
+  let waits = 0;
+  const attempt = () => {
+    // a tela atual ainda espera a API: não disputar a rede com ela (no máximo ~10 s de espera)
+    if (busy() && waits++ < 40) {
+      timer = setTimeout(() => whenIdle(attempt), 250);
+      return;
+    }
+    for (const preload of Object.values(HEAVY)) preload();
+  };
+  const begin = () => whenIdle(attempt);
+  if (!frugal()) {
+    if (document.readyState === "complete") begin();
+    else window.addEventListener("load", begin, { once: true });
+  }
+  return () => {
+    for (const name of events) document.removeEventListener(name, intent);
+    window.removeEventListener("load", begin);
+    if (timer) clearTimeout(timer);
+    if (idle !== undefined) cancelIdleCallback(idle);
+  };
+}
 
 export interface ScreenProps {
   project: string;

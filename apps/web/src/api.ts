@@ -365,7 +365,8 @@ export interface HomeData {
 // ------------------------------------------------------------------ Roadmap (`/roadmap`, engine `Tx::roadmap`)
 
 /** Estados do ciclo de uma Change (valores do engine). */
-export type ChangeState = "rascunho" | "proposta" | "aprovada" | "em-implementacao" | "verificada" | "arquivada" | "cancelada";
+/** Três estados (mais `cancelada`, fora do trilho). Aprovação e verificação são registros na Change, não estados. */
+export type ChangeState = "proposta" | "em-implementacao" | "concluida" | "cancelada";
 
 export interface RoadmapPhase {
   id: string;
@@ -380,9 +381,9 @@ export interface RoadmapChange {
   dependencies: string[];
   /** inversa de `dependencies`, já devolvida pela rota (ordenada) */
   dependents: string[];
-  /** estado ainda não iniciado e todas as dependências arquivadas (regra do gate de `baak_change_iniciar`) */
+  /** proposta com todas as dependências concluídas (regra de `baak_change_start`) */
   ready: boolean;
-  /** dependências que existem e ainda não foram arquivadas */
+  /** dependências que existem e ainda não foram concluídas */
   blockedBy: string[];
   /** dependências que não existem no projeto */
   missingDependencies: string[];
@@ -596,11 +597,14 @@ export interface ChangeNext {
   author: string | null;
   approval: { revision: number; by: string; valid: boolean } | null;
   dependencies: string[];
-  action: "propose" | "approve" | "start" | "verify" | "archive" | "none";
-  /** a ação exige decisão humana expressa (aprovação, arquivamento) */
+  /** `start` (proposta → em implementação) ou `archive` (concluir e consolidar nas specs) */
+  action: "start" | "archive" | "none";
+  /** a ação exige decisão humana expressa */
   human: boolean;
   allowed: boolean;
   blockers: { code: string; message: string; items: string[] }[];
+  /** avisos que não bloqueiam: sem aprovação ou verificação registrada, tarefas pendentes, cenários sem evidência */
+  notes?: { code: string; message: string; items: string[] }[];
 }
 
 export type ChangeDiffKind = "adicionado" | "removido" | "alterado";
@@ -625,7 +629,7 @@ export interface SpecIndexEntry {
 }
 
 export interface SpecIndex {
-  /** quem tem a autoridade sobre as specs: baak, em-transicao ou nenhuma; ausente quando a rota não informa */
+  /** quem tem a autoridade sobre as specs: baak ou nenhuma (antes da primeira spec); ausente quando a rota não informa */
   authority: string | null;
   specs: SpecIndexEntry[];
 }
@@ -680,17 +684,23 @@ const str = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : 
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && isFinite(v) ? v : fallback);
 const strs = (v: unknown): string[] => arr(v).map((x) => str(x)).filter(Boolean);
 
+// estado nos dois formatos (rotas em inglês e engine) e nos nomes antigos de sete estados → um dos três de hoje
 const STATE_FROM_EN: Record<string, ChangeState> = {
-  draft: "rascunho",
+  draft: "proposta",
   proposed: "proposta",
-  approved: "aprovada",
+  approved: "proposta",
+  rascunho: "proposta",
+  aprovada: "proposta",
   "in-progress": "em-implementacao",
-  verified: "verificada",
-  archived: "arquivada",
+  verified: "em-implementacao",
+  verificada: "em-implementacao",
+  archived: "concluida",
+  done: "concluida",
+  arquivada: "concluida",
   cancelled: "cancelada",
 };
 
-/** Estado do ciclo de uma Change nos dois formatos (`in-progress` ou `em-implementacao`) → o do engine. */
+/** Estado do ciclo de uma Change em qualquer formato (`in-progress`, `em-implementacao`, `arquivada`) → o do engine. */
 export const changeState = (v: unknown): ChangeState => (STATE_FROM_EN[str(v)] ?? str(v)) as ChangeState;
 
 function phaseOf(v: unknown): ChangePhase | null {
@@ -725,7 +735,7 @@ export function changeEntry(raw: unknown): ChangeIndexEntry {
 }
 
 /** Estados do ciclo na ordem do viewer (usada quando a rota não devolve `states`). */
-const CYCLE_ORDER: ChangeState[] = ["rascunho", "proposta", "aprovada", "em-implementacao", "verificada", "arquivada", "cancelada"];
+const CYCLE_ORDER: ChangeState[] = ["proposta", "em-implementacao", "concluida", "cancelada"];
 
 /**
  * `GET /roadmap` (`Tx::roadmap`, `roadmap.json` do Python): aceita os campos em inglês da rota (`phases`, `title`,
@@ -735,7 +745,8 @@ export function roadmapData(raw: unknown): RoadmapData {
   const r = rec(raw);
   const totals = rec(pick(r, "totals", "totais"));
   const byState: Partial<Record<ChangeState, number>> = {};
-  for (const [k, v] of Object.entries(rec(pick(totals, "byState", "porEstado")))) byState[changeState(k)] = num(v);
+  // nomes antigos somam no estado novo (rascunho e aprovada contam como proposta)
+  for (const [k, v] of Object.entries(rec(pick(totals, "byState", "porEstado")))) byState[changeState(k)] = (byState[changeState(k)] ?? 0) + num(v);
   const phases = arr(pick(r, "phases", "fases")).map((p) => {
     const lane = rec(p);
     const id = str(lane.id) || "sem-fase";

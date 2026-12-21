@@ -68,7 +68,7 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_change_create",
-            "Creates a Change (state rascunho) and its canvas. Errors carry code, path and hint for every invalid field.",
+            "Creates a Change (state proposta) and its canvas. Errors carry code, path and hint for every invalid field.",
             confirmed(write_props(
                 json!({"contract": contract, "classifications": classifications, "canvas": {"type": "object"}, "simulate": {"type": "boolean"}}),
             )),
@@ -104,13 +104,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_change_validate",
-            "What is missing to propose or approve: problems with paths, conflicts and presentation.",
+            "What is missing in the contract and its presentation: problems with paths, conflicts and canvas.",
             json!({"id": id()}),
             &["id"],
         ),
         tool(
             "baak_change_simulate",
-            "How the specs would look if the Change were archived now (writes nothing).",
+            "How the specs would look if the Change were concluded now (writes nothing).",
             json!({"id": id()}),
             &["id"],
         ),
@@ -144,19 +144,19 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_change_propose",
-            "Moves to 'proposta' when the contract, classification and canvas are complete.",
+            "Checks that the contract, classification and canvas are complete. Every open Change is already 'proposta' (states: proposta, em-implementacao, concluida); nothing changes state.",
             write_props(json!({"id": id(), "revision": rev()})),
             &["id", "revision"],
         ),
         tool(
             "baak_change_approve",
-            "Records the HUMAN approval of the revision, obtained in the conversation. Only call it after a clear yes from the person; the agent does not approve.",
+            "Records the HUMAN approval of the revision, obtained in the conversation. Only call it after a clear yes from the person; the agent does not approve. The approval is a record shown as a label: it does not change the state nor gate any step.",
             confirmed(human(write_props(json!({"id": id(), "revision": rev()})))),
             &["id", "revision", "approvedBy", "confirmation"],
         ),
         tool(
             "baak_change_start",
-            "Starts implementing the approved revision (requires archived dependencies and no blocking conflict).",
+            "Starts the implementation (apply): proposta → em-implementacao. Approval is not required. Requires concluded dependencies and no blocking conflict.",
             write_props(json!({"id": id(), "revision": rev()})),
             &["id", "revision"],
         ),
@@ -186,13 +186,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_change_verify",
-            "Evaluates the conformance matrix; only verified with every task done and every scenario proved.",
+            "Evaluates the conformance matrix and records the verification (approved only with every task done and every scenario proved). A record shown as a label: it does not change the state nor gate concluding.",
             write_props(json!({"id": id(), "revision": rev()})),
             &["id", "revision"],
         ),
         tool(
             "baak_change_archive",
-            "Consolidates the deltas into the specs (one transaction); repeating it changes nothing.",
+            "Concludes the Change: em-implementacao → concluida, consolidating the deltas into the specs (one transaction); repeating it changes nothing. Approval, verification and pending tasks do not block; dependencies must be concluded and no conflict may block.",
             write_props(json!({"id": id(), "revision": rev()})),
             &["id"],
         ),

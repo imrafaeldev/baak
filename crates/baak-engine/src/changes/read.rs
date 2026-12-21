@@ -58,14 +58,20 @@ fn done(c: &Value, contract: &Value) -> usize {
         .count()
 }
 
+/// A verification record of the current revision (an open Change; a concluded one no longer depends on it).
+fn has_verification(st: &Value) -> bool {
+    s(st, "estado") == "em-implementacao"
+        && st.get("verificacao").is_some_and(|v| v.is_object() && v.get("hash") == st.get("hash"))
+}
+
 fn blocking(conflicts: &[Value]) -> usize {
     conflicts.iter().filter(|x| x["bloqueia"] == true).count()
 }
 
 impl Tx {
-    /// True when the Change is `verificada` but today's matrix no longer supports the verification.
+    /// True when a verification of the current revision is recorded but today's matrix no longer supports it.
     pub fn verification_outdated(&self, c: &Value) -> bool {
-        s(&c["estado"], "estado") == "verificada"
+        has_verification(&c["estado"])
             && conformance::matrix(&self.root, &c["contrato"], &c["estado"])["verificavel"] != true
     }
 
@@ -81,7 +87,8 @@ impl Tx {
         let mut out: Vec<(bool, String, String, Value)> = Vec::new();
         for c in all {
             let (contract, st) = (&c["contrato"], &c["estado"]);
-            if !states.is_empty() && !states.iter().any(|x| x == s(st, "estado")) {
+            // a filter with a legacy state name selects the state it became
+            if !states.is_empty() && !states.iter().any(|x| model::canonical_state(x) == s(st, "estado")) {
                 continue;
             }
             let caps: BTreeSet<&str> = arr(contract, "deltas")
@@ -368,23 +375,17 @@ impl Tx {
             "tarefas": {"total": arr(contract, "tarefas").len(), "concluidas": done(&c, contract)},
             "aprovacao": st.get("aprovacao").cloned().unwrap_or(Value::Null),
             "verificacao": st.get("verificacao").cloned().unwrap_or(Value::Null),
-            "verificacaoDesatualizada": s(st, "estado") == "verificada" && !verifiable,
+            "verificacaoDesatualizada": has_verification(st) && !verifiable,
             "bloqueios": blocking(&conflicts),
             "historico": history,
         }))
     }
 
-    /// Current capabilities with purpose and requirements, and who holds the authority over the specs.
+    /// Current capabilities with purpose and requirements, and who holds the authority over the specs: the baak is
+    /// the only normative source, so it is `baak` as soon as there is a spec and `nenhuma` before that.
     pub fn spec_index(&self) -> Result<Value> {
         let specs = self.read_specs()?;
-        let authority = self.read_registry("autoridade")?;
-        let who = if model::truthy(authority.get("ativo")) {
-            "baak"
-        } else if !specs.is_empty() {
-            "em-transicao"
-        } else {
-            "nenhuma"
-        };
+        let who = if specs.is_empty() { "nenhuma" } else { "baak" };
         let list: Vec<Value> = specs
             .iter()
             .map(|(cap, sp)| {

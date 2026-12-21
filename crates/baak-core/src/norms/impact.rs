@@ -17,13 +17,8 @@ use crate::{Graph, Source, Status, lifecycle, sources, text, time::Timestamp};
 pub const DEFAULT_DEPTH: i64 = 3;
 pub const MAX_DEPTH: i64 = 6;
 const MAX_ENTITIES: usize = 300;
-pub const ACTIVE: &[&str] = &[
-    "rascunho",
-    "proposta",
-    "aprovada",
-    "em-implementacao",
-    "verificada",
-];
+/// States that still compete for the specs (concluded and cancelled no longer do).
+pub const ACTIVE: &[&str] = &["proposta", "em-implementacao"];
 
 /// Relation type → directions in which a change propagates: (affected end, degree).
 fn directions(kind: &str) -> &'static [(&'static str, &'static str)] {
@@ -641,7 +636,7 @@ pub fn conflicts(
         state["revisao"].as_i64().unwrap_or(0),
     );
     if !ACTIVE.contains(&s(state, "estado")) {
-        return vec![]; // archived or cancelled no longer competes
+        return vec![]; // concluded or cancelled no longer competes
     }
     let mine = profile(contract);
     let mut out: Vec<Value> = Vec::new();
@@ -659,11 +654,12 @@ pub fn conflicts(
         });
         let id = identify(kind, target_ref, &me, who.as_ref());
         let (mut severity, mut message) = (severity.to_string(), message);
-        if other.is_some_and(|o| s(&o["estado"], "estado") == "rascunho")
+        // a Change that has not started yet does not block another one: the conflict is a warning until it starts
+        if other.is_some_and(|o| s(&o["estado"], "estado") == "proposta")
             && severity == "bloqueante"
         {
             severity = "aviso".into();
-            message.push_str(" (a outra Change ainda é rascunho)");
+            message.push_str(" (a outra Change ainda é proposta)");
         }
         let mut item = Map::new();
         item.insert("id".into(), id.clone().into());
@@ -761,7 +757,7 @@ pub fn conflicts(
             continue;
         }
         if depends(&deps, &me.0, &oid, &mut vec![]) || depends(&deps, &oid, &me.0, &mut vec![]) {
-            continue; // the order between them is declared: the dependent only moves after the other is archived
+            continue; // the order between them is declared: the dependent only moves after the other is concluded
         }
         let theirs = profile(&other["contrato"]);
         let mut common: Vec<&String> = mine

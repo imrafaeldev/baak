@@ -587,7 +587,7 @@
     const r = await obterJSON("specs/indice.json");
     if (n !== pedido) return;
     document.title = "Specs vigentes — baak";
-    const autoridade = { baak: ["O baak é a autoridade normativa.", "ok"], "em-transicao": ["Em transição: o cutover ainda não foi aprovado; o OpenSpec segue como autoridade.", "atencao"],
+    const autoridade = { baak: ["O baak é a autoridade normativa.", "ok"],
       nenhuma: ["Nenhuma especificação no baak ainda.", "info"] }[r.autoridade] || [r.autoridade, "info"];
     const porDominio = new Map();
     for (const s of r.specs) {

@@ -1,7 +1,7 @@
 # baak:propose — criar uma Change em TOON + Canvas
 
 Este fluxo só planeja. Não edite código nem specs e não comece a implementação na mesma resposta, mesmo que o pedido
-diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:apply`, depois da aprovação e num novo pedido.
+diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:apply`, num novo pedido.
 
 1. Entenda o pedido. Sem pedido claro, pergunte o que mudar, sem oferecer opções prontas. Ambiguidade que muda escopo,
    comportamento observável, compatibilidade ou critérios de aceite: pergunte antes de criar a Change. Detalhe menor:
@@ -29,11 +29,10 @@ diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:ap
 7. Apresentação: o canvas padrão já referencia todos os itens. Para explicar melhor, publique uma narrativa com
    `baak_change_publish_canvas` (`narrative`, com blocos comuns); a narrativa explica, não cria requisitos.
 8. `baak_change_validate` e trate `problemas` e `conflitos`. `baak_change_impact` para o impacto e as lacunas (o
-   validar não traz impacto). Depois, `baak_change_propose`.
+   validar não traz impacto). A Change já nasce `proposta`.
 9. Apresente ao usuário: objetivo, antes e depois, cenários, decisões e suposições, tarefas com nível e motivo,
-   impacto e lacunas, e a URL de `baak_change_open`. Pergunte se ele quer ajustar algo (inclusive níveis) ou aprovar
-   a revisão N. Se ele aprovar aqui mesmo, registre com `baak_change_approve` (`approvedBy` = a pessoa,
-   `confirmation` = a resposta dela). Nunca aprove por ele. Resposta a uma pergunta de design não é aprovação.
+   impacto e lacunas, e a URL de `baak_change_open`. Pergunte se ele quer ajustar algo (inclusive níveis). Não
+   peça aprovação: aprovação é só um registro e não é pré-requisito do `baak:apply`.
 10. Pare aqui. O próximo passo é `baak:apply`, quando o usuário pedir.
 
-Refinar é `baak_change_revise` com a `revision` atual; mudar o conteúdo invalida a aprovação anterior.
+Refinar é `baak_change_revise` com a `revision` atual; mudar o conteúdo apaga o registro de aprovação da revisão anterior.

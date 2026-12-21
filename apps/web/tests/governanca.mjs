@@ -29,7 +29,7 @@ const seed = (args, input) =>
     }).toString() || "null",
   );
 
-/** Contrato mínimo que passa na validação de proposta (um delta, um cenário e uma tarefa). */
+/** Contrato mínimo completo (um delta, um cenário e uma tarefa). */
 const contract = (id, titulo, dependencias = []) => ({
   esquema: 1, id, titulo, objetivo: "Fixture de governança", escopo: ["Teste"], naoObjetivos: ["Produção"], design: "Fixture",
   decisoes: [], dependencias,
@@ -39,21 +39,26 @@ const contract = (id, titulo, dependencias = []) => ({
   }],
   tarefas: [{ id: "t1", titulo: "Tarefa de teste", obrigatoria: true, depende: [], cenarios: [`teste/${id}#req#c1`], escopo: ["x"], criterios: ["y"] }],
 });
+/** Três estados: toda Change nasce `proposta`; `aprovada` só registra a aprovação (o estado continua proposta);
+ * `em-implementacao` inicia. */
 const change = (id, titulo, dependencias, until) => {
   seed(["change", "create", "--from", "-"], contract(id, titulo, dependencias));
-  if (until === "rascunho") return;
+  if (until === "nova") return;
   seed(["change", "classify", id, "t1", "--level", "simples", "--reason", "fixture", "--revision", "1"]);
-  seed(["change", "propose", id, "--revision", "1"]);
   if (until === "proposta") return;
-  seed(["change", "approve", id, "--revision", "1", "--approved-by", "Pessoa de teste", "--confirmation", "aprovo a revisão 1"]);
+  if (until === "aprovada") {
+    seed(["change", "approve", id, "--revision", "1", "--approved-by", "Pessoa de teste", "--confirmation", "aprovo a revisão 1"]);
+    return;
+  }
+  seed(["change", "start", id, "--revision", "1"]);
 };
 
 let server;
 let browser;
 const done = [];
 try {
-  // GOV-03: rascunho sem dependências, aprovada bloqueada por ele e proposta livre
-  change("gov-base", "Base em rascunho", [], "rascunho");
+  // GOV-03: base em implementação, proposta aprovada que aguarda a base e proposta livre
+  change("gov-base", "Base em implementação", [], "em-implementacao");
   change("gov-aprovada", "Aprovada que aguarda", ["gov-base"], "aprovada");
   change("gov-livre", "Proposta livre", [], "proposta");
 
@@ -78,36 +83,40 @@ try {
     await page.goto(`${roadmap}?vista=lista`);
     const list = page.getByRole("list", { name: "Changes em ordem de leitura" });
     await list.waitFor();
-    // o rótulo nunca diz "pronta": prontidão das dependências e estado de aprovação lado a lado
+    // o rótulo nunca diz "pronta": prontidão das dependências e estado lado a lado
     assert.equal(await page.getByText(/\bprontas?\b/i).count(), 0, "nenhum rótulo 'pronta'");
+    // só os três estados aparecem: nenhum rótulo de rascunho, aprovada, verificada ou arquivada
+    assert.equal(await list.getByText(/^(rascunho|aprovada|verificada|arquivada)$/).count(), 0, "sem estados antigos");
     const row = (id) => list.locator(`li[data-id="${id}"]`);
-    await row("gov-base").getByText("dependências atendidas").waitFor();
-    await row("gov-base").getByText("rascunho", { exact: true }).waitFor();
-    await row("gov-aprovada").getByText("aprovada", { exact: true }).waitFor();
-    assert.equal(await row("gov-aprovada").getByText("dependências atendidas").count(), 0, "aprovada bloqueada não aparece com dependências atendidas");
+    await row("gov-livre").getByText("dependências atendidas").waitFor();
+    await row("gov-livre").getByText("proposta", { exact: true }).waitFor();
+    await row("gov-base").getByText("implementação", { exact: true }).waitFor();
+    // a aprovação registrada não muda o estado: continua proposta, e aguarda a base
+    await row("gov-aprovada").getByText("proposta", { exact: true }).waitFor();
+    assert.equal(await row("gov-aprovada").getByText("dependências atendidas").count(), 0, "proposta bloqueada não aparece com dependências atendidas");
     await row("gov-aprovada").getByText("aguarda 1 Change").waitFor();
     // a ordem da lista é a da linha: a dependência antes da dependente
     const order = await list.locator("li").evaluateAll((lis) => lis.map((li) => li.dataset.id));
     assert.ok(order.indexOf("gov-base") < order.indexOf("gov-aprovada"), order.join());
-    await page.getByText(/2 com dependências atendidas/).waitFor();
+    await page.getByText(/1 com dependências atendidas/).waitFor();
 
     // o botão Detalhes, sempre visível, abre o detalhe com os dois eixos
     await row("gov-aprovada").getByRole("button", { name: "Detalhes de Aprovada que aguarda" }).click();
     const detail = page.locator(".rm-corpo > .rm-detalhe");
     await detail.getByRole("heading", { name: "Aprovada que aguarda" }).waitFor();
-    await detail.getByText("Aprovada, mas ainda não pode iniciar: há dependências não arquivadas.").waitFor();
-    await detail.getByText("Aguarda 1 de 1 dependências serem arquivadas.").waitFor();
+    await detail.getByText("Proposta, mas ainda não pode iniciar: há dependências não concluídas.").waitFor();
+    await detail.getByText("Aguarda 1 de 1 dependências serem concluídas.").waitFor();
     assert.equal(await row("gov-aprovada").getAttribute("aria-current"), "true");
-    await row("gov-base").getByRole("button", { name: /^Detalhes de/ }).click();
-    await detail.getByText(/Dependências atendidas: todas as dependências/).waitFor();
-    await detail.getByText("Rascunho: ainda precisa ser proposta e receber aprovação humana antes de iniciar.").waitFor();
     await row("gov-livre").getByRole("button", { name: /^Detalhes de/ }).click();
-    await detail.getByText("Proposta: aguarda a aprovação humana desta revisão antes de iniciar.").waitFor();
+    await detail.getByText(/Dependências atendidas: todas as dependências/).waitFor();
+    await detail.getByText("Proposta com dependências atendidas: pode iniciar a implementação.").waitFor();
+    await row("gov-base").getByRole("button", { name: /^Detalhes de/ }).click();
+    await detail.getByText("Em implementação.").waitFor();
 
     // revelar uma dependência fora do filtro limpa os filtros e avisa
-    await page.goto(`${roadmap}?vista=lista&estado=aprovada&m=gov-aprovada`);
-    await page.getByText("1 Change nos filtros.").waitFor();
-    await detail.getByRole("button", { name: /Base em rascunho/ }).click();
+    await page.goto(`${roadmap}?vista=lista&estado=proposta&m=gov-aprovada`);
+    await page.getByText("2 Changes nos filtros.").waitFor();
+    await detail.getByRole("button", { name: /Base em implementação/ }).click();
     await page.getByRole("status").filter({ hasText: "Os filtros foram limpos para mostrar gov-base, que estava fora deles." }).waitFor();
     assert.ok(!page.url().includes("estado="), page.url());
     await row("gov-base").waitFor();
@@ -122,7 +131,7 @@ try {
 
     // a linha continua disponível e usa os mesmos rótulos
     await page.getByRole("group", { name: "Forma de leitura do Roadmap" }).getByRole("button", { name: "Linha" }).click();
-    await page.locator('.rm-cartao[data-id="gov-base"]').getByText("dependências atendidas").waitFor();
+    await page.locator('.rm-cartao[data-id="gov-livre"]').getByText("dependências atendidas").waitFor();
     assert.equal(await page.getByRole("list", { name: "Changes em ordem de leitura" }).count(), 0);
     await context.close();
 
@@ -139,7 +148,7 @@ try {
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390), "sem rolagem horizontal a 390 px");
     await open.tap();
     const sheet = p.getByRole("dialog", { name: "Detalhes da Change" });
-    await sheet.getByText("Aprovada, mas ainda não pode iniciar: há dependências não arquivadas.").waitFor();
+    await sheet.getByText("Proposta, mas ainda não pode iniciar: há dependências não concluídas.").waitFor();
     await sheet.getByRole("link", { name: "Abrir a Change →" }).waitFor();
     await p.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
@@ -151,7 +160,7 @@ try {
     assert.ok(hb && hb.y + hb.height <= 844 && hb.width > 0, `alça visível na tela: ${JSON.stringify(hb)}`);
     assert.ok(await handle.locator(".rm-alca-txt").evaluate((el) => el.getBoundingClientRect().width > 20), "o texto da alça é visível");
     await handle.tap();
-    await sheet.getByText("Proposta: aguarda a aprovação humana desta revisão antes de iniciar.").waitFor();
+    await sheet.getByText("Proposta com dependências atendidas: pode iniciar a implementação.").waitFor();
     await phone.close();
 
     // movimento reduzido: a lista é o padrão, sem depender do "Assistir"
@@ -167,7 +176,7 @@ try {
     await c.getByRole("button", { name: "Assistir" }).waitFor();
     await calm.close();
   }
-  done.push("Roadmap separa dependências atendidas de aprovação, lista em ordem com Detalhes visível em 390 px e movimento reduzido sem playback");
+  done.push("Roadmap com três estados separa dependências atendidas do estado, lista em ordem com Detalhes visível em 390 px e movimento reduzido sem playback");
 
   // ------------------------------------------------------------------ GOV-01
   {
@@ -285,44 +294,53 @@ try {
   }
   done.push("Revisão com motivo e fonte na fila, comando da CLI com item e nota, status atualizado na mesma posição e conflito de revisão concorrente");
 
-  // GOV-02: o detalhe mostra somente o próximo passo da revisão visível.
+  // GOV-02: o detalhe mostra somente o próximo passo da revisão visível. Três estados: proposta inicia, em
+  // implementação conclui; aprovação, verificação, tarefas e evidências são avisos, nunca bloqueios.
   {
     const page = await browser.newPage({ serviceWorkers: "block" });
     const detail = `${origin}/#/p/${project}/changes/`;
     const next = page.getByRole("region", { name: "Próximo passo" });
-    await page.goto(detail + "gov-base");
-    await next.getByRole("heading", { name: "Propor esta revisão" }).waitFor();
-    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0, "rascunho sem classificação está bloqueado");
+    // proposta livre: iniciar está liberado sem aprovação; a falta dela é só um aviso
     await page.goto(detail + "gov-livre");
-    await next.getByText("Exige decisão humana expressa").waitFor();
+    await next.getByRole("heading", { name: "Iniciar a implementação" }).waitFor();
+    await next.getByText("Pré-condições atendidas").waitFor();
+    assert.equal(await next.getByText("Exige decisão humana expressa").count(), 0, "nenhum passo exige aprovação");
+    await next.getByText("Sem aprovação humana registrada para esta revisão").waitFor();
     await next.getByRole("button", { name: /Abrir no editor/ }).waitFor();
+    await next.getByText(/Contrato gov-livre · revisão 1 · [0-9a-f]{12} · criada por test/).waitFor();
+    assert.match(await next.locator(".ch-proximo-cli code").innerText(), /^baak change start 'gov-livre' --revision 1 /);
+    // aprovada que aguarda: a aprovação aparece como registro, e só a dependência bloqueia o início
     await page.goto(detail + "gov-aprovada");
-    await next.getByText("Dependências ainda não arquivadas").waitFor();
+    await next.getByText("Aprovada por Pessoa de teste na revisão 1").waitFor();
+    await next.getByText("Dependências ainda não concluídas").waitFor();
     assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0);
-    change("gov-revisada", "Revisão anterior", [], "rascunho");
+    // em implementação: concluir está liberado mesmo com tarefa pendente, sem evidência e sem verificação
+    await page.goto(detail + "gov-base");
+    await next.getByRole("heading", { name: "Concluir e consolidar nas specs" }).waitFor();
+    await next.getByText("Pré-condições atendidas").waitFor();
+    const notes = next.locator(".ch-proximo-avisos");
+    await notes.getByText(/Tarefas obrigatórias não concluídas/).waitFor();
+    await notes.getByText(/Cenários obrigatórios sem evidência aprovada/).waitFor();
+    await notes.getByText("Sem verificação registrada para esta revisão").waitFor();
+    await next.getByRole("button", { name: /Abrir no editor/ }).waitFor();
+    assert.match(await next.locator(".ch-proximo-cli code").innerText(), /^baak change archive 'gov-base' --revision 1 /);
+    // revisão histórica só leitura
+    change("gov-revisada", "Revisão anterior", [], "nova");
     seed(["change", "revise", "gov-revisada", "--revision", "1", "--from", "-"], contract("gov-revisada", "Revisão atual"));
     await page.goto(detail + "gov-revisada?rev=1");
     await next.getByText(/Revisão histórica \(r1\)/).waitFor();
     assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0);
     await next.getByRole("button", { name: "Ir para a revisão atual (r2)" }).click();
-    await next.getByRole("heading", { name: "Propor esta revisão" }).waitFor();
-    // contrato, revisão e autor no detalhe; a aprovação humana elegível traz o comando com a revisão esperada
-    await page.goto(detail + "gov-livre");
-    await next.getByText(/Contrato gov-livre · revisão 1 · [0-9a-f]{12} · criada por test/).waitFor();
-    assert.match(await next.locator(".ch-proximo-cli code").innerText(), /^baak change approve 'gov-livre' --revision 1 /);
+    await next.getByRole("heading", { name: "Iniciar a implementação" }).waitFor();
 
-    // cenário obrigatório sem evidência: verificar continua bloqueado e só se oferece como resolver
-    change("gov-exec", "Em implementação", [], "aprovada");
-    seed(["change", "start", "gov-exec", "--revision", "1"]);
-    seed(["change", "task", "gov-exec", "t1", "concluida", "--revision", "1"]);
+    // concluir pela CLI sem verificação consolida a spec; a Change fica concluída e sem próximo passo
+    change("gov-exec", "Concluída sem verificação", [], "em-implementacao");
+    const concluded = seed(["change", "archive", "gov-exec", "--revision", "1"]);
+    assert.equal(concluded.state, "concluida");
     await page.goto(detail + "gov-exec");
-    await next.getByRole("heading", { name: "Registrar evidências e verificar" }).waitFor();
-    await next.getByText("Cenários obrigatórios sem evidência aprovada").waitFor();
-    await next.getByText("Bloqueado: resolva antes de avançar").waitFor();
-    assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0, "verificar sem evidência não é oferecido");
-    const fixes = await next.locator(".ch-proximo-cli code").allInnerTexts();
-    assert.ok(fixes.length && fixes.every((c) => c.startsWith("baak change evidence 'gov-exec' --revision 1")), fixes.join("\n"));
-    assert.ok(!fixes.some((c) => /baak change verify/.test(c)), "a transição bloqueada não vira comando");
+    await next.getByText("Sem próximo passo: a Change está encerrada (concluída ou cancelada).").waitFor();
+    await page.locator(".ch-ciclo [aria-current=step] .ch-ciclo-rot").getByText("concluída", { exact: true }).waitFor();
+    assert.equal(await page.locator(".ch-ciclo li").count(), 3, "o ciclo tem três estados");
 
     // revisão concorrente: a página aberta na r1 não abre a aprovação depois que a r2 chegou
     change("gov-corrida", "Corrida de revisões", [], "proposta");
@@ -335,7 +353,8 @@ try {
     assert.equal(await next.getByRole("button", { name: /Abrir no editor/ }).count(), 0);
     await page.close();
 
-    // no editor, o Fluxo de Change só oferece as ações que o estado admite: rascunho nunca aprova nem arquiva
+    // no editor, o Fluxo de Change só oferece as ações que o estado admite: proposta só inicia (ou registra a
+    // aprovação); em implementação, tarefa, evidência, verificação e concluir
     const editing = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const ed = await editing.newPage();
     ed.on("pageerror", (e) => failures.push(e.message));
@@ -355,12 +374,11 @@ try {
       await record.selectOption(await option.first().getAttribute("value"));
       return dialog.getByLabel("Ação", { exact: true }).locator("option").allInnerTexts();
     };
-    assert.deepEqual(await options("gov-base"), ["Propor"]);
-    assert.deepEqual(await options("gov-livre"), ["Propor", "Registrar aprovação humana"]);
-    assert.deepEqual(await options("gov-exec"), ["Iniciar", "Atualizar tarefa", "Registrar evidência", "Verificar"]);
+    assert.deepEqual(await options("gov-livre"), ["Registrar aprovação humana", "Iniciar"]);
+    assert.deepEqual(await options("gov-base"), ["Registrar aprovação humana", "Atualizar tarefa", "Registrar evidência", "Registrar verificação", "Concluir e consolidar"]);
     await editing.close();
   }
-  done.push("Change com próximo passo por revisão: rascunho só propõe, aprovação humana com revisão esperada, histórica só leitura, revisão concorrente não abre a confirmação e cenário sem evidência bloqueado");
+  done.push("Change com próximo passo por revisão em três estados: proposta inicia sem aprovação, só dependência bloqueia, em implementação conclui com avisos (tarefas, evidência, verificação), concluir sem verificação consolida, histórica só leitura e revisão concorrente não abre a confirmação");
 
   assert.deepEqual(failures, [], "sem erros de página");
   console.log(`OK • governança: ${done.join("; ")}`);

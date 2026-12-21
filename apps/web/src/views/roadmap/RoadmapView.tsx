@@ -25,12 +25,9 @@ const PLAY_MS = 2600; // quanto cada Change fica em cena no modo "Assistir"
 const HINT_KEY = "baak.roadmap-dica";
 const READY = "ready";
 const STATE_COLOR: Record<string, string> = {
-  rascunho: "var(--atencao)",
   proposta: "var(--info)",
-  aprovada: "var(--ok)",
-  "em-implementacao": "var(--acento)",
-  verificada: "var(--ok)",
-  arquivada: "var(--ok)",
+  "em-implementacao": "var(--atencao)",
+  concluida: "var(--ok)",
   cancelada: "var(--texto-3)",
 };
 
@@ -322,14 +319,14 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
   const focus: RmChange | null = (previewId && line.byId.get(previewId)) || selected;
   const focusIndex = focus ? visible.indexOf(focus) : -1;
   const next = selected && index >= 0 ? (visible[index + 1] ?? null) : null;
-  const done = line.changes.filter((c) => c.state === "arquivada").length;
+  const done = line.changes.filter((c) => c.state === "concluida").length;
   const running = data.totals.byState["em-implementacao"] ?? 0;
   const filtered = isFiltered(filter);
   const revealed = revealedId && !filtered && selected?.id === revealedId ? R.revealed(shortId(revealedId)) : "";
   const status = line.cyclic.length ? R.cycles : visible.length === 0 ? R.noMatch : filtered ? R.inFilters(visible.length) : revealed;
   const phases = data.phases.filter((f) => f.changes.length);
   const filterOptions = [
-    { id: READY, label: R.readyFilter, count: data.totals.ready, color: STATE_COLOR.arquivada },
+    { id: READY, label: R.readyFilter, count: data.totals.ready, color: STATE_COLOR.concluida },
     ...states.map((s) => ({ id: s, label: changeStateLabel(s), count: data.totals.byState[s] ?? 0, color: STATE_COLOR[s] })),
   ];
   const setFilter = (ids: string[]) => {

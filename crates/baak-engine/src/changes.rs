@@ -1,9 +1,13 @@
 //! Operations on Changes: creation, optimistic revision, presentation, approval, execution, verification and
 //! consolidation (port of the legacy `normas/mudancas.py` and `normas/repo.py`).
 //!
-//! States: rascunho → proposta → aprovada → em-implementacao → verificada → arquivada (cancelada keeps the history).
-//! Changing the normative content creates a new revision and invalidates approval and verification; progress,
-//! evidence and classification are operational and keep the revision. Every write is one transaction of the project:
+//! States: proposta → em-implementacao → concluida (cancelada keeps the history). Approval and verification are
+//! records on the Change, shown as labels: they never gate a transition. Starting needs the dependencies concluded
+//! and no blocking conflict; concluding consolidates the deltas into the specs (so it also needs the consolidation to
+//! apply). Changes stored with the legacy seven states are read in the three-state lifecycle
+//! ([`model::canonical_state`]) and written back in it on the next write.
+//! Changing the normative content creates a new revision and clears the approval and verification records of the
+//! previous one; progress, evidence and classification are operational and keep the revision. Every write is one transaction of the project:
 //! the documents are committed together with the project revision, so concurrent writers retry on conflict.
 //!
 //! Documents keep the legacy layout (`specs/<cap>.toon`, `changes/<id>/{change.toon,estado.json,manifesto.json,
@@ -26,16 +30,8 @@ pub use read::{ReadOptions, SECTIONS};
 
 use crate::{Baak, MAX_ATTEMPTS, Result, WriteMeta, store_error};
 
-pub const STATES: &[&str] = &[
-    "rascunho",
-    "proposta",
-    "aprovada",
-    "em-implementacao",
-    "verificada",
-    "arquivada",
-    "cancelada",
-];
-pub const FINAL: &[&str] = &["arquivada", "cancelada"];
+pub const STATES: &[&str] = model::CHANGE_STATES;
+pub const FINAL: &[&str] = &["concluida", "cancelada"];
 const HISTORY_MAX: usize = 500;
 const NORM_KINDS: &[&str] = &["legacy/specs", "legacy/changes", "legacy/normativo"];
 type Reports = (Specs, Option<Value>, Option<Vec<Value>>, Option<Value>);
@@ -133,10 +129,10 @@ impl Tx {
                 .filter(|d| {
                     states
                         .get(d.as_str())
-                        .is_some_and(|status| *status != "arquivada")
+                        .is_some_and(|status| *status != "concluida")
                 })
                 .collect();
-            let ready = ["rascunho", "proposta", "aprovada"].contains(&status)
+            let ready = status == "proposta"
                 && missing.is_empty()
                 && blocked.is_empty();
             let mut dependents: Vec<&str> = changes
@@ -304,8 +300,15 @@ impl Tx {
                 "List them with baak_change_list",
             ));
         };
+        let mut state = self.json_doc(&format!("{p}/estado.json"))?;
+        if let Some(e) = state.get("estado").and_then(Value::as_str) {
+            let canonical = model::canonical_state(e);
+            if canonical != e {
+                state["estado"] = canonical.into();
+            }
+        }
         Ok(json!({
-            "contrato": contract, "estado": self.json_doc(&format!("{p}/estado.json"))?,
+            "contrato": contract, "estado": state,
             "canvas": self.json_doc(&format!("{p}/canvas.json"))?, "manifesto": self.json_doc(&format!("{p}/manifesto.json"))?,
         }))
     }
@@ -976,13 +979,13 @@ impl Tx {
             tasks.insert(s(t, "id").into(), self.new_task(info));
         }
         let mut state = json!({
-            "versao": 1, "id": cid, "estado": "rascunho", "revisao": 1, "hash": hash, "criadoEm": self.now, "criadoPor": self.by,
+            "versao": 1, "id": cid, "estado": "proposta", "revisao": 1, "hash": hash, "criadoEm": self.now, "criadoPor": self.by,
             "aprovacao": null, "verificacao": null, "consolidacao": null, "evidencias": [], "historico": [], "tarefas": tasks,
         });
         if let Some(Some(f)) = phase {
             state["fase"] = f;
         }
-        self.record(&mut state, "criar", vec![("para", "rascunho".into())]);
+        self.record(&mut state, "criar", vec![("para", "proposta".into())]);
         let mut c = json!({"contrato": contract, "estado": state, "canvas": null,
             "manifesto": {"revisoes": [{"revisao": 1, "hash": hash, "em": self.now, "por": self.by}]}});
         let canvas = input
@@ -1102,16 +1105,9 @@ impl Tx {
         }
         let mut state = c["estado"].take();
         if changed {
-            let to = if s(&state, "estado") == "rascunho"
-                || presentation_state(&json!({"canvas": c["canvas"], "estado": state})) != "atual"
-            {
-                "rascunho"
-            } else {
-                "proposta"
-            };
-            self.transition(
+            // a new revision keeps the state: approval and verification are records, not gates
+            self.record(
                 &mut state,
-                to,
                 operation,
                 vec![
                     ("nota", note.clone().into()),
@@ -1351,77 +1347,53 @@ impl Tx {
             })
         };
         let mut blockers: Vec<Value> = Vec::new();
+        // informational only: approval, verification, pending tasks and scenarios without evidence never block
+        let mut notes: Vec<Value> = Vec::new();
+        if !approval_valid && FINAL.iter().all(|f| *f != state) {
+            notes.push(blocker(
+                "APROVACAO_AUSENTE",
+                format!("revision {revision} has no human approval recorded"),
+                json!([]),
+            ));
+        }
         let (action, human) = match state {
-            "rascunho" => {
-                blockers.extend(self.problems_to_propose(&c)?.into_iter().map(|p| {
-                    blocker(s(&p, "code"), s(&p, "message").to_string(), json!([s(&p, "path")]))
-                }));
-                ("propose", false)
-            }
             "proposta" => {
-                blockers.extend(self.problems_to_propose(&c)?.into_iter().map(|p| {
-                    blocker(s(&p, "code"), s(&p, "message").to_string(), json!([s(&p, "path")]))
-                }));
-                blockers.extend(guard(self.require_no_blocking(&c, "approve")));
-                ("approve", true)
-            }
-            "aprovada" => {
-                if !approval_valid {
-                    blockers.push(blocker(
-                        "APROVACAO_AUSENTE",
-                        format!("revision {revision} has no valid human approval"),
-                        json!([]),
-                    ));
-                }
                 blockers.extend(guard(self.require_dependencies(&c)));
                 blockers.extend(guard(self.require_no_blocking(&c, "start the implementation")));
                 ("start", false)
             }
-            "em-implementacao" | "verificada" => {
+            "em-implementacao" => {
                 let m = conformance::matrix(&self.root, &c["contrato"], st);
-                let verified = state == "verificada"
-                    && st["verificacao"].get("hash") == st.get("hash")
-                    && m["verificavel"] == true;
-                if verified {
-                    if !approval_valid {
-                        blockers.push(blocker(
-                            "APROVACAO_AUSENTE",
-                            format!("revision {revision} has no valid human approval"),
-                            json!([]),
-                        ));
-                    }
-                    blockers.extend(guard(self.require_dependencies(&c)));
-                    blockers.extend(guard(self.require_no_blocking(&c, "archive")));
-                    let specs = self.read_specs()?;
-                    let (_, problems) = model::simulate(&specs, &c["contrato"], &self.now, &self.by);
-                    blockers.extend(guard(refuse(&problems)));
-                    ("archive", true)
-                } else {
-                    let tasks = strs(&m, "tarefasPendentes");
-                    if !tasks.is_empty() {
-                        blockers.push(blocker(
-                            "TAREFA_PENDENTE",
-                            format!("{} required task(s) not done", tasks.len()),
-                            json!(tasks),
-                        ));
-                    }
-                    let no_proof = strs(&m, "semProva");
-                    if !no_proof.is_empty() {
-                        blockers.push(blocker(
-                            "CENARIO_SEM_EVIDENCIA",
-                            format!("{} required scenario(s) without approved evidence", no_proof.len()),
-                            json!(no_proof),
-                        ));
-                    }
-                    if !approval_valid {
-                        blockers.push(blocker(
-                            "APROVACAO_AUSENTE",
-                            format!("revision {revision} has no valid human approval"),
-                            json!([]),
-                        ));
-                    }
-                    ("verify", false)
+                let tasks = strs(&m, "tarefasPendentes");
+                if !tasks.is_empty() {
+                    notes.push(blocker(
+                        "TAREFA_PENDENTE",
+                        format!("{} required task(s) not done", tasks.len()),
+                        json!(tasks),
+                    ));
                 }
+                let no_proof = strs(&m, "semProva");
+                if !no_proof.is_empty() {
+                    notes.push(blocker(
+                        "CENARIO_SEM_EVIDENCIA",
+                        format!("{} required scenario(s) without approved evidence", no_proof.len()),
+                        json!(no_proof),
+                    ));
+                }
+                if st["verificacao"].get("hash") != st.get("hash") {
+                    notes.push(blocker(
+                        "VERIFICACAO_AUSENTE",
+                        format!("revision {revision} has no verification recorded"),
+                        json!([]),
+                    ));
+                }
+                // concluding consolidates the deltas: the dependencies, the conflicts and the specs must allow it
+                blockers.extend(guard(self.require_dependencies(&c)));
+                blockers.extend(guard(self.require_no_blocking(&c, "conclude")));
+                let specs = self.read_specs()?;
+                let (_, problems) = model::simulate(&specs, &c["contrato"], &self.now, &self.by);
+                blockers.extend(guard(refuse(&problems)));
+                ("archive", false)
             }
             _ => ("none", false),
         };
@@ -1439,6 +1411,7 @@ impl Tx {
             "human": human,
             "allowed": action != "none" && blockers.is_empty(),
             "blockers": blockers,
+            "notes": notes,
         }))
     }
 
@@ -1493,22 +1466,18 @@ impl Tx {
         Ok(with(summary(&c, &[]), "changed", changed))
     }
 
+    /// Kept for compatibility: every open Change is already `proposta`; this only checks that the contract and its
+    /// presentation are complete (nothing is written).
     pub fn propose(&mut self, cid: &str, revision: Option<i64>) -> Result<Value> {
-        let mut c = self.read_change(cid)?;
-        require_state(&c, &["rascunho", "proposta"])?;
+        let c = self.read_change(cid)?;
+        require_state(&c, &["proposta"])?;
         require_revision(&c, revision)?;
         refuse(&self.problems_to_propose(&c)?)?;
-        if s(&c["estado"], "estado") != "proposta" {
-            let mut st = c["estado"].take();
-            self.transition(&mut st, "proposta", "propor", vec![]);
-            c["estado"] = st;
-            self.write_change(&mut c, false)?;
-            self.journal("propose", cid, Map::new());
-        }
-        Ok(summary(&c, &[]))
+        Ok(with(summary(&c, &[]), "alreadyProposed", true))
     }
 
     /// Records the human approval of this revision (obtained in the conversation; the agent only records it).
+    /// The approval is a record shown as a label: it never moves the Change nor gates any other operation.
     pub fn approve(
         &mut self,
         cid: &str,
@@ -1517,13 +1486,11 @@ impl Tx {
         confirmation: Option<&str>,
     ) -> Result<Value> {
         let mut c = self.read_change(cid)?;
-        require_state(&c, &["proposta", "aprovada"])?;
+        require_state(&c, &open_states())?;
         require_revision(&c, revision)?;
         let (name, phrase) =
             conformance::human_approval(approved_by, confirmation, &self.by, "aprovadoPor")?;
-        if s(&c["estado"], "estado") == "aprovada"
-            && c["estado"]["aprovacao"].get("hash") == c["estado"].get("hash")
-        {
+        if c["estado"]["aprovacao"].get("hash") == c["estado"].get("hash") {
             return Ok(with(
                 with(
                     summary(&c, &[]),
@@ -1534,19 +1501,12 @@ impl Tx {
                 true,
             ));
         }
-        refuse(&self.problems_to_propose(&c)?)?;
-        self.require_no_blocking(&c, "approve")?;
         c["estado"]["aprovacao"] = json!({
             "revisao": revision, "hash": c["estado"]["hash"], "aprovadoPor": name, "confirmacao": phrase, "registradoPor": self.by,
             "sessao": self.session, "em": self.now, "canvas": c["manifesto"]["canvas"]["conteudo"],
         });
         let mut st = c["estado"].take();
-        self.transition(
-            &mut st,
-            "aprovada",
-            "aprovar",
-            vec![("aprovadoPor", name.clone().into())],
-        );
+        self.record(&mut st, "aprovar", vec![("aprovadoPor", name.clone().into())]);
         c["estado"] = st;
         self.write_change(&mut c, false)?;
         self.journal(
@@ -1564,7 +1524,7 @@ impl Tx {
     fn require_dependencies(&self, c: &Value) -> Result<()> {
         let mut pending = Vec::new();
         for d in strs(&c["contrato"], "dependencias") {
-            if !self.exists(&d) || s(&self.read_change(&d)?["estado"], "estado") != "arquivada" {
+            if !self.exists(&d) || s(&self.read_change(&d)?["estado"], "estado") != "concluida" {
                 pending.push(d);
             }
         }
@@ -1572,7 +1532,7 @@ impl Tx {
             return Err(err(
                 "DEPENDENCIA_PENDENTE",
                 format!(
-                    "Changes this one depends on are not archived yet: {}",
+                    "Changes this one depends on are not concluded yet: {}",
                     pending.join(", ")
                 ),
                 "dependencias",
@@ -1582,11 +1542,12 @@ impl Tx {
         Ok(())
     }
 
+    /// Starts the implementation (apply): `proposta` → `em-implementacao`. Needs the dependencies concluded and no
+    /// blocking conflict; approval is not required (it stays a record).
     pub fn start(&mut self, cid: &str, revision: Option<i64>) -> Result<Value> {
         let mut c = self.read_change(cid)?;
-        require_state(&c, &["aprovada", "em-implementacao"])?;
+        require_state(&c, &["proposta", "em-implementacao"])?;
         require_revision(&c, revision)?;
-        require_approval(&c)?;
         self.require_dependencies(&c)?;
         self.require_no_blocking(&c, "start the implementation")?;
         if s(&c["estado"], "estado") != "em-implementacao" {
@@ -1599,19 +1560,13 @@ impl Tx {
         Ok(summary(&c, &[]))
     }
 
-    /// Execution requires an approved revision; touching a verified Change sends it back to implementation.
+    /// Execution happens in `em-implementacao`; touching the work clears a verification recorded before it.
     pub fn require_executing(&self, c: &mut Value, operation: &str) -> Result<()> {
-        require_state(c, &["em-implementacao", "verificada"])?;
-        require_approval(c)?;
-        if s(&c["estado"], "estado") == "verificada" {
+        require_state(c, &["em-implementacao"])?;
+        if truthy(c["estado"].get("verificacao")) {
             c["estado"]["verificacao"] = Value::Null;
             let mut st = c["estado"].take();
-            self.transition(
-                &mut st,
-                "em-implementacao",
-                operation,
-                vec![("nota", "verification invalidated".into())],
-            );
+            self.record(&mut st, operation, vec![("nota", "verification invalidated".into())]);
             c["estado"] = st;
         }
         Ok(())
@@ -1782,9 +1737,8 @@ impl Tx {
         executed: Option<&conformance::Executed>,
     ) -> Result<Value> {
         let mut c = self.read_change(cid)?;
-        require_state(&c, &["em-implementacao", "verificada"])?;
+        require_state(&c, &["em-implementacao"])?;
         require_revision(&c, revision)?;
-        require_approval(&c)?;
         let ev = conformance::build_evidence(
             &self.root,
             &c["contrato"],
@@ -1810,17 +1764,12 @@ impl Tx {
             ],
         );
         c["estado"] = st;
-        if s(&c["estado"], "estado") == "verificada"
+        if truthy(c["estado"].get("verificacao"))
             && conformance::matrix(&self.root, &c["contrato"], &c["estado"])["verificavel"] != true
         {
             c["estado"]["verificacao"] = Value::Null;
             let mut st = c["estado"].take();
-            self.transition(
-                &mut st,
-                "em-implementacao",
-                "evidencia",
-                vec![("nota", "verification invalidated".into())],
-            );
+            self.record(&mut st, "evidencia", vec![("nota", "verification invalidated".into())]);
             c["estado"] = st;
         }
         self.write_change(&mut c, false)?;
@@ -1832,46 +1781,28 @@ impl Tx {
         Ok(with(summary(&c, &[]), "evidence", ev))
     }
 
-    /// Evaluates the conformance matrix; only becomes `verificada` with tasks done and every scenario proved.
-    /// A failed verification is recorded and returned as `Ok(Err(..))` so the audit entry is committed.
+    /// Evaluates the conformance matrix and records the result (a label: it never moves the Change). Approved only
+    /// with every task done and every scenario proved; a failed verification is recorded and returned as
+    /// `Ok(Err(..))` so the audit entry is committed.
     pub fn verify(
         &mut self,
         cid: &str,
         revision: Option<i64>,
     ) -> Result<std::result::Result<Value, BaakError>> {
         let mut c = self.read_change(cid)?;
-        require_state(&c, &["em-implementacao", "verificada"])?;
+        require_state(&c, &["em-implementacao"])?;
         require_revision(&c, revision)?;
-        require_approval(&c)?;
         let m = conformance::matrix(&self.root, &c["contrato"], &c["estado"]);
         let ok = m["verificavel"] == true;
         let result = json!({"revisao": revision, "hash": c["estado"]["hash"], "em": self.now, "por": self.by, "sessao": self.session,
             "resumo": m["resumo"], "resultado": if ok { "aprovado" } else { "reprovado" }});
         let mut st = c["estado"].take();
-        if ok {
-            st["verificacao"] = result;
-            if s(&st, "estado") != "verificada" {
-                self.transition(&mut st, "verificada", "verificar", vec![]);
-            } else {
-                self.record(&mut st, "verificar", vec![("resultado", "aprovado".into())]);
-            }
-        } else {
-            st["verificacao"] = Value::Null;
-            if s(&st, "estado") == "verificada" {
-                self.transition(
-                    &mut st,
-                    "em-implementacao",
-                    "verificar",
-                    vec![("resultado", "reprovado".into())],
-                );
-            } else {
-                self.record(
-                    &mut st,
-                    "verificar",
-                    vec![("resultado", "reprovado".into())],
-                );
-            }
-        }
+        st["verificacao"] = if ok { result } else { Value::Null };
+        self.record(
+            &mut st,
+            "verificar",
+            vec![("resultado", if ok { "aprovado" } else { "reprovado" }.into())],
+        );
         c["estado"] = st;
         self.write_change(&mut c, false)?;
         self.journal(
@@ -1914,14 +1845,16 @@ impl Tx {
         )))
     }
 
-    /// Consolidates the deltas into the specs in one transaction; repeating the same archive changes nothing.
+    /// Concludes the Change: `em-implementacao` → `concluida`, consolidating the deltas into the specs in one
+    /// transaction (repeating it changes nothing). Approval, verification and pending tasks do not gate it; the
+    /// dependencies must be concluded, no conflict may block and the consolidation must apply to the current specs.
     pub fn archive(
         &mut self,
         cid: &str,
         revision: Option<i64>,
     ) -> Result<std::result::Result<Value, BaakError>> {
         let mut c = self.read_change(cid)?;
-        if s(&c["estado"], "estado") == "arquivada" {
+        if s(&c["estado"], "estado") == "concluida" {
             return Ok(Ok(with(
                 with(
                     summary(&c, &[]),
@@ -1932,46 +1865,10 @@ impl Tx {
                 true,
             )));
         }
-        require_state(&c, &["verificada"])?;
+        require_state(&c, &["em-implementacao"])?;
         require_revision(&c, revision)?;
-        require_approval(&c)?;
-        if c["estado"]["verificacao"].get("hash") != c["estado"].get("hash") {
-            return Err(err(
-                "VERIFICACAO_AUSENTE",
-                "there is no valid verification of this revision",
-                "verificacao",
-                "",
-            ));
-        }
-        let m = conformance::matrix(&self.root, &c["contrato"], &c["estado"]);
-        if m["verificavel"] != true {
-            c["estado"]["verificacao"] = Value::Null;
-            let mut st = c["estado"].take();
-            self.transition(
-                &mut st,
-                "em-implementacao",
-                "arquivar",
-                vec![("nota", "the verification stopped holding".into())],
-            );
-            c["estado"] = st;
-            self.write_change(&mut c, false)?;
-            let mut what = strs(&m, "semProva");
-            if what.is_empty() {
-                what = strs(&m, "tarefasPendentes");
-            }
-            return Ok(Err(err(
-                "VERIFICACAO_REPROVADA",
-                format!(
-                    "the verification stopped holding (a source or evidence changed): {}",
-                    what.join(", ")
-                ),
-                "conformidade",
-                "Verify again before archiving",
-            )
-            .with("matrix", m)));
-        }
         self.require_dependencies(&c)?;
-        self.require_no_blocking(&c, "archive")?;
+        self.require_no_blocking(&c, "conclude")?;
         let specs = self.read_specs()?;
         let (new, problems) = model::simulate(&specs, &c["contrato"], &self.now, &self.by);
         refuse(&problems)?;
@@ -2022,7 +1919,7 @@ impl Tx {
             .collect();
         c["estado"]["consolidacao"] = json!({"em": self.now, "por": self.by, "sessao": self.session, "revisao": revision, "antes": before, "specs": spec_revs});
         let mut st = c["estado"].take();
-        self.transition(&mut st, "arquivada", "arquivar", vec![]);
+        self.transition(&mut st, "concluida", "concluir", vec![]);
         c["estado"] = st;
         self.write_change(&mut c, false)?;
         self.journal("archive", cid, Map::new());
@@ -2051,7 +1948,7 @@ impl Tx {
             &STATES
                 .iter()
                 .copied()
-                .filter(|e| *e != "arquivada")
+                .filter(|e| *e != "concluida")
                 .collect::<Vec<_>>(),
         )?;
         self.require_no_secret(&json!({"motivo": reason}), "reason")?;

@@ -22,6 +22,8 @@ pub struct Setup {
     pub pending_harnesses: Vec<String>,
     #[serde(default)]
     pub active_database: Option<StoredDatabase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -163,6 +165,9 @@ impl SetupStore {
         let _lock = self.config.lock()?;
         self.recover_locked()?;
         let previous = self.read_locked()?;
+        if setup.language.is_none() {
+            setup.language = previous.as_ref().and_then(|old| old.language.clone());
+        }
         let current_setup = previous.as_ref().map_or(0, |s| s.revision);
         let mut data = self.config.read()?;
         if current_setup != expected_setup || data.revision != expected_profiles {
@@ -387,6 +392,7 @@ mod tests {
             database_token: None,
             pending_harnesses: Vec::new(),
             active_database: None,
+            language: None,
         };
         assert!(store.read().unwrap().is_none());
         assert_eq!(store.save(0, setup()).unwrap(), 1);
@@ -430,6 +436,7 @@ mod tests {
                             database_token: None,
                             pending_harnesses: Vec::new(),
                             active_database: None,
+                            language: None,
                         },
                     )
                 })
@@ -470,6 +477,7 @@ mod tests {
             database_token: None,
             pending_harnesses: Vec::new(),
             active_database: None,
+            language: None,
         };
         store.save(0, previous).unwrap();
         let before = std::fs::read_to_string(store.path()).unwrap();
@@ -502,6 +510,7 @@ mod tests {
             database_token: None,
             pending_harnesses: Vec::new(),
             active_database: None,
+            language: None,
         };
         store.commit(0, 0, setup(), &Map::new(), &path).unwrap();
         assert!(store.read().unwrap().unwrap().complete);
@@ -540,6 +549,7 @@ mod tests {
                     database_token: None,
                     pending_harnesses: Vec::new(),
                     active_database: None,
+                    language: None,
                 },
             )
             .unwrap_err();
@@ -559,6 +569,7 @@ mod tests {
             database_token: None,
             pending_harnesses: Vec::new(),
             active_database: None,
+            language: None,
         };
         let mut profiles = Map::new();
         profiles.insert(
@@ -594,6 +605,7 @@ mod tests {
                     database_token: None,
                     pending_harnesses: Vec::new(),
                     active_database: None,
+                    language: None,
                 },
                 &profiles,
                 &path,
@@ -629,6 +641,7 @@ mod tests {
                     database_token: None,
                     pending_harnesses: Vec::new(),
                     active_database: None,
+                    language: None,
                 },
             )
             .unwrap();
@@ -650,6 +663,7 @@ mod tests {
                     database_token: None,
                     pending_harnesses: Vec::new(),
                     active_database: None,
+                    language: None,
                 },
                 &profiles,
                 &path,
@@ -686,6 +700,7 @@ mod tests {
                     database_token: None,
                     pending_harnesses: Vec::new(),
                     active_database: None,
+                    language: None,
                 },
                 &profiles,
                 &path,

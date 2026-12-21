@@ -7,11 +7,13 @@
 
 /* ---------------------------------------------------------------- tons por estado */
 .ch-pagina [data-estado], .ch-pagina [data-tom] { --c: var(--borda-forte); --c-fundo: var(--sup-2); }
-.ch-pagina [data-estado="rascunho"], .ch-pagina [data-tom="atencao"] { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
+.ch-pagina [data-tom="atencao"] { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
 .ch-pagina [data-estado="proposta"], .ch-pagina [data-tom="info"] { --c: var(--info); --c-fundo: var(--info-fundo); }
-.ch-pagina [data-estado="aprovada"], .ch-pagina [data-estado="verificada"], .ch-pagina [data-tom="ok"] { --c: var(--ok); --c-fundo: var(--ok-fundo); }
-.ch-pagina [data-estado="em-implementacao"] { --c: var(--acento); --c-fundo: var(--acento-fundo); }
-.ch-pagina [data-estado="arquivada"], .ch-pagina [data-estado="cancelada"], .ch-pagina [data-tom="neutro"] { --c: var(--st-obsoleto); --c-fundo: var(--sup-2); }
+.ch-pagina [data-tom="ok"] { --c: var(--ok); --c-fundo: var(--ok-fundo); }
+/* proposta (azul) → implementação (âmbar) → concluída (verde): os três estados se distinguem em todos os temas */
+.ch-pagina [data-estado="em-implementacao"] { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
+.ch-pagina [data-estado="concluida"] { --c: var(--ok); --c-fundo: var(--ok-fundo); }
+.ch-pagina [data-estado="cancelada"], .ch-pagina [data-tom="neutro"] { --c: var(--st-obsoleto); --c-fundo: var(--sup-2); }
 .ch-pagina [data-tom="perigo"] { --c: var(--perigo); --c-fundo: var(--perigo-fundo); }
 
 /* ---------------------------------------------------------------- base da página */
@@ -77,7 +79,10 @@
   box-shadow: inset 0 3px 0 var(--c); transition: background var(--dur), border-color var(--dur); }
 .ch-pagina .ch-pipeline button:hover:not(:disabled) { background: var(--sup-2); border-color: var(--borda-forte); }
 .ch-pagina .ch-pipeline button[aria-pressed="true"] { background: var(--c-fundo); border-color: var(--c); }
-.ch-pagina .ch-pipeline button:disabled { opacity: .5; cursor: default; }
+.ch-pagina .ch-pipeline button:disabled { opacity: 1; cursor: default; border-style: dashed; background: transparent;
+  box-shadow: inset 0 3px 0 var(--borda); }
+.ch-pagina .ch-pipeline button:disabled .ch-fase-num { color: var(--texto-3); font-weight: 600; }
+.ch-pagina .ch-pipeline button:disabled :is(.ch-fase-rot, .ch-fase-sentido) { color: var(--texto-2); }
 .ch-fase-num { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ch-fase-rot { font-weight: 600; font-size: 14px; }
 .ch-fase-sentido { color: var(--texto); font-size: 12px; line-height: 1.3; }
@@ -133,7 +138,9 @@
 
 .ch-explorador { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px; align-items: start; }
 .ch-contexto-lista { grid-column: 1 / -1; border-bottom: 1px solid var(--borda); }
-.ch-contexto-lista summary { width: fit-content; padding: 6px 0; color: var(--texto-2); font-size: 14px; cursor: pointer; }
+.ch-contexto-lista summary { width: fit-content; max-width: 100%; padding: 6px 0; color: var(--texto-2); font-size: 14px; cursor: pointer; }
+.ch-resumo-digest { margin-left: 12px; color: var(--texto-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ch-contexto-lista[open] .ch-resumo-digest { display: none; }
 .ch-contexto-lista .ch-pipeline { margin: 12px 0; }
 .ch-explorador .ch-controles { margin-top: 0; }
 .ch-explorador .ch-campo-busca { min-width: 0; flex-basis: 160px; }
@@ -214,7 +221,7 @@
 [data-tom="ok"] .ch-anel { background: conic-gradient(var(--ok) calc(var(--p) * 1%), var(--sup-3) 0); }
 
 /* ---------------------------------------------------------------- ciclo de vida (detalhe) */
-.ch-ciclo { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 20px 0 4px; padding: 0; list-style: none; }
+.ch-ciclo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 20px 0 4px; padding: 0; list-style: none; }
 .ch-ciclo li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .ch-ciclo li::before { content: ""; position: absolute; top: 7px; right: 50%; width: 100%; height: 2px; background: var(--borda-forte); z-index: 0; }
 .ch-ciclo li:first-child::before { display: none; }
@@ -462,10 +469,114 @@
 .ch-proximo-acao[data-liberada="0"] { border-left-color: var(--atencao); background: var(--atencao-fundo); }
 .ch-proximo-acao .selo { justify-self: start; }
 .ch-proximo-estado { font-weight: 600; }
-.ch-proximo-bloqueios ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
-.ch-proximo-bloqueios li { overflow-wrap: anywhere; }
+.ch-proximo-bloqueios ul, .ch-proximo-avisos ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+.ch-proximo-bloqueios li, .ch-proximo-avisos li { overflow-wrap: anywhere; }
+.ch-proximo-avisos { color: var(--texto-2); }
 .ch-proximo-canais { display: grid; gap: 4px; justify-items: start; }
 .ch-proximo-canais button { min-height: 44px; }
 .ch-proximo-cli { display: grid; gap: 6px; }
 .ch-proximo-comando { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
 .ch-proximo-comando pre { flex: 1 1 320px; margin: 0; padding: 8px; overflow: auto; border-radius: var(--raio-p); background: var(--sup-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- lista de Changes: indicadores, controles, linhas e prévia */
+/* indicador que filtra (com alerta): o mesmo desenho do estático, com estado pressionado visível */
+.ch-pagina .ch-kpi-botao { align-items: flex-start; min-height: 0; padding: 12px 14px; text-align: left; font: inherit; color: var(--texto);
+  cursor: pointer; transition: background var(--dur); }
+.ch-pagina:is([data-rota="changes"]) .ch-kpi-botao:hover { background: var(--sup-2); }
+.ch-pagina:is([data-rota="changes"]) .ch-kpi-botao[aria-pressed="true"] { background: var(--c-fundo); box-shadow: inset 3px 0 0 var(--c); }
+.ch-pagina:is([data-rota="changes"]) .ch-kpi-botao .ch-kpi-rotulo { text-decoration: underline dotted var(--texto-3); text-underline-offset: 3px; }
+
+/* controles em uma linha; a contagem e o "limpar" ganham linha própria logo acima dos grupos */
+.ch-explorador .ch-controles { margin-bottom: 8px; }
+.ch-explorador .ch-campo-busca { flex-basis: 200px; max-width: none; }
+.ch-campo label { display: flex; align-items: center; gap: 8px; }
+.ch-atalho { padding: 0 5px; border: 1px solid var(--borda); border-radius: 4px; background: var(--sup-2); color: var(--texto-3);
+  font-family: var(--fonte-mono); font-size: 11px; font-weight: 400; line-height: 16px; }
+@media (hover: none) { .ch-atalho, .ch-previa-teclas { display: none; } }
+.ch-situacao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 32px; margin: 0 0 14px; }
+.ch-explorador .ch-situacao .ch-contagem { margin: 0; line-height: 1.4; }
+.ch-pagina .ch-filtro-ativo { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px;
+  border-color: var(--atencao); background: var(--atencao-fundo); font-size: 13px; }
+.ch-pagina .ch-limpar { font-size: 13px; }
+.ch-ordem { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--texto-2); font-size: 13px; }
+.ch-ordem label { font-weight: 600; }
+.ch-pagina .ch-ordem select { min-height: 32px; font-size: 13px; }
+.ch-vazio { display: grid; justify-items: start; gap: 8px; padding: 20px; border: 1px dashed var(--borda); border-radius: var(--raio); }
+.ch-vazio p { margin: 0; }
+.ch-vazio-dica { color: var(--texto-2); font-size: 14px; }
+
+/* cabeçalho de grupo recolhível: o cabeçalho inteiro é o botão */
+.ch-grupo > h2 { margin-bottom: 10px; }
+.ch-pagina .ch-grupo-alternar { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 36px; padding: 2px 4px;
+  margin: 0 -4px; border: 0; border-radius: var(--raio-p); background: transparent; font: inherit; font-size: 16px; text-align: left; }
+.ch-pagina .ch-grupo-alternar:hover { background: var(--sup-2); }
+.ch-grupo-seta { width: 7px; height: 7px; margin: 0 2px 0 4px; border-right: 1.5px solid var(--texto-3); border-bottom: 1.5px solid var(--texto-3);
+  transform: rotate(45deg) translate(-2px, -2px); transition: transform var(--dur); }
+.ch-grupo-alternar[aria-expanded="false"] .ch-grupo-seta { transform: rotate(-45deg); }
+.ch-grupo:has(.ch-grupo-alternar[aria-expanded="false"]) { margin-bottom: 14px; }
+.ch-lista[hidden] { display: none; }
+
+/* linha: destaque da busca, onde casou, fase e quando mudou */
+/* mesmo destaque da Busca (.pb-trecho mark) */
+.ch-cartao mark { background: transparent; color: var(--texto); font-weight: 650; box-shadow: inset 0 -2px 0 var(--azul); }
+.ch-cartao-casou { display: flex; gap: 6px; min-width: 0; color: var(--texto-2); font-size: 13px; line-height: 1.4; }
+.ch-cartao-trecho { min-width: 0; }
+.ch-cartao-casou code { overflow-wrap: anywhere; }
+.ch-cartao-campo { flex: none; color: var(--texto-3); }
+.ch-cartao-campo::after { content: ":"; }
+.ch-cartao-fase { padding: 0 8px; border-radius: 999px; border: 1px solid var(--borda); background: var(--sup-2); color: var(--texto-2); line-height: 20px; }
+.ch-cartao-quando { margin-left: auto; color: var(--texto-3); white-space: nowrap; }
+.ch-grupos-changes .ch-cartao-pe { padding-right: 4px; }
+/* linha aberta na prévia: barra de acento à esquerda, além do fundo (não depende só da cor do fundo) */
+.ch-grupos-changes .ch-cartao:has(a[aria-expanded="true"]) { box-shadow: inset 3px 0 0 var(--acento); }
+.ch-grupos-changes .ch-cartao:has(a[aria-expanded="true"]) h3 a { font-weight: 700; }
+
+/* prévia: posição, Anterior/Próxima, copiar id, tarefas restantes, capacidades em selos */
+.ch-previa-pos { color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.ch-previa-acoes { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.ch-pagina .ch-previa-acoes button { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.ch-previa .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.ch-pagina .ch-previa .ch-copiar { min-height: 26px; padding: 0 8px; font-size: 12px; background: transparent; }
+.ch-abrir { gap: 6px; }
+.ch-previa-falta, .ch-previa-exato { display: block; margin-top: 2px; color: var(--texto-3); font-size: 12px; }
+.ch-previa-caps { grid-column: 1 / -1; }
+.ch-previa-caps .ch-caps { margin-top: 2px; font-size: 13px; }
+
+/* prévia vazia: atalhos úteis em vez de um painel em branco */
+.ch-previa-vazia { align-content: start; gap: 0; }
+.ch-previa-sugestoes, .ch-previa-teclas { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--borda); }
+.ch-previa-vazia h3 { margin: 0; font-size: 14px; }
+.ch-previa-vazia .ch-previa-dica { margin: 2px 0 0; color: var(--texto-3); font-size: 13px; }
+.ch-previa-sugestoes ul { display: grid; gap: 2px; margin: 8px 0 0; padding: 0; list-style: none; }
+.ch-previa-sugestoes li { display: grid; gap: 4px; padding: 8px 10px;
+  margin: 0 -10px; border-radius: var(--raio-p); }
+.ch-previa-sugestoes li:hover { background: var(--sup-2); }
+.ch-previa-sugestoes a { color: var(--texto); font-weight: 600; text-decoration: none; }
+.ch-previa-sugestoes a:hover { text-decoration: underline; text-decoration-color: var(--acento); }
+.ch-previa .ch-atalho-meta { margin: 0; }
+.ch-atalho-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--texto-3); font-size: 12px; }
+.ch-atalho-meta .ch-progresso progress { width: 56px; }
+.ch-previa-teclas dl { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; font-size: 13px; color: var(--texto-2); }
+.ch-previa-teclas dl > div { display: flex; align-items: center; gap: 6px; }
+.ch-previa-teclas dd { margin: 0; }
+
+@media (max-width: 760px) {
+  .ch-pagina .ch-limpar { min-height: 44px; }
+  .ch-cartao-quando { margin-left: 0; }
+  .ch-pagina .ch-grupo-alternar { min-height: 44px; }
+  .ch-pagina .ch-previa-acoes button { min-height: 44px; }
+}
+
+/* três estados no pipeline da lista */
+.ch-pipeline-etapas ol { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ch-pagina .ch-pipeline-etapas button { min-height: 76px; }
+.ch-pipeline-etapas .ch-fase-sentido { color: var(--texto-2); }
+@media (max-width: 900px) { .ch-pipeline-etapas ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ch-pipeline-etapas li:nth-child(4)::before { display: none; } }
+@media (max-width: 760px) { .ch-contexto-lista .ch-pipeline-etapas ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .ch-ciclo { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; overflow: visible; } }
+/* linha da lista: barra curta e quando, numa linha só (o % fica na prévia) */
+.ch-grupos-changes .ch-cartao-pe { gap: 6px 12px; flex-wrap: nowrap; min-width: 0; }
+.ch-grupos-changes .ch-cartao-pe .ch-pct { display: none; }
+.ch-grupos-changes .ch-cartao-pe .ch-progresso progress { width: 56px; }
+.ch-grupos-changes .ch-cartao-pe > * { flex: none; }
+.ch-grupos-changes .ch-cartao-pe:has(.selo) { flex-wrap: wrap; }

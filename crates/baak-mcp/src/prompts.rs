@@ -45,7 +45,7 @@ const FLOWS: [(&str, &str, &str); 5] = [
     ),
     (
         "baak-apply",
-        "Implementa a Change aprovada, delegando por nível",
+        "Implementa a Change, delegando por nível",
         include_str!("../../baak-cli/assets/skill/fluxos/apply.md"),
     ),
     (
@@ -55,7 +55,7 @@ const FLOWS: [(&str, &str, &str); 5] = [
     ),
     (
         "baak-archive",
-        "Consolida a Change verificada",
+        "Conclui a Change e consolida nas specs",
         include_str!("../../baak-cli/assets/skill/fluxos/archive.md"),
     ),
 ];

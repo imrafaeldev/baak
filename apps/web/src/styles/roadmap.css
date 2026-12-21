@@ -8,10 +8,9 @@
 .rm-raiz :is(button, a, [tabindex]):focus-visible, .rm-detalhe :is(button, a):focus-visible { outline: 2px solid var(--foco); outline-offset: 4px; }
 .rm-raiz ::selection { background: var(--acento); color: var(--texto-inverso); }
 .rm-raiz [data-estado], .rm-detalhe [data-estado] { --c: var(--texto-3); --c-fundo: var(--sup-2); }
-.rm-raiz [data-estado="rascunho"], .rm-detalhe [data-estado="rascunho"] { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
 .rm-raiz [data-estado="proposta"], .rm-detalhe [data-estado="proposta"] { --c: var(--info); --c-fundo: var(--info-fundo); }
-.rm-raiz [data-estado="aprovada"], .rm-raiz [data-estado="verificada"], .rm-raiz [data-estado="arquivada"], .rm-detalhe [data-estado="aprovada"], .rm-detalhe [data-estado="verificada"], .rm-detalhe [data-estado="arquivada"] { --c: var(--ok); --c-fundo: var(--ok-fundo); }
-.rm-raiz [data-estado="em-implementacao"], .rm-detalhe [data-estado="em-implementacao"] { --c: var(--acento); --c-fundo: var(--acento-fundo); }
+.rm-raiz [data-estado="concluida"], .rm-detalhe [data-estado="concluida"] { --c: var(--ok); --c-fundo: var(--ok-fundo); }
+.rm-raiz [data-estado="em-implementacao"], .rm-detalhe [data-estado="em-implementacao"] { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
 .rm-raiz [data-estado="neutro"], .rm-detalhe [data-estado="neutro"] { --c: var(--acento); }
 
 /* abas de Trabalho acima da luz ambiente, que é fixa */
@@ -81,7 +80,7 @@
 /* O segmento é um eixo de leitura, não uma dependência entre vizinhos. */
 .rm-item::before { content: ""; position: absolute; top: 169px; left: 110px; width: 100%; height: 2px; background: color-mix(in srgb, var(--borda-forte) 80%, transparent); transform-origin: left; }
 .rm-item:last-child::before { display: none; }
-.rm-item[data-estado="arquivada"]::before { background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 70%, transparent)); box-shadow: 0 0 12px color-mix(in srgb, var(--ok) 55%, transparent); }
+.rm-item[data-estado="concluida"]::before { background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 70%, transparent)); box-shadow: 0 0 12px color-mix(in srgb, var(--ok) 55%, transparent); }
 .rm-com-foco .rm-item::before { opacity: .55; }
 /* marcador de capítulo (início de uma fase na linha) */
 .rm-marco { position: absolute; top: 4px; left: 8px; right: 8px; z-index: 1; display: block; padding-left: 10px; border-left: 1px solid color-mix(in srgb, var(--texto-3) 60%, transparent); color: var(--texto-2); font-size: 11px; font-weight: 600; letter-spacing: .14em; line-height: 1.5; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
@@ -99,7 +98,7 @@
 .rm-no { position: absolute; top: 160px; left: calc(50% - 10px); width: 20px; height: 20px; border: 2px solid var(--c); border-radius: 50%; background: var(--sup-0); z-index: 2;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 12%, transparent), 0 0 16px color-mix(in srgb, var(--c) 35%, transparent);
   transition: transform 420ms cubic-bezier(.16, 1, .3, 1), background-color 300ms, box-shadow 300ms; }
-.rm-cartao[data-estado="arquivada"] .rm-no { background: var(--ok); }
+.rm-cartao[data-estado="concluida"] .rm-no { background: var(--ok); }
 .rm-cartao[data-estado="em-implementacao"] .rm-no { background: var(--acento); }
 .rm-cartao:hover .rm-no { transform: scale(1.35); box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 18%, transparent), 0 0 26px color-mix(in srgb, var(--c) 60%, transparent); }
 .rm-cartao:hover .rm-titulo { color: var(--acento); }

@@ -64,46 +64,50 @@ pub async fn bootstrap(
     Ok(())
 }
 
-fn prompt(label: &str) -> Result<String> {
+fn prompt(label: &str, locale: baak_core::locale::Locale) -> Result<String> {
     eprint!("{label}");
     io::stderr().flush()?;
     let mut value = String::new();
     if io::stdin().read_line(&mut value)? == 0 {
-        bail!("configuração cancelada");
+        bail!(if locale == baak_core::locale::Locale::English { "setup cancelled" } else { "configuração cancelada" });
     }
     Ok(value.trim().to_string())
 }
 
 pub async fn run(existing_url: Option<&str>) -> Result<()> {
-    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
-        bail!("o wizard precisa de um terminal interativo; use --web para o painel local");
-    }
     let env = HarnessEnv::from_process();
     let setup_store = SetupStore::new(env.clone());
     let config = ConfigStore::new(env);
     let previous = setup_store.read()?;
+    let language = std::env::var("BAAK_LANG").ok();
+    let locale = baak_core::locale::Locale::resolve(None, language.as_deref(), previous.as_ref().and_then(|s| s.language.as_deref()));
+    let tr = |pt: &'static str, en: &'static str| if locale == baak_core::locale::Locale::English { en } else { pt };
+    if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
+        bail!(tr("o wizard precisa de um terminal interativo; use --web para o painel local", "the wizard requires an interactive terminal; use --web for the local panel"));
+    }
     let revision = previous.as_ref().map_or(0, |s| s.revision);
     let profile_revision = config.read()?.revision;
     let directory = std::env::current_dir()?;
-    eprintln!("Configuração inicial do Baak. Nada será salvo até a confirmação.");
+    eprintln!("{}", tr("Configuração inicial do Baak. Nada será salvo até a confirmação.", "Baak initial setup. Nothing will be saved until confirmation."));
     if previous.is_none() {
         eprintln!(
-            "Instalações anteriores podem ter um banco configurado no host; confira-o antes de continuar."
+            "{}", tr("Instalações anteriores podem ter um banco configurado no host; confira-o antes de continuar.", "Earlier installations may already have a database configured on this host; check before continuing.")
         );
     }
     eprintln!(
-        "Credenciais são armazenadas em {} com permissão privada (0600).",
+        "{} {} (0600).", tr("Credenciais são armazenadas em", "Credentials are stored privately in"),
         setup_store.path().display()
     );
     eprintln!(
-        "Não há migração automática de dados. Variáveis de ambiente e argumentos explícitos têm precedência."
+        "{}", tr("Não há migração automática de dados. Variáveis de ambiente e argumentos explícitos têm precedência.", "Data is not migrated automatically. Environment variables and explicit arguments take precedence.")
     );
-    eprintln!("Para aplicar um harness, os cinco papéis precisam ter perfis válidos.");
+    eprintln!("{}", tr("Para aplicar um harness, os cinco papéis precisam ter perfis válidos.", "All five roles need valid profiles to apply a harness."));
     eprintln!(
-        "Para Turso ou PostgreSQL, informe a URL em BAAK_SETUP_DATABASE_URL e, para Turso, o token em BAAK_SETUP_DATABASE_TOKEN."
+        "{}", tr("Para Turso ou PostgreSQL, informe a URL em BAAK_SETUP_DATABASE_URL e, para Turso, o token em BAAK_SETUP_DATABASE_TOKEN.", "For Turso or PostgreSQL, set BAAK_SETUP_DATABASE_URL and, for Turso, BAAK_SETUP_DATABASE_TOKEN.")
     );
-    eprintln!("Etapa 1 de 3 — Banco de dados");
-    let kind = prompt("Banco [manter/sqlite/turso/postgres/neon/supabase]: ")?;
+    eprintln!("{}", tr("Etapa 1 de 3 — Banco de dados", "Step 1 of 3 — Database"));
+    let kind = prompt(tr("Banco [manter/sqlite/turso/postgres/neon/supabase]: ", "Database [keep/sqlite/turso/postgres/neon/supabase]: "), locale)?;
+    let kind = if kind == "keep" { "manter".to_string() } else { kind };
     let (url, token) = match kind.as_str() {
         "manter" if previous.is_some() || existing_url.is_some() => (
             existing_url
@@ -113,18 +117,18 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
             previous.as_ref().and_then(|s| s.database_token.clone()),
         ),
         "" | "manter" => {
-            bail!("escolha um banco; configuração anterior não pôde ser identificada com segurança")
+            bail!(tr("escolha um banco; configuração anterior não pôde ser identificada com segurança", "choose a database; the previous configuration could not be identified safely"))
         }
         "sqlite" => {
-            let path = prompt("Caminho SQLite: ")?;
+            let path = prompt(tr("Caminho SQLite: ", "SQLite path: "), locale)?;
             if path.is_empty() {
-                bail!("informe o caminho SQLite");
+                bail!(tr("informe o caminho SQLite", "enter the SQLite path"));
             }
             (format!("sqlite:{path}"), None)
         }
         "turso" | "postgres" | "neon" | "supabase" => {
             let url = std::env::var("BAAK_SETUP_DATABASE_URL")
-                .context("defina BAAK_SETUP_DATABASE_URL sem expor o valor no comando")?;
+                .context(tr("defina BAAK_SETUP_DATABASE_URL sem expor o valor no comando", "set BAAK_SETUP_DATABASE_URL without exposing the value on the command line"))?;
             let valid = if kind == "turso" {
                 ["libsql://", "turso://", "https://"]
                     .iter()
@@ -133,12 +137,12 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
                 url.starts_with("postgres://") || url.starts_with("postgresql://")
             };
             if !valid {
-                bail!("a URL não corresponde ao tipo de banco escolhido");
+                bail!(tr("a URL não corresponde ao tipo de banco escolhido", "the URL does not match the selected database type"));
             }
             if matches!(kind.as_str(), "neon" | "supabase")
                 && !baak_store::postgres_tls_required(&url)
             {
-                bail!("Neon e Supabase exigem sslmode=require, verify-ca ou verify-full na URL");
+                bail!(tr("Neon e Supabase exigem sslmode=require, verify-ca ou verify-full na URL", "Neon and Supabase require sslmode=require, verify-ca, or verify-full in the URL"));
             }
             (
                 url,
@@ -147,7 +151,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
                     .filter(|s| !s.is_empty()),
             )
         }
-        _ => bail!("tipo de banco desconhecido"),
+        _ => bail!(tr("tipo de banco desconhecido", "unknown database type")),
     };
     baak_store::test_connection(
         &url,
@@ -160,31 +164,32 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
     .map_err(|error| {
         let message = match error {
             baak_store::StoreError::Connection(message) => message,
-            _ => "teste de banco falhou; confira endereço, credenciais, TLS e rede",
+            _ => tr("teste de banco falhou; confira endereço, credenciais, TLS e rede", "database test failed; check the address, credentials, TLS, and network"),
         };
         anyhow::anyhow!(message)
     })?;
     eprintln!(
-        "Teste de banco concluído. Para SQLite novo, a pasta foi verificada; o arquivo será criado no próximo uso."
+        "{}", tr("Teste de banco concluído. Para SQLite novo, a pasta foi verificada; o arquivo será criado no próximo uso.", "Database test complete. For a new SQLite database, the directory was checked and the file will be created on first use.")
     );
-    eprintln!("Etapa 2 de 3 — Perfis dos agentes");
+    eprintln!("{}", tr("Etapa 2 de 3 — Perfis dos agentes", "Step 2 of 3 — Agent profiles"));
     let mut profiles = Map::new();
     for harness in HARNESSES {
-        if prompt(&format!("Configurar perfis de {harness}? [s/N] "))?.to_lowercase() != "s" {
+        let answer = prompt(&format!("{} {harness}? {}", tr("Configurar perfis de", "Configure profiles for"), tr("[s/N] ", "[y/N] ")), locale)?.to_lowercase();
+        if answer != "s" && !(locale == baak_core::locale::Locale::English && answer == "y") {
             continue;
         }
         let mut roles = Map::new();
         for role in ROLES {
             let model = prompt(&format!(
-                "  {role}: provedor/modelo (vazio mantém o atual): "
-            ))?;
+                "  {role}: {}", tr("provedor/modelo (vazio mantém o atual): ", "provider/model (leave empty to keep the current value): ")
+            ), locale)?;
             if model.is_empty() {
                 continue;
             }
             let Some((provider, model)) = model.split_once('/') else {
-                bail!("use provedor/modelo");
+                bail!(tr("use provedor/modelo", "use provider/model"));
             };
-            let effort = prompt("  esforço/variante (vazio se não aplicável): ")?;
+            let effort = prompt(tr("  esforço/variante (vazio se não aplicável): ", "  effort/variant (leave empty if not applicable): "), locale)?;
             roles.insert(
                 role.into(),
                 json!({"provedor": provider, "modelo": model, "esforco": effort}),
@@ -197,7 +202,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
     let reports = setup_store.validate_profiles(&profiles, &directory)?;
     for (harness, report) in &reports {
         if report["valido"] != true {
-            bail!("perfil inválido para {harness}: {}", report["problemas"]);
+            bail!("{} {harness}: {}", tr("perfil inválido para", "invalid profile for"), report["problemas"]);
         }
         if let Some(warnings) = report["avisos"].as_array() {
             for warning in warnings {
@@ -218,10 +223,13 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
     } else {
         "SQLite"
     };
-    eprintln!("Etapa 3 de 3 — Revisão e conclusão");
+    eprintln!("{}", tr("Etapa 3 de 3 — Revisão e conclusão", "Step 3 of 3 — Review and finish"));
     eprintln!(
-        "Banco selecionado: {backend}. Serão atualizados {} perfil(is); os dados não serão migrados.",
-        profiles.len()
+        "{} {backend}. {} {} {}",
+        tr("Banco selecionado:", "Selected database:"),
+        profiles.len(),
+        tr("perfil(is) serão atualizados;", "profile(s) will be updated;"),
+        tr("os dados não serão migrados.", "data will not be migrated.")
     );
     for (harness, roles) in &profiles {
         if let Some(roles) = roles.as_object() {
@@ -236,10 +244,11 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
         }
     }
     if url == ":memory:" || url == "sqlite::memory:" {
-        eprintln!("Atenção: o banco em memória é temporário e seus dados serão perdidos ao sair.");
+        eprintln!("{}", tr("Atenção: o banco em memória é temporário e seus dados serão perdidos ao sair.", "The in-memory database is temporary and its data will be lost on exit."));
     }
-    if prompt("Confirmar? [s/N] ")?.to_lowercase() != "s" {
-        eprintln!("Configuração cancelada.");
+    let answer = prompt(tr("Confirmar? [s/N] ", "Confirm? [y/N] "), locale)?.to_lowercase();
+    if answer != "s" && !(locale == baak_core::locale::Locale::English && answer == "y") {
+        eprintln!("{}", tr("Configuração cancelada.", "Setup cancelled."));
         return Ok(());
     }
     setup_store.commit(
@@ -252,13 +261,14 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
             database_token: token,
             pending_harnesses: Vec::new(),
             active_database: None,
+            language: Some(locale.tag().to_string()),
         },
         &profiles,
         &directory,
     )?;
     let state = setup_store.read()?.expect("setup was saved");
     if state.complete {
-        eprintln!("Configuração concluída.");
+        eprintln!("{}", tr("Configuração concluída.", "Setup complete."));
     } else {
         use baak_engine::harness::adapters::{Adapters, Scope};
         use baak_engine::harness::texts::Texts;
@@ -266,7 +276,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
         for harness in &state.pending_harnesses {
             match adapters.preview(harness, None, Scope::User, Some(&directory)) {
                 Ok(plan) => {
-                    eprintln!("{harness}: destino {}", plan.destination);
+                    eprintln!("{harness}: {} {}", tr("destino", "destination"), plan.destination);
                     for file in &plan.files {
                         eprintln!("  {} {}", file.action, file.file);
                         if !file.diff.is_empty() {
@@ -274,10 +284,11 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
                         }
                     }
                     if !plan.conflicts.is_empty() {
-                        eprintln!("Conflitos não serão substituídos; revise-os pelo painel.");
+                        eprintln!("{}", tr("Conflitos não serão substituídos; revise-os pelo painel.", "Conflicts will not be overwritten; review them in the panel."));
                         continue;
                     }
-                    if prompt("Aplicar este plano? [s/N] ")?.to_lowercase() == "s" {
+                    let answer = prompt(tr("Aplicar este plano? [s/N] ", "Apply this plan? [y/N] "), locale)?.to_lowercase();
+                    if answer == "s" || (locale == baak_core::locale::Locale::English && answer == "y") {
                         if let Err(error) = adapters.apply(
                             harness,
                             None,
@@ -286,7 +297,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
                             Some(&plan.plan),
                             false,
                         ) {
-                            eprintln!("Não foi possível aplicar {harness}: {error}");
+                            eprintln!("{} {harness}: {error}", tr("Não foi possível aplicar", "Could not apply"));
                         }
                     }
                 }
@@ -294,9 +305,9 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
             }
         }
         match setup_store.finish(&adapters, &directory) {
-            Ok(()) => eprintln!("Configuração concluída."),
+            Ok(()) => eprintln!("{}", tr("Configuração concluída.", "Setup complete.")),
             Err(_) => eprintln!(
-                "Setup pendente. Reabra `baak wizard --web` para completar e aplicar os perfis: {}.",
+                "{} {}.", tr("Setup pendente. Reabra `baak wizard --web` para completar e aplicar os perfis:", "Setup is pending. Reopen `baak wizard --web` to complete and apply the profiles:"),
                 state.pending_harnesses.join(", ")
             ),
         }

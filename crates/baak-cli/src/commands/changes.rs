@@ -21,7 +21,7 @@ pub enum Cmd {
         #[command(subcommand)]
         command: SpecCommand,
     },
-    /// Changes: proposals, approval, execution, conformance and archive.
+    /// Changes: three states (proposta → em-implementacao → concluida); approval and verification are records.
     Change {
         #[command(subcommand)]
         command: ChangeCommand,
@@ -80,7 +80,7 @@ pub enum ChangeCommand {
         #[arg(long, alias = "estado")]
         state: Vec<String>,
     },
-    /// Creates a Change (state rascunho) and its canvas from a change.toon or JSON.
+    /// Creates a Change (state proposta) and its canvas from a change.toon or JSON.
     #[command(alias = "criar")]
     Create {
         #[command(flatten)]
@@ -155,7 +155,7 @@ pub enum ChangeCommand {
     /// What is missing to propose (exits 1 when it is not ready).
     #[command(alias = "validar")]
     Validate { id: String },
-    /// How the specs would look if the Change were archived now.
+    /// How the specs would look if the Change were concluded now.
     #[command(alias = "simular")]
     Simulate { id: String },
     /// Conflicts with the baseline and between active Changes.
@@ -179,10 +179,10 @@ pub enum ChangeCommand {
         #[command(flatten)]
         write: WriteArgs,
     },
-    /// Moves to 'proposta'.
+    /// Checks that the contract, classification and canvas are complete (every open Change is already 'proposta').
     #[command(alias = "propor")]
     Propose(IdRev),
-    /// Records the HUMAN approval of the revision (only after a clear yes from the person).
+    /// Records the HUMAN approval of the revision (only after a clear yes from the person); a record, not a gate.
     #[command(alias = "aprovar")]
     Approve {
         #[command(flatten)]
@@ -190,7 +190,7 @@ pub enum ChangeCommand {
         #[command(flatten)]
         human: Human,
     },
-    /// Starts implementing the approved revision.
+    /// Starts the implementation: proposta → em-implementacao (dependencies concluded, no blocking conflict).
     #[command(alias = "iniciar")]
     Start(IdRev),
     /// Progress of a task.
@@ -242,11 +242,13 @@ pub enum ChangeCommand {
     /// Records the evidence of a scenario; --run executes the test and records its result.
     #[command(alias = "evidencia")]
     Evidence(EvidenceArgs),
-    /// Evaluates the conformance: verified only with every task done and every scenario proved.
+    /// Records the conformance verification (approved only with every task done and every scenario proved); a record,
+    /// not a gate.
     #[command(alias = "verificar")]
     Verify(IdRev),
-    /// Consolidates the deltas into the specs (one transaction; repeating it changes nothing).
-    #[command(alias = "arquivar")]
+    /// Concludes the Change: em-implementacao → concluida, consolidating the deltas into the specs (one transaction;
+    /// repeating it changes nothing).
+    #[command(alias = "arquivar", alias = "concluir", alias = "conclude")]
     Archive(IdRev),
     /// Cancels the Change keeping its history.
     #[command(alias = "cancelar")]
@@ -540,7 +542,7 @@ async fn change(ctx: &Ctx, p: &str, command: ChangeCommand) -> Result<()> {
         ChangeCommand::Validate { id } => {
             let report = baak.changes_read(p, |tx| tx.validate(&id)).await?;
             let ready = report["ready"] == json!(true)
-                || matches!(report["state"].as_str(), Some("arquivada" | "cancelada"));
+                || matches!(report["state"].as_str(), Some("concluida" | "cancelada"));
             print(report)?;
             if ready { Ok(()) } else { failed() }
         }

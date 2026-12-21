@@ -714,15 +714,11 @@ mod tests {
         baak.changes_write("p", &meta, false, |tx| tx.create(&input("a"), false))
             .await
             .unwrap();
-        // draft: the only step is to propose; never approve nor archive
+        // a new Change is `proposta`: the next step is to start, and the missing approval is only a note
         let next = baak.change_next("p", "gov").await.unwrap();
-        assert_eq!(next["action"], "propose");
+        assert_eq!((next["state"].as_str(), next["action"].as_str(), next["human"].as_bool(), next["allowed"].as_bool()), (Some("proposta"), Some("start"), Some(false), Some(true)));
         assert_eq!(next["author"], "tester");
-        baak.changes_write("p", &meta, false, |tx| tx.propose("gov", Some(1)))
-            .await
-            .unwrap();
-        let next = baak.change_next("p", "gov").await.unwrap();
-        assert_eq!((next["action"].as_str(), next["human"].as_bool(), next["allowed"].as_bool()), (Some("approve"), Some(true), Some(true)));
+        assert!(next["notes"].as_array().unwrap().iter().any(|n| n["code"] == "APROVACAO_AUSENTE"));
         let view = baak.change_next("p", "gov").await.unwrap();
         let base = json!({"revision": 1, "hash": view["hash"], "state": "proposta"});
         // a new revision arrives before the approval prepared on revision 1 is sent
@@ -733,20 +729,83 @@ mod tests {
             "patch":{"command":"approve","approvedBy":"Pessoa","confirmation":"aprovo a revisão 1"}});
         assert_eq!(apply(&baak, "p", approve, &meta).await.unwrap_err().code, "CONFLICT");
         let next = baak.change_next("p", "gov").await.unwrap();
-        assert_eq!(next["revision"], 2);
+        assert_eq!((next["revision"].as_i64(), next["state"].as_str()), (Some(2), Some("proposta")));
         assert!(next["approval"].is_null());
-        baak.changes_write("p", &meta, false, |tx| {
-            tx.publish_canvas("gov", Some(2), None, None)?;
-            tx.propose("gov", Some(2))?;
-            tx.approve("gov", Some(2), Some("Pessoa"), Some("aprovo a revisão 2"))?;
-            tx.start("gov", Some(2))
-        })
-        .await
-        .unwrap();
+        // the approval is a record: it keeps the state
+        let approved = baak
+            .changes_write("p", &meta, false, |tx| tx.approve("gov", Some(2), Some("Pessoa"), Some("aprovo a revisão 2")))
+            .await
+            .unwrap();
+        assert_eq!(approved["state"], "proposta");
+        baak.changes_write("p", &meta, false, |tx| tx.start("gov", Some(2)))
+            .await
+            .unwrap();
+        // in implementation the next step is to conclude; missing evidence and verification are notes, not blockers
         let next = baak.change_next("p", "gov").await.unwrap();
-        assert_eq!(next["action"], "verify");
-        assert_eq!(next["allowed"], false);
-        assert!(next["blockers"].as_array().unwrap().iter().any(|b| b["code"] == "CENARIO_SEM_EVIDENCIA"));
+        assert_eq!((next["action"].as_str(), next["allowed"].as_bool()), (Some("archive"), Some(true)));
+        assert!(next["blockers"].as_array().unwrap().is_empty());
+        let notes = next["notes"].as_array().unwrap();
+        assert!(notes.iter().any(|n| n["code"] == "CENARIO_SEM_EVIDENCIA"));
+        assert!(notes.iter().any(|n| n["code"] == "VERIFICACAO_AUSENTE"));
+        assert!(!notes.iter().any(|n| n["code"] == "APROVACAO_AUSENTE"));
+    }
+    /// Three states: a Change starts without approval and concludes without verification, consolidating the specs.
+    #[tokio::test]
+    async fn three_state_lifecycle_without_gates() {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &Default::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store.clone());
+        let meta = WriteMeta {
+            by: Some("tester".into()),
+            ..Default::default()
+        };
+        let input = baak_engine::changes::ChangeInput {
+            contract: json!({"esquema":1,"id":"gov","titulo":"Gov","objetivo":"a","escopo":["x"],"naoObjetivos":["y"],
+            "design":"d","decisoes":[],"deltas":[{"id":"d1","capacidade":"teste/gov","operacao":"adicionar","requisito":"req",
+            "nome":"Req","conteudo":{"enunciado":"O sistema DEVE testar.","cenarios":[{"id":"c1","nome":"c1","obrigatorio":true,
+            "passos":["WHEN algo","THEN outra coisa"]}],"nos":[],"fontes":[],"depende":[]}}],
+            "tarefas":[{"id":"t1","titulo":"T","obrigatoria":true,"depende":[],"cenarios":["teste/gov#req#c1"],"escopo":["x"],"criterios":["y"]}]}),
+            canvas: None,
+            classifications: json!({"t1":{"nivel":"simples","justificativa":"teste"}}),
+            note: None,
+        };
+        let created = baak
+            .changes_write("p", &meta, false, |tx| tx.create(&input, false))
+            .await
+            .unwrap();
+        assert_eq!(created["state"], "proposta");
+        let started = baak
+            .changes_write("p", &meta, false, |tx| tx.start("gov", Some(1)))
+            .await
+            .unwrap();
+        assert_eq!(started["state"], "em-implementacao");
+        // no implicit approval is recorded: approval stays whatever a person recorded
+        let next = baak.change_next("p", "gov").await.unwrap();
+        assert!(next["approval"].is_null());
+        // repeating apply is safe
+        baak.changes_write("p", &meta, false, |tx| tx.start("gov", Some(1)))
+            .await
+            .unwrap();
+        // concluding with the task pending and no verification still consolidates the requirement
+        let done = baak
+            .changes_write("p", &meta, false, |tx| tx.archive("gov", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(done["state"], "concluida");
+        let spec = baak
+            .changes_read("p", |tx| tx.read_spec("teste/gov"))
+            .await
+            .unwrap();
+        assert!(spec.is_some(), "the requirement is in the specs in force");
+        // concluded is final: it does not start again and cannot be cancelled
+        let again = baak.changes_write("p", &meta, false, |tx| tx.start("gov", Some(1))).await;
+        assert_eq!(again.unwrap_err().code, "TRANSICAO_INVALIDA");
     }
     #[test]
     fn mutations_require_origin_and_header() {

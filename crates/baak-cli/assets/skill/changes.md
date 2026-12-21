@@ -55,21 +55,28 @@ Pode ser enviado em JSON com os mesmos campos. Regras:
 
 ## Ciclo
 
-`rascunho → proposta → aprovada → em-implementacao → verificada → arquivada` (ou `cancelada`, com histórico).
+Três estados: `proposta → em-implementacao → concluida` (ou `cancelada`, com histórico). Changes gravadas com os
+nomes antigos (rascunho, aprovada, verificada, arquivada) são lidas no estado novo correspondente.
 
-- Mudar o contrato cria uma revisão e **invalida** aprovação e verificação. Progresso, evidências e nível das tarefas
-  são operacionais e não mudam a revisão.
-- **Aprovação é humana.** Pergunte ao usuário na própria conversa; só com um sim claro registre `approvedBy` (a
-  pessoa) e `confirmation` (a resposta dela). Nas ferramentas que mudam a Change, passe também a `revision` atual. Nomes de agentes são recusados. O mesmo vale para dispensar o ciclo de
-  UI, aceitar modelo divergente, exceção de conformidade e cutover.
-- Arquivar exige revisão aprovada e verificada, tarefas obrigatórias concluídas, dependências arquivadas e nenhum
-  conflito bloqueante. Repetir é seguro; uma interrupção deixa a versão antiga ou a nova, nunca a mistura.
+- **Aprovação e verificação são registros, não portões.** Aparecem como selos na Change e no `baak_change_get`, mas não
+  mudam o estado nem bloqueiam passo nenhum. `baak_change_approve` registra uma aprovação humana explícita, com
+  `approvedBy` (a pessoa) e `confirmation` (a resposta dela); nomes de agentes são recusados. `baak_change_verify`
+  registra a matriz de conformidade. Nas ferramentas que mudam a Change, passe também a `revision` atual. Dispensar o
+  ciclo de UI, aceitar modelo divergente e exceção de conformidade continuam exigindo a pessoa.
+- Mudar o contrato cria uma revisão e apaga os registros de aprovação e verificação da anterior (o estado fica).
+  Progresso, evidências e nível das tarefas são operacionais e não mudam a revisão.
+- **Iniciar** (`baak_change_start`, o `baak:apply`): `proposta → em-implementacao`. Exige dependências concluídas e nenhum
+  conflito bloqueante.
+- **Concluir** (`baak_change_archive`, o `baak:archive`): `em-implementacao → concluida`, consolidando os deltas nas specs.
+  Tarefas pendentes, cenários sem evidência e falta de aprovação ou verificação viram avisos (`notes` em
+  `baak_change_next`), não bloqueios; exige dependências concluídas, nenhum conflito bloqueante e que a consolidação se
+  aplique às specs vigentes. Repetir é seguro; uma interrupção deixa a versão antiga ou a nova, nunca a mistura.
 
 ## Canvas da Change
 
 O padrão é gerado junto e cita todos os itens por id em blocos `norma` (o conteúdo vem do contrato na leitura). Para
 explicar, publique `narrative` (blocos comuns) com `baak_change_publish_canvas`; narrativa não cria requisito. Revisão
-nova deixa o canvas `desatualizada` e a aprovação bloqueada até regenerar.
+nova deixa o canvas `desatualizada` até regenerar.
 
 ## Conflitos, impacto e conformidade
 

@@ -67,7 +67,7 @@ pub(crate) async fn project_summaries(baak: &Baak) -> Result<Vec<Value>, BaakErr
                 .iter()
                 .filter(|change| !matches!(
                     change["state"].as_str().or_else(|| change["estado"].as_str()),
-                    Some("arquivada" | "cancelada" | "archived" | "cancelled")
+                    Some("concluida" | "arquivada" | "cancelada" | "archived" | "cancelled")
                 ))
                 .count()
         );
@@ -588,6 +588,9 @@ fn api_english(value: Value) -> Value {
     }
 }
 
+/// Change state in the English form of the routes. `concluida` passes as it is: tasks use the same word for their own
+/// state and the generic `estado` key cannot tell them apart. The legacy seven-state names still translate (imported
+/// documents, history entries).
 fn api_change_state(state: &str) -> Option<&'static str> {
     match state {
         "rascunho" => Some("draft"),
@@ -611,7 +614,7 @@ fn state_to_storage(state: &str) -> Option<String> {
             "in-progress" => "em-implementacao",
             "implemented" => "implementada",
             "verified" => "verificada",
-            "archived" => "arquivada",
+            "archived" | "done" => "concluida",
             "cancelled" => "cancelada",
             _ => return None,
         }

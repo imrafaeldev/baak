@@ -395,6 +395,11 @@ async fn handle(State(state): State<Arc<PanelState>>, request: Request) -> Respo
     if path == "/api/bootstrap" && state.bootstrap_web.is_some() {
         return json_response(StatusCode::OK, &json!({"required": true, "origin": state.bootstrap_origin}), head_only);
     }
+    if path == "/api/locale" && state.bootstrap_web.is_some() {
+        let setup = baak_engine::harness::setup::SetupStore::new(state.adapters.env().clone());
+        let language = setup.read().ok().flatten().and_then(|setup| setup.language);
+        return json_response(StatusCode::OK, &json!({"language": language}), head_only);
+    }
     if state.bootstrap_web.is_some() && path == "/setup" {
         let mut response = respond(StatusCode::OK, PAGE.as_bytes().to_vec(), "text/html", head_only);
         response.headers_mut().insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
@@ -468,6 +473,7 @@ async fn handle(State(state): State<Arc<PanelState>>, request: Request) -> Respo
                         "concluido": value.as_ref().is_some_and(|s| s.complete),
                         "configurado": value.is_some(),
                         "pendentes": value.as_ref().map(|s| &s.pending_harnesses),
+                        "idioma": value.as_ref().and_then(|s| s.language.as_deref()),
                         "arquivo": setup.path().display().to_string(),
                     }),
                     head_only,
@@ -577,6 +583,7 @@ async fn post(state: Arc<PanelState>, request: Request, path: &str) -> Response 
         }
         let setup = baak_engine::harness::setup::Setup {
             revision, complete: false, database_url: url, database_token: token, pending_harnesses: Vec::new(), active_database: None,
+            language: body.get("idioma").and_then(Value::as_str).map(|language| baak_core::locale::Locale::resolve(Some(language), None, None).tag().to_string()),
         };
         let env = state.adapters.env().clone();
         let directory = state.directory.clone();

@@ -7,7 +7,9 @@
 // Organização: `T.<área>.<chave>`, uma área por tela ou componente. Identificadores e campos ficam em inglês;
 // só o texto exibido mora aqui. Formatação de datas e números em pt-BR no fim do arquivo.
 
-const LOCALE = "pt-BR";
+import { browserLocale } from "./i18n/locale";
+
+const LOCALE = browserLocale();
 const NUM = new Intl.NumberFormat(LOCALE);
 export const fmt = (n: number) => NUM.format(n);
 
@@ -979,21 +981,16 @@ export const T = {
     goCurrent: (current: number) => `Ir para a revisão atual (r${current})`,
     stale: (current: number) => `A Change mudou para a revisão ${current} depois que esta página carregou. Recarregue antes de agir: nada preparado para a revisão anterior vale para a nova.`,
     reload: "Recarregar a Change",
-    none: "Sem próximo passo: a Change está encerrada (arquivada ou cancelada).",
+    none: "Sem próximo passo: a Change está encerrada (concluída ou cancelada).",
     actions: {
-      propose: "Propor esta revisão",
-      approve: "Aprovação humana desta revisão",
       start: "Iniciar a implementação",
-      verify: "Registrar evidências e verificar",
-      archive: "Arquivar e consolidar nas specs",
+      archive: "Concluir e consolidar nas specs",
     } as Record<string, string>,
     explain: {
-      propose: "Um rascunho só segue para aprovação depois de proposto. Nesta etapa não há aprovação nem arquivamento.",
-      approve: "Uma pessoa precisa aprovar expressamente esta revisão; o agente só registra quem aprovou e a resposta dada.",
-      start: "A implementação começa só com a aprovação válida desta revisão e todas as dependências arquivadas.",
-      verify: "A verificação só passa com todas as tarefas obrigatórias concluídas e cada cenário obrigatório com evidência aprovada.",
-      archive: "Arquivar consolida os deltas nas specs: as specs só mudam por este fluxo, nunca por edição direta.",
+      start: "A implementação começa quando as dependências estiverem concluídas e não houver conflito bloqueante. Aprovação não é pré-requisito.",
+      archive: "Concluir consolida os deltas nas specs: as specs só mudam por este fluxo, nunca por edição direta. Tarefas, evidências, aprovação e verificação aparecem como avisos, não bloqueiam.",
     } as Record<string, string>,
+    notes: "Avisos (não bloqueiam)",
     human: "Exige decisão humana expressa",
     allowed: "Pré-condições atendidas",
     blocked: "Bloqueado: resolva antes de avançar",
@@ -1003,8 +1000,9 @@ export const T = {
       TAREFA_SEM_CLASSIFICACAO: "Tarefa sem nível e justificativa",
       APRESENTACAO_AUSENTE: "Canvas da revisão não publicado",
       CONFLITO_BLOQUEANTE: "Conflito bloqueante com a base ou outra Change",
-      APROVACAO_AUSENTE: "Sem aprovação humana válida para esta revisão",
-      DEPENDENCIA_PENDENTE: "Dependências ainda não arquivadas",
+      APROVACAO_AUSENTE: "Sem aprovação humana registrada para esta revisão",
+      VERIFICACAO_AUSENTE: "Sem verificação registrada para esta revisão",
+      DEPENDENCIA_PENDENTE: "Dependências ainda não concluídas",
       TAREFA_PENDENTE: "Tarefas obrigatórias não concluídas",
       CENARIO_SEM_EVIDENCIA: "Cenários obrigatórios sem evidência aprovada",
     } as Record<string, string>,
@@ -1106,39 +1104,27 @@ export const T = {
   },
   changes: {
     title: "Changes",
-    sub: "Consulte mudanças do rascunho à consolidação nas specs.",
+    sub: "Acompanhe cada mudança da proposta à conclusão nas specs.",
     loading: "Carregando as Changes…",
     loadingOne: "Carregando a Change…",
     empty: "Nenhuma Change neste projeto. Um agente as cria com baak:propose.",
     updated: (ago: string) => `atualizada ${ago}`,
     back: "Changes",
+    // três estados (mais cancelada); aprovação e verificação são registros, não estados
     states: {
-      rascunho: "rascunho",
       proposta: "proposta",
-      aprovada: "aprovada",
-      "em-implementacao": "em implementação",
-      verificada: "verificada",
-      arquivada: "arquivada",
+      "em-implementacao": "implementação",
+      concluida: "concluída",
       cancelada: "cancelada",
-      // mesmos estados no formato em inglês das rotas e no formato importado
-      draft: "rascunho",
-      proposed: "proposta",
-      approved: "aprovada",
-      "in-progress": "em implementação",
-      verified: "verificada",
-      archived: "arquivada",
-      cancelled: "cancelada",
+      // outros estados que ainda aparecem em documentos importados (tarefas e legado)
       "em-revisao": "em revisão",
       "em-andamento": "em andamento",
       implementada: "implementada",
     } as Record<string, string>,
     senses: {
-      rascunho: "o agente ainda escreve",
-      proposta: "aguarda aprovação",
-      aprovada: "aprovação humana registrada",
+      proposta: "ainda não iniciada",
       "em-implementacao": "tarefas em execução",
-      verificada: "evidências conferidas",
-      arquivada: "consolidada nas specs",
+      concluida: "consolidada nas specs",
       cancelada: "não segue adiante",
     } as Record<string, string>,
     presentations: {
@@ -1149,12 +1135,41 @@ export const T = {
     } as Record<string, string>,
     // lista
     search: "Buscar",
-    searchPlaceholder: "Título ou ID",
+    searchPlaceholder: "Título, ID, objetivo ou capacidade",
+    searchHint: "Atalho: /",
     stateFilter: "Estado",
     allStates: "Todos os estados",
     stateOption: (label: string, n: number) => `${label} (${n})`,
-    summary: "Resumo e fases das Changes",
-    pipeline: "Changes por fase do ciclo de vida",
+    summary: "Resumo e estados das Changes",
+    summaryDigest: (open: number, pct: number, alerts: number) =>
+      [`${open} em aberto`, `${pct}% das tarefas concluídas`, alerts ? plural(alerts, "com alerta", "com alerta") : ""].filter(Boolean).join(" · "),
+    sortLabel: "Ordenar",
+    roadmapPhase: "Fase do roadmap",
+    sorts: { recentes: "Mais recentes", progresso: "Mais perto de concluir", titulo: "Título (A–Z)" } as Record<string, string>,
+    alertFilter: "Só com alerta",
+    alertFilterOn: "Mostrando só as Changes com alerta. Clique para ver todas.",
+    alertFilterOff: "Filtrar as Changes com alerta",
+    clearFilters: "Limpar filtros",
+    countFiltered: (n: number, total: number) => `${n} de ${plural(total, "Change", "Changes")}`,
+    noMatchHint: "Tente outro termo ou limpe os filtros para ver todas.",
+    groupToggle: (label: string, n: number, open: boolean) => `${open ? "Recolher" : "Expandir"} ${label} (${n})`,
+    matchedIn: { id: "ID", capability: "capacidade", goal: "objetivo" } as Record<string, string>,
+    remaining: (n: number) => (n === 1 ? "falta 1 tarefa" : `faltam ${n} tarefas`),
+    allDone: "todas as tarefas concluídas",
+    previous: "Anterior",
+    next: "Próxima",
+    position: (i: number, n: number) => `${i} de ${n}`,
+    copyId: "Copiar ID",
+    attentionTitle: "Para retomar",
+    attentionHint: "Em implementação ou com alerta.",
+    recentTitle: "Atualizadas por último",
+    shortcutsTitle: "Atalhos",
+    shortcuts: [
+      ["/", "busca"],
+      ["↑ ↓", "percorrem a lista"],
+      ["Esc", "fecha a prévia"],
+    ] as [string, string][],
+    pipeline: "Changes por estado do ciclo de vida",
     phaseLabel: (label: string, n: number) => `${label}: ${n}`,
     cancelledCount: (n: number) => `${n} ${n === 1 ? "cancelada" : "canceladas"}`,
     kpiChanges: "Changes",
@@ -1210,7 +1225,7 @@ export const T = {
       `${by}, revisão ${revision}, ${at}${registeredBy ? ` (registrada por ${registeredBy})` : ""}`,
     fPending: "pendente",
     fVerification: "Verificação",
-    fVerificationOutdated: "desatualizada: refaça a verificação",
+    fVerificationOutdated: "registrada numa revisão anterior (só registro, não bloqueia)",
     fVerified: (result: string, by: string, at: string) => `${result}${by ? ` por ${by}` : ""}${at ? `, ${at}` : ""}`,
     fNotVerified: "não verificada",
     fConflicts: "Conflitos",
@@ -1260,7 +1275,6 @@ export const T = {
     empty: "Arquive uma Change para criar a primeira spec.",
     authority: {
       baak: "O baak é a autoridade normativa.",
-      "em-transicao": "Em transição: o cutover ainda não foi aprovado; o OpenSpec segue como autoridade.",
       nenhuma: "Nenhuma especificação no baak ainda.",
     } as Record<string, string>,
     kpiCapabilities: "Capacidades",
@@ -1415,15 +1429,14 @@ export const T = {
     chapterOf: (id: string, name: string) => `Capítulo ${id} · ${name}`,
     focusLabel: "Change em foco",
     totals: (done: number, total: number, running: number, ready: number, links: number) =>
-      `${fmt(done)}/${fmt(total)} arquivadas · ${fmt(running)} em implementação · ${fmt(ready)} com dependências atendidas · ${plural(links, "ligação", "ligações")}`,
-    progress: (done: number, total: number) => `${fmt(done)} de ${fmt(total)} ${total === 1 ? "arquivada" : "arquivadas"}`,
+      `${fmt(done)}/${fmt(total)} concluídas · ${fmt(running)} em implementação · ${fmt(ready)} com dependências atendidas · ${plural(links, "ligação", "ligações")}`,
+    progress: (done: number, total: number) => `${fmt(done)} de ${fmt(total)} ${total === 1 ? "concluída" : "concluídas"}`,
     tasks: (done: number, total: number) => `${fmt(done)} de ${fmt(total)} tarefas`,
     deps: (n: number, m: number) => `${fmt(n)} dep. · ${fmt(m)} dependentes`,
     depsLong: (n: number, m: number) => `${plural(n, "dependência", "dependências")} · ${plural(m, "dependente", "dependentes")}`,
     now: "agora",
     nowHint: "Onde o projeto está agora",
-    // "ready" do motor é só a prontidão das dependências (rascunho, proposta ou aprovada sem dependência pendente):
-    // não é autorização para iniciar, que depende também da aprovação humana da revisão
+    // "ready" do motor é a prontidão das dependências de uma Change proposta (nenhuma dependência pendente)
     ready: "dependências atendidas",
     readyLong: "dependências atendidas",
     missing: "dependência ausente",
@@ -1454,20 +1467,17 @@ export const T = {
     detail: {
       meta: (phase: string, revision: number, tasks: string | null) => ` · ${phase} · revisão ${revision}${tasks ? ` · ${tasks}` : ""}`,
       phaseNone: "sem fase",
-      ok: "Dependências atendidas: todas as dependências estão arquivadas (ou não há nenhuma).",
+      ok: "Dependências atendidas: todas as dependências estão concluídas (ou não há nenhuma).",
       depsTitle: "Dependências",
-      approvalTitle: "Aprovação e início",
+      approvalTitle: "Início",
       start: {
-        rascunho: "Rascunho: ainda precisa ser proposta e receber aprovação humana antes de iniciar.",
-        proposta: "Proposta: aguarda a aprovação humana desta revisão antes de iniciar.",
-        aprovadaPronta: "Aprovada e com dependências atendidas: pode iniciar a implementação.",
-        aprovadaBloqueada: "Aprovada, mas ainda não pode iniciar: há dependências não arquivadas.",
+        propostaPronta: "Proposta com dependências atendidas: pode iniciar a implementação.",
+        propostaBloqueada: "Proposta, mas ainda não pode iniciar: há dependências não concluídas.",
         emImplementacao: "Em implementação.",
-        verificada: "Verificada: aguarda o arquivamento.",
-        arquivada: "Arquivada: concluída.",
+        concluida: "Concluída: consolidada nas specs.",
         cancelada: "Cancelada: mantida só como histórico.",
       } as Record<string, string>,
-      waits: (n: number, of: number) => `Aguarda ${fmt(n)} de ${fmt(of)} dependências serem arquivadas.`,
+      waits: (n: number, of: number) => `Aguarda ${fmt(n)} de ${fmt(of)} dependências serem concluídas.`,
       dependsOn: "Depende de",
       dependents: "Dependentes",
       none: "Change independente: nenhuma dependência ou dependente cadastrado.",
@@ -2024,6 +2034,157 @@ export const T = {
   },
 } as const;
 
+if (LOCALE === "en-US") {
+  Object.assign(T.ui, { loading: "Loading…", retry: "Try again", empty: "Nothing here yet.", copy: "Copy", copied: "Copied", copyFailed: "Could not copy", all: "all", none: "none", allF: "all", noneF: "none", close: "Close", closeSheet: "Close and return to graph", expandSheet: "Expand panel", halfSheet: "Reduce panel to half height", back: "Back", by: (who?: string | null) => who ? `by ${who}` : "", countOf: (shown: number, total: number) => `${fmt(shown)} of ${fmt(total)}`, nodeCount: (n: number) => plural(n, "node", "nodes") });
+  Object.assign(T.errors, { title: "Could not load.", refresh: "Could not refresh. Showing the last loaded data.", offline: "The server is unavailable and there is no saved response for this screen.", offlineHint: "Connect and try again.", "not-found": "Not found.", forbidden: "Access denied.", "missing-route": "Server route missing.", invalid: "Invalid request.", conflict: "The revision changed while you were editing.", server: "Server error.", client: "Unexpected error." });
+  Object.assign(T.errors, { missingRoute: (path: string) => `The server does not provide ${path} yet.`, missingRouteHint: "This page requires a newer baak serve route. Update Baak and try again." });
+  Object.assign(T.app, {
+    brand: "Knowledge graph", skip: "Skip to content", allProjects: "all projects",
+    title: (parts: string[]) => [...parts, "baak"].filter(Boolean).join(" — "),
+    allProjectsLabel: "All projects", project: "Project", sections: "Sections",
+    mobileNav: "Navigation", more: "More", theme: "Theme", themeLabel: "Choose theme",
+    unknownScreen: (name: string) => `The screen “${name}” does not exist.`, backHome: "Back to project home",
+  });
+  Object.assign(T.nav, {
+    projects: "Projects", breadcrumb: "Location", comparison: "Comparison",
+    backTo: (label: string) => `Back to ${label}`, home: "Home", graph: "Graph", search: "Search",
+    tasks: "Tasks", changes: "Changes", specs: "Current specs", roadmap: "Roadmap", canvas: "Library",
+    pending: "Review", journal: "Journal", config: "Local administration", installation: "This installation",
+    explore: "Explore", details: "Details", work: "Work", more: "More",
+  });
+  Object.assign(T.projects, {
+    title: "Projects", sub: "Choose a project to see recent activity and open its graph.", loading: "Loading projects…",
+    emptyTitle: "No projects in this installation yet", emptyIntro: "Choose how to start, run the command in a terminal, and return here.",
+    emptyCreateTitle: "Create a project", emptyCreateText: "Start from a source code directory.",
+    emptyCreateCommand: "baak project create <name> --root .",
+    emptyImportTitle: "Import an existing project", emptyImportText: "Bring in data already on disk.",
+    emptyImportCommand: "baak import data/<project>",
+    emptyRefresh: "After running the command, refresh the list.", emptyRefreshButton: "Refresh list", emptyCopy: "Copy command",
+    emptyDuplicate: "If the name already exists, choose another name or run baak project list.",
+    emptyRoot: "Check the --root path before running the command.",
+    emptyOffline: "Making a project available offline downloads an existing project.",
+    open: (name: string) => `Open project ${name}`, revision: (n: number) => `revision ${fmt(n)}`,
+    totals: (nodes: number, edges: number, canvases?: number) =>
+      [plural(nodes, "node", "nodes"), plural(edges, "relation", "relations"), canvases === undefined ? "" : plural(canvases, "canvas", "canvases")].filter(Boolean).join(" · "),
+    indicators: (name: string) => `Indicators for ${name}`, overdue: "overdue", suspect: "suspect",
+    openChanges: "open changes", writes7d: "writes in 7 days", trails: (name: string) => `Trails for ${name}`,
+    trailDetail: (t: { domain?: string | null; audience?: string | null; steps: number; minutes: number; state?: string }) =>
+      [t.domain || "no domain", t.audience, plural(t.steps, "step", "steps"), `${fmt(t.minutes)} min`, t.state === "desatualizado" ? "outdated" : ""].filter(Boolean).join(" · "),
+    trailOpen: (title: string) => `Open ${title} at step 1`,
+  });
+  Object.assign(T.home, {
+    title: "Home", openGraph: "Open graph", start: "Getting started", startSearch: "Search the project",
+    startSearchHint: "Search by word and open a node, relation, or canvas.", startExplore: "Explore the graph",
+    startExploreHint: "See the map and follow relations from a node.", startReview: "Review pending items",
+    startReviewHint: "Overdue or suspect items that need confirmation.",
+    resumeTrail: (title: string, step: string) => `Resume ${title} (step ${step})`,
+    startTrail: (title: string) => `Start ${title}`, trailsHint: "Trails guide you through the graph step by step.",
+    health: "Knowledge health", healthOk: "Nothing overdue or suspect.",
+    healthOverdue: (n: number) => plural(n, "overdue item", "overdue items"),
+    healthSuspect: (n: number) => plural(n, "suspect item", "suspect items"),
+    healthChanges: (n: number) => plural(n, "open change", "open changes"),
+    emptyProject: "This project has no recorded knowledge yet. Agents record nodes and relations through MCP (baak_record) or the CLI; they will appear here.",
+    emptyProjectHow: "To connect an agent, see Local administration.",
+    quietProject: (nodes: number) => `The project has ${plural(nodes, "node", "nodes")} but no recent writes. Explore the graph or search for a topic.`,
+    recentShort: "Recent changes", allActivity: "View all in Journal", review: "Review", loading: "Loading activity…",
+    noWrites: (days: number) => `No graph writes in the last ${plural(days, "day", "days")}.`,
+    kpis: "Last 7 days", writes: "Writes in 7 days", items: "Items touched", created: "Items created", agents: "Active agents",
+    noBase: "no writes in the previous week", same: "same as previous week",
+    delta: (pct: number) => `${pct > 0 ? "+" : "−"}${fmt(Math.abs(pct))}% vs. previous week`,
+    byDay: (days: number) => `Writes per day (UTC) · ${plural(days, "day", "days")}`,
+    byDayLabel: (days: number) => `Daily writes in UTC over the last ${plural(days, "day", "days")}`,
+    daysSummary: (days: number, total: number, peak: number, day: string) =>
+      `Daily writes over the last ${plural(days, "day", "days")}: ${fmt(total)} total, peak ${fmt(peak)} on ${day}.`,
+    dayTip: (day: string, events: number, by: { node: number; edge: number; canvas: number }) =>
+      `${day}: ${plural(events, "write", "writes")} (${fmt(by.node)} on nodes, ${fmt(by.edge)} on relations, ${fmt(by.canvas)} on canvases)`,
+    writesSeries: "Writes", dayColumns: ["Day", "Total", "Nodes", "Relations", "Canvases"],
+    byDomain: "Where changes happened · 7 days", byDomainLabel: "Writes by domain in 7 days",
+    noDomainWrites: "No writes with a domain this week.", noDomain: "No domain", byAgent: "Who wrote · 7 days",
+    noAgents: "No agents wrote this week.", byTask: "Tasks", noTasks: "No writes linked to a task this week.",
+    openTask: (name: string) => `Open task ${name}`, recent: "Recent changes", noRecent: "No writes in recent days.",
+    zone: (zone: string) => `Dates and times in ${zone}.`, removed: "removed", weekOnGraph: "View this week's changes in the graph",
+    today: "Today", yesterday: "Yesterday", weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+  });
+  Object.assign(T.search, {
+    title: "Search", placeholder: "Search the entire project: nodes and canvases…", label: "Search the entire project",
+    hint: "Press slash to focus search, use the arrow keys to navigate, and Enter to open a result.",
+    scope: (project: string) => `Scope: entire project ${project}`, scopeFilters: "Active filters: ", scopeNone: "no filters",
+    scopeLocate: "To find a node on the open map, use Find in graph.", loading: "Loading…", results: "Search results",
+    total: (n: number, q: string) => q ? `${fmt(n)} ${n === 1 ? "result" : "results"} for “${q}”` : `${fmt(n)} ${n === 1 ? "item" : "items"} in the project`,
+    nothing: (q: string) => `No results for “${q}”.`, nothingFiltered: "No results match the selected filters.",
+    empty: "There are no items to search in this project yet.", activeFilters: "Filters are active. ", removeFilters: "Remove filters",
+    partial: "No result contains all terms. ", missing: "Missing: ", partialSome: "Showing partial matches.",
+    more: "More results", related: "related by meaning", outdated: "outdated", sections: "Matching sections",
+    canvas: "canvas", section: (title: string) => `§ ${title}`, canvases: "Canvases",
+    capped: (n: number) => `Showing the first ${fmt(n)} results. Refine the search to see more.`,
+    approxCounts: (n: number) => `Counts include the first ${fmt(n)} results.`,
+    facet: { natureza: "Nature", tipos: "Type", dominios: "Domain", status: "Status", tarefa: "Task" },
+    nature: { node: "Nodes", canvas: "Canvases" },
+    filters: "Filters", filtersFor: "Filter results", clearFilters: "Clear filters", noDomain: "No domain",
+    featured: "Featured", alsoCalled: "Also called: ", neighbors: "Neighbors", openGraph: "Open in graph", viewNeighborhood: "View neighborhood",
+  });
+  Object.assign(T.config, {
+    title: "Agents and MCP", sub: "Local administration applies to harnesses installed on this machine. Registering MCP, testing the connection, and applying profiles are separate steps.",
+    backTo: (project: string) => `Back to ${project}`, host: (host: string) => `machine ${host}`,
+    loading: "Loading configuration…", harnesses: "Harnesses", empty: "No harness configured.",
+    refreshCatalogs: "Refresh catalogs", pick: "Choose a harness. Each has its own profile.",
+    project: (name: string, dir: string, file: string) => `project ${name} · ${dir} · ${file}`,
+    roles: { simples: "local, reversible tasks", medio: "conventional implementation", alto: "integration and refactoring", complexo: "architecture and invariants", orquestrador: "coordinates and delegates" },
+    harnessNames: { codex: "Codex", claude: "Claude Code", opencode: "OpenCode" },
+  });
+  Object.assign(T.config.steps, {
+    title: "Steps", register: "Register MCP", registerBody: "Registers the MCP server, skill, and hooks in this machine's harnesses, with backups.",
+    undo: "undo:", test: "Test connection", testBody: "Open the local panel and connect this page. Doctor checks the applied configuration.",
+    connected: (host: string) => `Connected to the panel at ${host}.`, notConnected: "Panel not connected. Run the command and paste its address below.",
+    apply: "Apply profiles", applyBody: "Choose models and effort for each role, review the changes, and apply them. Backups are kept.",
+  });
+  Object.assign(T.config.connect, {
+    intro: "This page connects to the local Baak panel, which requires a session token.", noToken: "No session token. Open the panel with baak config open.",
+    steps: "Run baak config open and paste the address it prints below (http://127.0.0.1:port/#t=…).", address: "Panel address", placeholder: "http://127.0.0.1:7430/#t=…", submit: "Connect",
+    invalid: "Invalid address. Use the loopback address and token printed by baak config open.",
+    noTokenInAddress: "The address has no token (#t=…). Use the address printed by baak config open.", other: "Use another panel",
+    session: (base: string) => `Panel at ${base || "this origin"}`,
+  });
+  Object.assign(T.config.errors, {
+    unreachable: "Could not contact the panel. It may have stopped or this page may not belong to it.",
+    unreachableHint: "Run baak config open again. The panel closes after a period of inactivity.",
+    notPanel: (origin: string) => `${origin} is not the configuration panel. The panel is a separate server on another port.`,
+    notPanelHint: "Paste the address printed by baak config open.", blockedTitle: "The panel rejected this origin", openOwn: "Open the panel's own page",
+    crossOrigin: (panel: string, page: string) => `The browser could not connect this page (${page}) to the panel (${panel}). Open the page served by the panel and check that it is running.`,
+    blockedBody: (panel: string, page: string) => `The panel at ${panel} checks Host and Origin and does not permit this page at ${page}. Open the page served by the panel.`,
+  });
+  Object.assign(T.config.info, {
+    installed: (name: string, version: string) => `${name} ${version}`, unknownVersion: "(unknown version)", notInstalled: (name: string) => `${name} was not found on this machine`,
+    delegation: "delegation", commands: "commands", limitations: "Harness limitations",
+  });
+  Object.assign(T.config.profile, {
+    title: "Five-agent profile", own: (project: string) => `Use a project-specific profile for “${project}”`,
+    role: (name: string) => `Role ${name}`, provider: "Provider", model: "Model", effort: "Effort / variant",
+    choose: "choose", notApplicable: "not applicable", unavailable: (v: string) => `${v} (unavailable)`,
+    modelHint: "ID or alias", current: (origin: string) => ` · current: ${origin === "global" ? "global" : "this project"}`,
+    validate: "Validate", save: "Save profile", dirty: "unsaved changes",
+  });
+  Object.assign(T.config.apply, {
+    title: "Apply to harness", where: "Where", scopeUser: "my account", scopeProject: "this project directory only",
+    preview: "Preview", apply: "Apply", revert: "Revert last application", saveFirst: "Save the profile before previewing.",
+    situation: (state: string, dest: string) => `Status: ${state} · ${dest}`, unknownState: "unknown",
+    force: (n: number) => `Replace ${n} non-Baak file(s) with backup`, noChanges: "no changes",
+    diffOf: (name: string) => `Changes to ${name}`, files: (n: number) => `${n} file(s) in the plan`,
+    actions: { criar: "create", atualizar: "update", igual: "unchanged", conflito: "conflict" },
+  });
+  Object.assign(T.config.status, {
+    working: (label: string) => `${label}…`,
+    failed: (label: string, message: string, hint?: string) => `Could not ${label.toLowerCase()}: ${message}${hint ? ` — ${hint}` : ""}`,
+    nothingToValidate: "Nothing to validate.", valid: (warnings: string[]) => `Combinations supported.${warnings.length ? ` Warnings: ${warnings.join("; ")}` : ""}`,
+    invalid: (n: number) => `${n} unsupported combination(s).`, nothingToSave: "Nothing to save.",
+    saved: "Profile saved. Preview and apply it to update the harness.", previewed: "Preview ready. Nothing has been written yet.",
+    applied: (n: number, warnings: string[]) => `Applied: ${n} file(s). ${warnings.join(" ")}`.trim(),
+    alreadyApplied: (warnings: string[]) => `No changes: already applied. ${warnings.join(" ")}`.trim(),
+    reverted: (n: number, warnings: string[]) => `Reverted: ${n} file(s). ${warnings.join(" ")}`.trim(), catalogs: "Catalogs refreshed.",
+  });
+  Object.assign(T.config.labels, { validate: "Validate", save: "Save", preview: "Generate preview", apply: "Apply", revert: "Revert", catalogs: "Refresh catalogs" });
+}
+
 // ------------------------------------------------------------------ rótulos de valores da API
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -2133,6 +2294,16 @@ export const DIRECTION_LABEL: Record<string, string> = {
   "lower-better": "menor é melhor",
   "higher-better": "maior é melhor",
 };
+
+if (LOCALE === "en-US") {
+  Object.assign(STATUS_LABEL, { active: "active", expired: "expired", suspect: "suspect", obsolete: "obsolete" });
+  Object.assign(NODE_TYPE_LABEL, { service: "service", module: "module", file: "file", concept: "concept", "business-rule": "business rule", flow: "flow", endpoint: "endpoint", event: "event", table: "table", decision: "decision", research: "research", runbook: "runbook" });
+  Object.assign(RELATION_LABEL, { "depends-on": "depends on", calls: "calls", publishes: "publishes", consumes: "consumes", "persists-to": "persists to", implements: "implements", "applies-rule": "applies rule", "documented-in": "documented in", "part-of": "part of", exposes: "exposes", "decided-by": "decided by", replaces: "replaces", "related-to": "related to" });
+  Object.assign(SOURCE_KIND_LABEL, { code: "code", doc: "document", research: "research", conversation: "conversation" });
+  Object.assign(HISTORY_LABEL, { unchanged: "unchanged", changed: "changed", invalid: "invalid", created: "created", distinct: "declared distinct" });
+  Object.assign(OPERATION_LABEL, { create: "created", update: "updated", link: "linked", unlink: "unlinked", revalidate: "revalidated", retype: "changed type", merge: "merged", measure: "measured", delete: "removed", distinct: "marked distinct", record: "recorded", criar: "created", atualizar: "updated", ligar: "linked", desligar: "unlinked", revalidar: "revalidated", registrar: "recorded", manutencao: "maintenance", obsoletar: "marked obsolete", remover: "removed", "maintenance-record": "maintenance record", maintenance_record: "maintenance record" });
+  Object.assign(NATURE_LABEL, { node: "node", no: "node", edge: "relation", aresta: "relation", canvas: "canvas" });
+}
 
 const dashes = (s: string) => s.replace(/-/g, " ");
 export const statusLabel = (s: string) => STATUS_LABEL[s] ?? s;

@@ -1,6 +1,6 @@
 # Executor baak — nível {{papel}}
 
-Você recebe um pacote com **uma** tarefa de uma Change aprovada: objetivo, não objetivos, escopo, critérios,
+Você recebe um pacote com **uma** tarefa de uma Change em implementação: objetivo, não objetivos, escopo, critérios,
 requisitos, cenários, decisões e o resultado das dependências.
 
 1. Edite apenas o que está no `escopo`; arquivo do escopo que ainda não existe é para você criar. Se precisar sair

@@ -66,6 +66,23 @@ const TASK_FIELDS: &[&str] = &[
     "escopo",
     "criterios",
 ];
+/// Lifecycle of a Change: three states plus `cancelada`, which leaves the track and keeps the history.
+/// Approval and verification are records on the Change (labels), never gates between states.
+pub const CHANGE_STATES: &[&str] = &["proposta", "em-implementacao", "concluida", "cancelada"];
+
+/// State of a Change in the three-state lifecycle, accepting the legacy seven-state names (and their English
+/// route forms): draft, proposed and approved are `proposta`; in progress and verified are `em-implementacao`;
+/// archived is `concluida`. Unknown values are returned as they are.
+pub fn canonical_state(state: &str) -> &str {
+    match state {
+        "rascunho" | "proposta" | "aprovada" | "draft" | "proposed" | "approved" => "proposta",
+        "em-implementacao" | "verificada" | "in-progress" | "verified" => "em-implementacao",
+        "concluida" | "arquivada" | "archived" | "done" => "concluida",
+        "cancelada" | "cancelled" => "cancelada",
+        other => other,
+    }
+}
+
 pub const TEXT_MAX: usize = 20_000;
 pub const ITEMS_MAX: usize = 500;
 

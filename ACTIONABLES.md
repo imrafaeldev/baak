@@ -218,7 +218,7 @@ Proposta para triagem; não é aprovação de execução. Evidências [E01–E12
 **Aceite:** catálogo vazio mostra ambas as opções e como atualizar/abrir; duplicidade e raiz inválida retornam mensagens acionáveis no canal disponível; teste com zero, um e dois projetos; download/cadastro nunca confundidos.
 
 ### SET-01 — Nomear etapas e manter revisão explícita no setup
-**Categoria / alvo:** onboarding e administração · wizard. **Prioridade / esforço:** P2 · M · E. **Dependências:** preservar requisitos de `openspec/changes/setup-wizard`.
+**Categoria / alvo:** onboarding e administração · wizard. **Prioridade / esforço:** P2 · M · E. **Dependências:** preservar requisitos da proposta antiga `setup-wizard` (formato OpenSpec, removida do repositório; ver o histórico do git).
 
 **Problema e evidência:** E01/E10: primeiro acesso mostra título de modelos antes de concluir Banco; catálogos podem estar em espera durante teste SQLite. **Impacto / causa:** dúvida se é preciso configurar todos os agentes para avançar; interface compartilhada com painel de perfis.
 

@@ -2,9 +2,30 @@
  * O token da sessão chega no fragmento da URL (nunca vai ao servidor na linha da requisição) e vira cabeçalho. */
 (function () {
   "use strict";
+  let english = false;
+  let explicitLocale = null;
+  try {
+    explicitLocale = localStorage.getItem("baak.locale");
+    const preferred = explicitLocale ?? sessionStorage.getItem("baak-config:installation-locale") ?? "pt-BR";
+    english = /^en(?:[-_.]|$)/i.test(preferred);
+  }
+  catch (e) { /* The default locale remains available without storage. */ }
+  const staticTexts = [...document.querySelectorAll("[data-en]")].map((element) => [element, element.textContent]);
+  const staticLabels = [...document.querySelectorAll("[data-en-aria-label]")].map((element) => [element, element.getAttribute("aria-label")]);
+  function localizeStatic() {
+    document.documentElement.lang = english ? "en-US" : "pt-BR";
+    for (const [element, portuguese] of staticTexts) element.textContent = english ? element.dataset.en : portuguese;
+    for (const [element, portuguese] of staticLabels) element.setAttribute("aria-label", english ? element.dataset.enAriaLabel : portuguese);
+  }
+  localizeStatic();
+  const translate = (portuguese, translated) => english ? translated : portuguese;
   const NOMES = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode" };
-  const PAPEIS = { simples: "tarefas locais e reversíveis", medio: "implementação convencional",
-    alto: "integração e refatoração", complexo: "arquitetura e invariantes", orquestrador: "coordena e delega" };
+  let PAPEIS = english
+    ? { simples: "local, reversible tasks", medio: "conventional implementation", alto: "integration and refactoring", complexo: "architecture and invariants", orquestrador: "coordinates and delegates" }
+    : { simples: "tarefas locais e reversíveis", medio: "implementação convencional", alto: "integração e refatoração", complexo: "arquitetura e invariantes", orquestrador: "coordena e delega" };
+  let ROLE_NAMES = english
+    ? { simples: "Simple", medio: "Medium", alto: "High", complexo: "Complex", orquestrador: "Orchestrator" }
+    : { simples: "simples", medio: "medio", alto: "alto", complexo: "complexo", orquestrador: "orquestrador" };
   const CAMPOS = ["provedor", "modelo", "esforco"];
   const painel = document.getElementById("cf-painel");
   const abas = document.getElementById("cf-abas");
@@ -21,6 +42,32 @@
   } catch (e) { /* sem armazenamento: vale o token da URL */ }
   const setupGuiado = wizard;
   history.replaceState(null, "", location.pathname);
+
+  const seletorIdioma = document.getElementById("cf-idioma");
+  seletorIdioma.value = english ? "en-US" : "pt-BR";
+  seletorIdioma.addEventListener("change", () => {
+    try {
+      localStorage.setItem("baak.locale", seletorIdioma.value);
+      explicitLocale = seletorIdioma.value;
+      english = explicitLocale === "en-US";
+      PAPEIS = english
+        ? { simples: "local, reversible tasks", medio: "conventional implementation", alto: "integration and refactoring", complexo: "architecture and invariants", orquestrador: "coordinates and delegates" }
+        : { simples: "tarefas locais e reversíveis", medio: "implementação convencional", alto: "integração e refatoração", complexo: "arquitetura e invariantes", orquestrador: "coordena e delega" };
+      ROLE_NAMES = english
+        ? { simples: "Simple", medio: "Medium", alto: "High", complexo: "Complex", orquestrador: "Orchestrator" }
+        : { simples: "simples", medio: "medio", alto: "alto", complexo: "complexo", orquestrador: "orquestrador" };
+      localizeStatic();
+      if (setupGuiado) {
+        document.getElementById("cf-titulo").textContent = translate("Configuração inicial do Baak", "Baak initial setup");
+        document.title = document.getElementById("cf-titulo").textContent;
+        if (revisaoConfirmada) revisar.textContent = translate("Confirmar e salvar", "Confirm and save");
+      }
+      if (estado) desenhar();
+    } catch (e) {
+      seletorIdioma.value = english ? "en-US" : "pt-BR";
+      dizer(translate("Não foi possível salvar o idioma neste navegador.", "The language could not be saved in this browser."), "erro");
+    }
+  });
 
   let estado = null;
   let estadoSetup = null;
@@ -54,7 +101,14 @@
       body: corpo ? JSON.stringify(corpo) : undefined });
     let dados = {};
     try { dados = await r.json(); } catch (e) { /* resposta sem JSON */ }
-    if (!r.ok) { const e = new Error(dados.mensagem || "HTTP " + r.status); e.dados = dados; e.status = r.status; throw e; }
+    if (!r.ok) {
+      const messages = {
+        URL_INVALIDA: "Enter a database URL compatible with the selected database type.",
+        CONEXAO_FALHOU: "The connection test failed. Check the address, credentials, TLS settings, and network, then try again.",
+      };
+      const message = english && messages[dados.codigo] ? messages[dados.codigo] : dados.mensagem || "HTTP " + r.status;
+      const e = new Error(message); e.dados = dados; e.status = r.status; throw e;
+    }
     return dados;
   }
 
@@ -99,7 +153,7 @@
 
   function opcoes(valores, atualValor, vazio) {
     const lista = valores.slice();
-    if (atualValor && !lista.some(([v]) => v === atualValor)) lista.push([atualValor, atualValor + " (não disponível)"]);
+    if (atualValor && !lista.some(([v]) => v === atualValor)) lista.push([atualValor, atualValor + translate(" (não disponível)", " (unavailable)")]);
     return [el("option", { value: "" }, vazio), ...lista.map(([v, t]) => el("option", { value: v, selected: v === atualValor }, t))];
   }
 
@@ -130,31 +184,31 @@
     const livreProvedor = !cap.provedores.length;
     const provedor = livreProvedor
       ? el("input", { type: "text", value: v.provedor, autocomplete: "off", onchange: aoMudar("provedor") })
-      : el("select", { onchange: aoMudar("provedor") }, opcoes(cap.provedores.map((p) => [p.id, p.id]), v.provedor, "escolha"));
+      : el("select", { onchange: aoMudar("provedor") }, opcoes(cap.provedores.map((p) => [p.id, p.id]), v.provedor, translate("escolha", "choose")));
     let seletorModelo;
     if (livreProvedor || (prov && prov.entradaLivre)) {
       const lista = `cf-${papel}-lista`;
       seletorModelo = el("span", null,
-        el("input", { type: "text", value: v.modelo, list: lista, autocomplete: "off", placeholder: "id ou apelido", onchange: aoMudar("modelo") }),
+        el("input", { type: "text", value: v.modelo, list: lista, autocomplete: "off", placeholder: translate("id ou apelido", "ID or alias"), onchange: aoMudar("modelo") }),
         el("datalist", { id: lista }, (prov ? prov.modelos : []).map((m) => el("option", { value: m.id }, m.nome))));
     } else {
       seletorModelo = el("select", { disabled: !prov, onchange: aoMudar("modelo") },
-        opcoes((prov ? prov.modelos : []).map((m) => [m.id, m.nome]), v.modelo, "escolha"));
+        opcoes((prov ? prov.modelos : []).map((m) => [m.id, m.nome]), v.modelo, translate("escolha", "choose")));
     }
     const campoModelo = seletorModelo.tagName === "SPAN" ? seletorModelo.firstChild : seletorModelo;
     campoModelo.id = `cf-${papel}-modelo`;
     const temErro = (c) => erros.some((e) => e.caminho.endsWith("." + c));
     if (temErro("modelo")) { campoModelo.setAttribute("aria-invalid", "true"); campoModelo.setAttribute("aria-describedby", `cf-${papel}-erro`); }
     const esforco = el("select", { disabled: !esforcos.length && !v.esforco, onchange: aoMudar("esforco") },
-      opcoes(esforcos.map((x) => [x, x]), v.esforco, esforcos.length ? "escolha" : "não se aplica"));
+      opcoes(esforcos.map((x) => [x, x]), v.esforco, esforcos.length ? translate("escolha", "choose") : translate("não se aplica", "not applicable")));
     const origem = (info().efetivo[papel] || {}).origem;
     return el("fieldset", { class: "cf-papel", "data-papel": papel },
-      el("legend", { class: "vh" }, "Papel " + papel),
-      el("div", { class: "cf-nome" }, el("strong", null, papel), el("small", null, PAPEIS[papel]),
+      el("legend", { class: "vh" }, translate("Papel ", "Role ") + (ROLE_NAMES[papel] || papel)),
+      el("div", { class: "cf-nome" }, el("strong", null, ROLE_NAMES[papel] || papel), el("small", null, PAPEIS[papel]),
         r.override && origem ? el("small", null, " · vigente: " + (origem === "global" ? "global" : "deste projeto")) : null),
-      campo(papel, "provedor", "Provedor", provedor, temErro("provedor")),
-      el("div", { class: "cf-campo" }, el("label", { for: `cf-${papel}-modelo` }, "Modelo"), seletorModelo),
-      campo(papel, "esforco", "Esforço / variante", esforco, temErro("esforco")),
+      campo(papel, "provedor", translate("Provedor", "Provider"), provedor, temErro("provedor")),
+      el("div", { class: "cf-campo" }, el("label", { for: `cf-${papel}-modelo` }, translate("Modelo", "Model")), seletorModelo),
+      campo(papel, "esforco", translate("Esforço / variante", "Effort / variant"), esforco, temErro("esforco")),
       erros.length ? el("p", { class: "cf-erro", id: `cf-${papel}-erro` }, erros.map((e) => e.mensagem + (e.dica ? " — " + e.dica : "")).join("; ")) : null);
   }
 
@@ -179,55 +233,55 @@
       marcarErros(d.erros || (d.caminho ? [d] : []));
       if (e.status === 409) { await carregar(false); }
       if (d.codigo === "PLANO_DESATUALIZADO") delete planos[atual];
-      dizer(`Não foi possível ${rotulo.toLowerCase()}: ${e.message}` + (d.dica ? ` — ${d.dica}` : ""), "erro");
+      dizer(translate(`Não foi possível ${rotulo.toLowerCase()}: ${e.message}`, `Could not ${rotulo.toLowerCase()}: ${e.message}`) + (d.dica ? ` — ${d.dica}` : ""), "erro");
     } finally {
       ocupado = false;
       desenhar();
     }
   }
 
-  const validar = () => executar("Validar", async () => {
+  const validar = () => executar(translate("Validar", "Validate"), async () => {
     const preenchidos = Object.fromEntries(Object.entries(corpoPapeis()).filter(([, v]) => v));
-    if (!Object.keys(preenchidos).length) { dizer("Nada preenchido para validar.", "erro"); return; }
+    if (!Object.keys(preenchidos).length) { dizer(translate("Nada preenchido para validar.", "Nothing has been entered to validate."), "erro"); return; }
     const r = await api("validar", { harness: atual, papeis: preenchidos });
     marcarErros(r.problemas);
-    if (r.valido) dizer("Combinações suportadas." + (r.avisos.length ? " Avisos: " + r.avisos.join("; ") : ""), "ok");
-    else dizer(`${r.problemas.length} combinação(ões) não suportada(s).`, "erro");
+    if (r.valido) dizer(translate("Combinações suportadas.", "Combinations are supported.") + (r.avisos.length ? translate(" Avisos: ", " Warnings: ") + r.avisos.join("; ") : ""), "ok");
+    else dizer(translate(`${r.problemas.length} combinação(ões) não suportada(s).`, `${r.problemas.length} unsupported combination(s).`), "erro");
   });
 
-  const salvar = () => executar("Salvar", async () => {
+  const salvar = () => executar(translate("Salvar", "Save"), async () => {
     const r = rascunho(atual);
     const papeis = corpoPapeis();
-    if (!Object.keys(papeis).length) { dizer("Nada a salvar.", "ok"); r.sujo = false; return; }
+    if (!Object.keys(papeis).length) { dizer(translate("Nada a salvar.", "Nothing to save."), "ok"); r.sujo = false; return; }
     await api("salvar", { harness: atual, revisao: estado.revisao, override: r.override, papeis });
     delete rascunhos[atual];
     delete planos[atual];
     await carregar(false);
-    dizer("Perfil salvo. Veja o preview e aplique para atualizar o harness.", "ok");
+    dizer(translate("Perfil salvo. Veja o preview e aplique para atualizar o harness.", "Profile saved. Preview and apply it to update the harness."), "ok");
   });
 
   const escopo = () => escopos[atual] || "usuario";
 
-  const previa = () => executar("Gerar o preview", async () => {
+  const previa = () => executar(translate("Gerar o preview", "Generate preview"), async () => {
     const e = escopo();
     planos[atual] = await api("preview", { harness: atual, escopo: e });
-    dizer("Preview pronto: nada foi escrito ainda.", "ok");
+    dizer(translate("Preview pronto: nada foi escrito ainda.", "Preview ready. Nothing has been written yet."), "ok");
   });
 
-  const aplicar = () => executar("Aplicar", async () => {
+  const aplicar = () => executar(translate("Aplicar", "Apply"), async () => {
     const p = planos[atual];
     const forcar = !!(document.getElementById("cf-forcar") || {}).checked;
     const r = await api("aplicar", { harness: atual, escopo: p.escopo, plano: p.plano, forcar });
     delete planos[atual];
     await carregar(false);
-    dizer((r.mudou ? `Aplicado: ${r.alterados.length} arquivo(s). ` : "Nada mudou: já estava aplicado. ") + r.avisos.join(" "), "ok");
+    dizer((r.mudou ? translate(`Aplicado: ${r.alterados.length} arquivo(s). `, `Applied: ${r.alterados.length} file(s). `) : translate("Nada mudou: já estava aplicado. ", "No changes: already applied. ")) + r.avisos.join(" "), "ok");
   });
 
-  const reverter = () => executar("Reverter", async () => {
+  const reverter = () => executar(translate("Reverter", "Revert"), async () => {
     const r = await api("reverter", { harness: atual, escopo: escopo() });
     delete planos[atual];
     await carregar(false);
-    dizer(`Revertido: ${r.revertidos.length} arquivo(s). ` + r.avisos.join(" "), "ok");
+    dizer(translate(`Revertido: ${r.revertidos.length} arquivo(s). `, `Reverted: ${r.revertidos.length} file(s). `) + r.avisos.join(" "), "ok");
   });
 
   function desenhar() {
@@ -252,32 +306,32 @@
       document.getElementById("cf-override").focus();
     } });
     const seletorEscopo = el("select", { id: "cf-escopo", onchange: (e) => { escopos[atual] = e.target.value; delete planos[atual]; desenhar(); document.getElementById("cf-escopo").focus(); } },
-      el("option", { value: "usuario", selected: escopo() === "usuario" }, "minha conta"),
-      el("option", { value: "projeto", selected: escopo() === "projeto" }, "só a pasta deste projeto"));
+      el("option", { value: "usuario", selected: escopo() === "usuario" }, translate("minha conta", "my account")),
+      el("option", { value: "projeto", selected: escopo() === "projeto" }, translate("só a pasta deste projeto", "this project directory only")));
     const sit = d.situacao[escopo()] || {};
     const plano = planos[atual];
     const conflitos = plano ? plano.conflitos.length : 0;
     painel.replaceChildren(...[
-      el("p", { class: "cf-meta" }, cap.instalado ? `${NOMES[atual]} ${cap.versao || "(versão desconhecida)"}` : `${NOMES[atual]} não encontrado nesta máquina`,
-        ` · delegação: ${cap.delegacao.mecanismo} · comandos: ${cap.comandos.formato}`),
+      el("p", { class: "cf-meta" }, cap.instalado ? `${NOMES[atual]} ${cap.versao || translate("(versão desconhecida)", "(unknown version)")}` : translate(`${NOMES[atual]} não encontrado nesta máquina`, `${NOMES[atual]} was not found on this machine`),
+        translate(` · delegação: ${cap.delegacao.mecanismo} · comandos: ${cap.comandos.formato}`, ` · delegation: ${cap.delegacao.mecanismo} · commands: ${cap.comandos.formato}`)),
       cap.avisos.length ? el("ul", { class: "cf-lista" }, cap.avisos.map((a) => el("li", null, a))) : null,
-      el("details", null, el("summary", null, "Limitações deste harness"), el("ul", { class: "cf-lista" }, cap.limitacoes.map((a) => el("li", null, a)))),
+      el("details", null, el("summary", null, translate("Limitações deste harness", "Harness limitations")), el("ul", { class: "cf-lista" }, cap.limitacoes.map((a) => el("li", null, a)))),
       el("section", { class: "cf-cartao", "aria-labelledby": "cf-t-perfil" },
-        el("h2", { id: "cf-t-perfil" }, "Perfil dos cinco agentes"),
-        !wizard ? el("label", { class: "cf-opcao" }, alternar, `Usar um perfil próprio no projeto “${estado.projeto}”`) : null,
+        el("h2", { id: "cf-t-perfil" }, translate("Perfil dos cinco agentes", "Five-agent profile")),
+        !wizard ? el("label", { class: "cf-opcao" }, alternar, translate(`Usar um perfil próprio no projeto “${estado.projeto}”`, `Use a project-specific profile for “${estado.projeto}”`)) : null,
         estado.papeis.map(linha),
         el("div", { class: "cf-acoes" },
-          el("button", { type: "button", id: "cf-validar", onclick: validar }, "Validar"),
-          !wizard ? el("button", { type: "button", id: "cf-salvar", class: "primario", onclick: salvar }, "Salvar perfil") : null,
-          r.sujo ? el("span", { class: "cf-meta" }, "alterações não salvas") : null)),
+          el("button", { type: "button", id: "cf-validar", onclick: validar }, translate("Validar", "Validate")),
+          !wizard ? el("button", { type: "button", id: "cf-salvar", class: "primario", onclick: salvar }, translate("Salvar perfil", "Save profile")) : null,
+          r.sujo ? el("span", { class: "cf-meta" }, translate("alterações não salvas", "unsaved changes")) : null)),
       !wizard ? el("section", { class: "cf-cartao", "aria-labelledby": "cf-t-aplicar" },
-        el("h2", { id: "cf-t-aplicar" }, "Aplicar no harness"),
-        el("div", { class: "cf-acoes" }, el("label", { for: "cf-escopo" }, "Onde"), seletorEscopo,
-          el("button", { type: "button", id: "cf-preview", onclick: previa, disabled: r.sujo }, "Ver preview"),
-          el("button", { type: "button", id: "cf-aplicar", class: "primario", onclick: aplicar, disabled: !plano || r.sujo }, "Aplicar"),
-          el("button", { type: "button", id: "cf-reverter", onclick: reverter, disabled: !sit.aplicado }, "Reverter última aplicação")),
-        r.sujo ? el("p", { class: "cf-meta" }, "Salve o perfil antes do preview.") : null,
-        el("p", { class: "cf-meta" }, `Situação: ${sit.estado || "desconhecida"} · ${sit.destino || ""}`),
+        el("h2", { id: "cf-t-aplicar" }, translate("Aplicar no harness", "Apply to harness")),
+        el("div", { class: "cf-acoes" }, el("label", { for: "cf-escopo" }, translate("Onde", "Where")), seletorEscopo,
+          el("button", { type: "button", id: "cf-preview", onclick: previa, disabled: r.sujo }, translate("Ver preview", "Preview")),
+          el("button", { type: "button", id: "cf-aplicar", class: "primario", onclick: aplicar, disabled: !plano || r.sujo }, translate("Aplicar", "Apply")),
+          el("button", { type: "button", id: "cf-reverter", onclick: reverter, disabled: !sit.aplicado }, translate("Reverter última aplicação", "Revert last application"))),
+        r.sujo ? el("p", { class: "cf-meta" }, translate("Salve o perfil antes do preview.", "Save the profile before previewing.")) : null,
+        el("p", { class: "cf-meta" }, translate(`Situação: ${sit.estado || "desconhecida"} · ${sit.destino || ""}`, `Status: ${sit.estado || "unknown"} · ${sit.destino || ""}`)),
         (sit.problemas || []).length ? el("ul", { class: "cf-lista" }, sit.problemas.map((p) => el("li", null, p))) : null,
         plano ? el("div", { id: "cf-plano" },
           conflitos ? el("label", { class: "cf-opcao" }, el("input", { type: "checkbox", id: "cf-forcar" }), `Substituir ${conflitos} arquivo(s) que não são do baak (com backup)`) : null,
@@ -291,7 +345,7 @@
 
   async function carregar(atualizarCatalogo) {
     estado = await api("estado" + (atualizarCatalogo ? "?atualizar=1" : ""));
-    document.getElementById("cf-projeto").textContent = `projeto ${estado.projeto} · ${estado.diretorio} · ${estado.arquivo}`;
+    document.getElementById("cf-projeto").textContent = translate(`projeto ${estado.projeto} · ${estado.diretorio} · ${estado.arquivo}`, `project ${estado.projeto} · ${estado.diretorio} · ${estado.arquivo}`);
     for (const h of Object.keys(rascunhos)) if (!rascunhos[h].sujo) delete rascunhos[h];
   }
 
@@ -336,8 +390,8 @@
 
   if (setupGuiado) {
     etapas.hidden = false;
-    document.getElementById("cf-titulo").textContent = "Configuração inicial do Baak";
-    document.title = "Configuração inicial do Baak";
+    document.getElementById("cf-titulo").textContent = translate("Configuração inicial do Baak", "Baak initial setup");
+    document.title = translate("Configuração inicial do Baak", "Baak initial setup");
     etapaAtual(0);
     revisar.disabled = true;
     formBanco.addEventListener("input", () => {
@@ -345,8 +399,8 @@
       testeValido = false;
       revisaoConfirmada = null;
       revisar.disabled = true;
-      revisar.textContent = "Revisar configuração";
-      document.getElementById("setup-resultado").textContent = "Teste a conexão com os dados atualizados.";
+      revisar.textContent = translate("Revisar configuração", "Review configuration");
+      document.getElementById("setup-resultado").textContent = translate("Teste a conexão com os dados atualizados.", "Test the connection with the updated settings.");
       document.getElementById("setup-salvar-status").textContent = "";
       etapaAtual(0);
     });
@@ -371,7 +425,7 @@
     const versao = versaoBanco;
     button.disabled = true;
     if (setupGuiado) revisar.disabled = true;
-    output.textContent = "Testando conexão…";
+    output.textContent = translate("Testando conexão…", "Testing connection…");
     try {
       const tipo = tipoBanco.value;
       const manter = document.getElementById("setup-manter").checked;
@@ -385,8 +439,8 @@
       if (setupGuiado) revisar.disabled = false;
       etapaAtual(1);
       output.textContent = tipo === "sqlite" && !manter
-        ? "Teste concluído. Um arquivo SQLite novo será criado ao abrir o banco."
-        : "Conexão verificada.";
+        ? translate("Teste concluído. Um arquivo SQLite novo será criado ao abrir o banco.", "Test complete. A new SQLite file will be created when the database opens.")
+        : translate("Conexão verificada.", "Connection verified.");
     } catch (error) {
       if (versao !== versaoBanco) return;
       testeValido = false;
@@ -402,7 +456,7 @@
     const url = urlBanco.value;
     const manter = document.getElementById("setup-manter").checked;
     if (setupGuiado && !testeValido) return;
-    if (!url && !manter) { output.textContent = "Informe a URL do banco antes de confirmar."; return; }
+    if (!url && !manter) { output.textContent = translate("Informe a URL do banco antes de confirmar.", "Enter the database URL before confirming."); return; }
     const anterior = atual;
     const perfis = {};
     for (const h of Object.keys(rascunhos)) {
@@ -415,6 +469,7 @@
     const dados = {
       url, token: document.getElementById("setup-token").value || null, manter,
       tipo: tipoBanco.value,
+      idioma: english ? "en-US" : "pt-BR",
       revisao: estadoSetup.revisao, revisaoPerfis: estado?.revisao ?? estadoSetup.revisaoPerfis, perfis,
     };
     const revisao = JSON.stringify(dados);
@@ -423,14 +478,17 @@
       revisaoConfirmada = revisao;
       const resumo = Object.entries(perfis).flatMap(([h, papeis]) =>
         Object.entries(papeis).map(([p, v]) => `${h}/${p}: ${v ? v.provedor + "/" + v.modelo : "remover"}`));
-      output.textContent = `Banco: ${manter ? "manter o atual" : dados.tipo}. Perfis: ${resumo.join(", ") || "nenhuma alteração"}. A configuração será usada na próxima abertura do banco. Os dados continuam no banco de origem. Confira antes de confirmar.`;
-      button.textContent = "Confirmar e salvar";
+      output.textContent = english
+        ? `Database: ${manter ? "keep current" : dados.tipo}. Profiles: ${resumo.join(", ") || "no changes"}. The configuration will be used the next time the database opens. Data remains in the original database. Review before confirming.`
+        : `Banco: ${manter ? "manter o atual" : dados.tipo}. Perfis: ${resumo.join(", ") || "nenhuma alteração"}. A configuração será usada na próxima abertura do banco. Os dados continuam no banco de origem. Confira antes de confirmar.`;
+      button.textContent = translate("Confirmar e salvar", "Confirm and save");
       return;
     }
     button.disabled = true;
-    output.textContent = "Validando e salvando…";
+    output.textContent = translate("Validando e salvando…", "Validating and saving…");
     try {
       await api("setup/concluir", dados);
+      versaoBanco = 0;
       urlBanco.value = "";
       document.getElementById("setup-token").value = "";
       try { sessionStorage.removeItem("baak-config:wizard"); } catch (e) { /* sessão sem armazenamento */ }
@@ -441,7 +499,7 @@
         estadoSetup = await api("setup");
         pendentes = estadoSetup.pendentes || [];
       } catch (error) {
-        output.textContent = "Configuração salva, mas não foi possível verificar o estado; reabra o painel.";
+        output.textContent = translate("Configuração salva, mas não foi possível verificar o estado; reabra o painel.", "Configuration saved, but its state could not be checked. Reopen the panel.");
         return;
       }
       if (automatico && estadoSetup.concluido) {
@@ -449,22 +507,22 @@
         return;
       }
       output.textContent = pendentes.length
-        ? `Banco salvo. Complete os cinco papéis e aplique os perfis: ${pendentes.join(", ")}; depois verifique e conclua.`
-        : "Configuração concluída. Reinicie o Baak para usar o banco.";
+        ? translate(`Banco salvo. Complete os cinco papéis e aplique os perfis: ${pendentes.join(", ")}; depois verifique e conclua.`, `Database saved. Complete all five roles and apply these profiles: ${pendentes.join(", ")}; then check and finish.`)
+        : translate("Configuração concluída. Reinicie o Baak para usar o banco.", "Setup complete. Restart Baak to use the database.");
       document.getElementById("setup-finalizar").hidden = pendentes.length === 0;
       wizard = false;
       try {
         await carregar(false);
         desenhar();
       } catch (error) {
-        output.textContent += " Não foi possível atualizar os perfis; reabra o painel.";
+        output.textContent += translate(" Não foi possível atualizar os perfis; reabra o painel.", " Profiles could not be refreshed; reopen the panel.");
       }
     } catch (error) {
       const details = (error.dados?.erros || []).map((e) => e.mensagem).filter(Boolean);
       output.textContent = [error.message, ...details].join(" — ");
       button.disabled = false;
       revisaoConfirmada = null;
-      button.textContent = "Revisar configuração";
+      button.textContent = translate("Revisar configuração", "Review configuration");
     }
   });
   document.getElementById("setup-finalizar").addEventListener("click", async (event) => {
@@ -474,7 +532,7 @@
     try {
       await api("setup/finalizar", {});
       if (automatico) retomarAplicacao();
-      else output.textContent = "Configuração concluída. Reinicie o Baak para usar o banco.";
+      else output.textContent = translate("Configuração concluída. Reinicie o Baak para usar o banco.", "Setup complete. Restart Baak to use the database.");
       button.hidden = true;
     } catch (error) {
       output.textContent = `${error.message}${error.dados?.dica ? " — " + error.dados.dica : ""}`;
@@ -483,11 +541,11 @@
     }
   });
   window.addEventListener("beforeunload", (e) => {
-    if (Object.values(rascunhos).some((r) => r.sujo)) e.preventDefault();
+    if ((setupGuiado && versaoBanco > 0) || Object.values(rascunhos).some((r) => r.sujo)) e.preventDefault();
   });
 
   function retomarAplicacao() {
-    document.getElementById("setup-salvar-status").textContent = "Configuração concluída. Iniciando o banco…";
+    document.getElementById("setup-salvar-status").textContent = translate("Configuração concluída. Iniciando o banco…", "Setup complete. Starting the database…");
     window.parent.postMessage({ type: "baak-setup-complete" }, location.origin);
   }
 
@@ -496,12 +554,23 @@
     try {
       if (wizard) {
         estadoSetup = await api("setup");
+        if (explicitLocale === null) {
+          const installationLocale = estadoSetup.idioma || "pt-BR";
+          const installationEnglish = /^en(?:[-_.]|$)/i.test(installationLocale);
+          if (installationEnglish !== english) {
+            try {
+              sessionStorage.setItem("baak-config:installation-locale", installationLocale);
+              location.assign(location.pathname + (automatico ? "?auto=1" : ""));
+              return;
+            } catch (e) { /* Keep the current language if session storage is unavailable. */ }
+          }
+        }
         if (automatico && estadoSetup.concluido) {
           retomarAplicacao();
           return;
         }
         document.getElementById("setup-concluir").hidden = false;
-        document.getElementById("setup-destino").textContent = `Credenciais: ${estadoSetup.arquivo} (permissão 0600).`;
+        document.getElementById("setup-destino").textContent = translate(`Credenciais: ${estadoSetup.arquivo} (permissão 0600).`, `Credentials: ${estadoSetup.arquivo} (permissions 0600).`);
         document.getElementById("setup-manter-label").hidden = !estadoSetup.configurado;
         if (!estadoSetup.concluido && estadoSetup.pendentes?.length) {
           wizard = false;
@@ -509,21 +578,21 @@
           document.getElementById("setup-banco").hidden = true;
           document.getElementById("setup-confirmar").hidden = true;
           document.getElementById("setup-finalizar").hidden = false;
-          document.getElementById("setup-salvar-status").textContent = `Aplique os perfis pendentes: ${estadoSetup.pendentes.join(", ")}.`;
+          document.getElementById("setup-salvar-status").textContent = translate(`Aplique os perfis pendentes: ${estadoSetup.pendentes.join(", ")}.`, `Apply the pending profiles: ${estadoSetup.pendentes.join(", ")}.`);
         }
       }
     } catch (e) {
-      dizer("Não foi possível abrir o painel: " + e.message, "erro");
+      dizer(translate("Não foi possível abrir o painel: ", "Could not open the panel: ") + e.message, "erro");
       return;
     }
     try {
-      dizer("Carregando os catálogos de modelos…");
+      dizer(translate("Carregando os catálogos de modelos…", "Loading model catalogs…"));
       await carregar(false);
       montarAbas();
       desenhar();
-      dizer(setupGuiado ? "" : "Escolha um harness. Cada um tem o próprio perfil.");
+      dizer(setupGuiado ? "" : translate("Escolha um harness. Cada um tem o próprio perfil.", "Choose a harness. Each has its own profile."));
     } catch (e) {
-      dizer("Não foi possível carregar os catálogos de modelos: " + e.message, "erro");
+      dizer(translate("Não foi possível carregar os catálogos de modelos: ", "Could not load model catalogs: ") + e.message, "erro");
     }
     document.body.dataset.pronto = "1";
   })();

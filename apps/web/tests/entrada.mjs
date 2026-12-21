@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,21 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 
 const temp = mkdtempSync(join(tmpdir(), "baak-entrada-"));
+const env = {
+  ...process.env,
+  HOME: join(temp, "home"),
+  CODEX_HOME: join(temp, "home", ".codex"),
+  XDG_CONFIG_HOME: join(temp, "xdg-config"),
+  XDG_DATA_HOME: join(temp, "xdg-data"),
+  BAAK_CONFIG_DIR: join(temp, "config"),
+  BAAK_READ_CACHE_PATH: "",
+  BAAK_AUTH_USER: "",
+  BAAK_AUTH_PASSWORD: "",
+};
+for (const key of Object.keys(env)) {
+  if (key.startsWith("BAAK_") && !["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_USER", "BAAK_AUTH_PASSWORD"].includes(key)) delete env[key];
+}
+mkdirSync(env.HOME, { recursive: true });
 const db = ["--database-url", "sqlite:" + join(temp, "test.db")];
 const baak = "target/debug/baak";
 const socket = createServer().listen(0, "127.0.0.1");
@@ -18,13 +33,13 @@ await once(socket, "listening");
 const addr = `127.0.0.1:${socket.address().port}`;
 socket.close();
 const origin = `http://${addr}`;
-const run = (project, args) => execFileSync(baak, [...args, ...db, "--project", project, "--by", "test"], { stdio: ["pipe", "pipe", "ignore"] });
+const run = (project, args) => execFileSync(baak, [...args, ...db, "--project", project, "--by", "test"], { env, stdio: ["pipe", "pipe", "ignore"] });
 
 let server;
 let browser;
 try {
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env,
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -37,8 +52,6 @@ try {
   // PRO-01: zero projetos mostram as duas opções, o que o comando recusa e como atualizar
   await page.goto(`${origin}/#/`);
   await page.getByRole("heading", { name: "Nenhum projeto nesta instalação ainda" }).waitFor();
-  const entryAssets = await page.evaluate(() => performance.getEntriesByType("resource").map((entry) => entry.name));
-  assert.ok(!entryAssets.some((path) => /\/assets\/(?:GraphView|canvas)-[^/]+\.js$/.test(path)), "Projetos não importa Grafo nem Canvas");
   await page.getByRole("heading", { name: "Criar um projeto novo" }).waitFor();
   await page.getByRole("heading", { name: "Importar um projeto existente" }).waitFor();
   await page.getByText("baak project create <nome> --root .", { exact: true }).waitFor();
@@ -49,7 +62,7 @@ try {
   assert.equal(await page.getByRole("button", { name: /Disponibilizar offline/ }).count(), 0, "download nunca confundido com cadastro");
 
   // um projeto: a lista atualiza sem recarregar a página
-  execFileSync(baak, ["project", "create", "ent-vazio", ...db], { stdio: "ignore" });
+  execFileSync(baak, ["project", "create", "ent-vazio", ...db], { env, stdio: "ignore" });
   await page.getByRole("button", { name: "Atualizar a lista" }).click();
   await page.getByRole("link", { name: "Abrir o projeto ent-vazio" }).waitFor();
   assert.equal(await page.getByText("Nenhum projeto nesta instalação ainda").count(), 0);
@@ -63,9 +76,36 @@ try {
   await page.getByRole("status").filter({ hasText: "Ainda não há itens para buscar neste projeto." }).waitFor();
 
   // projeto com itens: atalhos, saúde e acesso ao Diário preservando as métricas
-  execFileSync(baak, ["project", "create", "ent-cheio", ...db], { stdio: "ignore" });
+  execFileSync(baak, ["project", "create", "ent-cheio", ...db], { env, stdio: "ignore" });
   run("ent-cheio", ["add-node", "--type", "concept", "--id", "concept:gateway", "--title", "Gateway de pagamento",
     "--summary", "Passa as cobranças ao provedor externo.", "--source", "conversation:ent", "--no-domain"]);
+  const english = await browser.newContext({ serviceWorkers: "block" });
+  await english.addInitScript(() => {
+    if (localStorage.getItem("baak.locale") === null) localStorage.setItem("baak.locale", "en-US");
+  });
+  const englishPage = await english.newPage();
+  await englishPage.goto(`${origin}/#/`);
+  assert.equal(await englishPage.locator("html").getAttribute("lang"), "en-US");
+  await englishPage.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+  await englishPage.getByRole("link", { name: "Open project ent-cheio" }).waitFor();
+  await englishPage.goto(`${origin}/#/p/ent-cheio/home`);
+  await englishPage.getByRole("heading", { name: "Getting started" }).waitFor();
+  await englishPage.getByRole("link", { name: /Search the project/ }).waitFor();
+  await englishPage.goto(`${origin}/#/p/ent-cheio/search?q=gateway`);
+  await englishPage.getByText("1 result for “gateway”").waitFor();
+  await englishPage.getByText("Gateway de pagamento").first().waitFor();
+  assert.match(await englishPage.locator(".pb-dest-meta").first().textContent(), /concept/);
+  await englishPage.getByText("Scope: entire project ent-cheio").waitFor();
+  await englishPage.getByLabel("Language").selectOption("pt-BR");
+  await englishPage.getByText("1 resultado para “gateway”").waitFor();
+  assert.match(englishPage.url(), /ent-cheio\/search\?q=gateway/);
+  await englishPage.getByLabel("Idioma").selectOption("en-US");
+  await englishPage.getByText("1 result for “gateway”").waitFor();
+  await englishPage.goto(`${origin}/#/admin`);
+  await englishPage.getByRole("heading", { name: "Agents and MCP" }).waitFor();
+  await englishPage.getByText("Register MCP", { exact: true }).first().waitFor();
+  await englishPage.getByText("Panel not connected. Run the command and paste its address below.").waitFor();
+  await english.close();
   await page.goto(`${origin}/#/p/ent-cheio/home`);
   await page.getByRole("heading", { name: "Por onde começar" }).waitFor();
   assert.match(await page.getByRole("link", { name: /Buscar no projeto/ }).getAttribute("href"), /\/p\/ent-cheio\/search$/);
@@ -74,6 +114,10 @@ try {
   assert.equal(await page.getByText("ainda não tem conhecimento registrado").count(), 0);
   await page.getByRole("link", { name: "Ver tudo no Diário" }).waitFor();
   await page.getByRole("list", { name: "Últimos 7 dias" }).waitFor();
+  await page.goto(`${origin}/#/admin`);
+  await page.getByRole("heading", { name: "Agentes e MCP" }).waitFor();
+  await page.getByText("Painel não conectado: rode o comando e cole o endereço abaixo.").waitFor();
+  await page.goto(`${origin}/#/p/ent-cheio/home`);
   const recentTime = page.locator(".in-recentes time").first();
   await recentTime.waitFor();
   const timestamp = await recentTime.getAttribute("datetime");
@@ -132,7 +176,58 @@ try {
   await lazyPage.locator(".grafo-barra").waitFor();
   await cold.close();
 
-  console.log("OK • entrada: catálogo vazio, ponto de partida do Início e escopo das buscas; Grafo sob demanda com nova tentativa");
+  // PERF-01: a entrada fria de Projetos não pede o Grafo nem o Canvas durante o carregamento; a pré-carga vem depois do
+  // `load` e da primeira tela, em ociosidade. Com economia de dados ou 2G, nada sem pedido; passar sobre Explorar baixa.
+  const heavy = /\/assets\/(?:GraphView|canvas)-[^/]+\.js$/;
+  const firstScreen = () => {
+    new MutationObserver(() => {
+      if (!window.__cartao && document.querySelector('a[aria-label^="Abrir o projeto"], .in-atalhos a')) window.__cartao = performance.now();
+    }).observe(document, { childList: true, subtree: true });
+  };
+  {
+    const fresh = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 800 } });
+    await fresh.addInitScript(firstScreen);
+    const entry = await fresh.newPage();
+    await entry.goto(`${origin}/#/`);
+    await entry.getByRole("link", { name: "Abrir o projeto ent-cheio" }).waitFor();
+    await entry.waitForFunction((re) => performance.getEntriesByType("resource").filter((e) => new RegExp(re).test(e.name)).length === 2,
+      heavy.source, { timeout: 10000 });
+    const timing = await entry.evaluate((re) => ({
+      load: performance.getEntriesByType("navigation")[0].loadEventEnd,
+      card: window.__cartao,
+      heavy: performance.getEntriesByType("resource").filter((e) => new RegExp(re).test(e.name)).map((e) => e.startTime),
+    }), heavy.source);
+    assert.ok(timing.load > 0 && timing.card > 0, JSON.stringify(timing));
+    for (const start of timing.heavy) {
+      assert.ok(start >= timing.load, `pedaço pedido antes do load: ${JSON.stringify(timing)}`);
+      assert.ok(start >= timing.card, `pedaço pedido antes da primeira tela: ${JSON.stringify(timing)}`);
+    }
+    await fresh.close();
+  }
+  for (const connection of [{ saveData: true, effectiveType: "4g" }, { saveData: false, effectiveType: "2g" }]) {
+    const frugal = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 800 } });
+    await frugal.addInitScript((c) => Object.defineProperty(Navigator.prototype, "connection", { get: () => c, configurable: true }), connection);
+    const entry = await frugal.newPage();
+    const asked = [];
+    entry.on("request", (r) => { if (heavy.test(new URL(r.url()).pathname)) asked.push(r.url()); });
+    await entry.goto(`${origin}/#/p/ent-cheio/home`);
+    await entry.getByRole("heading", { name: "Por onde começar" }).waitFor();
+    await entry.waitForLoadState("load");
+    await sleep(4000);
+    assert.deepEqual(asked, [], `sem pré-carga ociosa com ${JSON.stringify(connection)}`);
+    if (connection.saveData) {
+      // intenção: o ponteiro sobre Explorar baixa Grafo e Canvas antes do clique
+      const graphChunk = entry.waitForRequest((r) => /\/assets\/GraphView-[^/]+\.js$/.test(new URL(r.url()).pathname));
+      await entry.getByRole("navigation", { name: "Seções", exact: true }).locator("summary", { hasText: "Explorar" }).hover();
+      await graphChunk;
+      await entry.getByRole("navigation", { name: "Seções", exact: true }).locator("summary", { hasText: "Explorar" }).click();
+      await entry.getByRole("navigation", { name: "Seções", exact: true }).getByRole("link", { name: "Grafo" }).click();
+      await entry.locator(".grafo-barra").waitFor();
+    }
+    await frugal.close();
+  }
+
+  console.log("OK • entrada: catálogo vazio, ponto de partida do Início e escopo das buscas; Grafo sob demanda com nova tentativa; pré-carga só depois da primeira tela, sem economia de dados nem 2G, ou por intenção");
 } finally {
   await browser?.close();
   server?.kill();

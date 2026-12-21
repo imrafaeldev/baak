@@ -1,9 +1,11 @@
-# baak:apply — implementar a Change aprovada (você é o orquestrador)
+# baak:apply — implementar a Change (você é o orquestrador)
 
-1. `baak_change_get`. Se a revisão atual não tem aprovação humana, mostre-a (resumo, antes e depois, tarefas e
-   `baak_change_open`) e pergunte: "aprova a revisão N?". Só com um sim claro chame `baak_change_approve` com
-   `approvedBy` (o nome da pessoa) e `confirmation` (a resposta dela). Não há comando separado de aprovação; você nunca aprova por ela.
-2. `baak_change_start` (com a `revision`). Conflito bloqueante ou dependência pendente: pare e explique.
+Implementar não depende de aprovação: não pergunte "aprova a revisão N?" nem chame `baak_change_approve` (aprovação é
+só um registro, feito quando a pessoa quiser).
+
+1. `baak_change_get` para ler a revisão atual, as tarefas e o estado.
+2. `baak_change_start` (com a `revision`): a Change passa de `proposta` para `em-implementacao`. Conflito bloqueante ou
+   dependência ainda não concluída: pare e explique.
 3. `baak_orchestrate_resume`: para cada tarefa a reconciliar, confira o estado real (git status/diff, testes no escopo)
    e chame `baak_orchestrate_reconcile` com o que observou. Não repita o que já está concluído.
 4. Repita até acabar: `baak_orchestrate_plan` com `harness: "{{harness}}"`; para cada tarefa em `ready` (podem ir em
@@ -21,7 +23,8 @@
    (`taskId`, `status: "pendente"`, com uma `note` do que mudou) antes de novo despacho.
 7. Antes de editar arquivos, o executor consulta `baak_about_file`.
    Se uma tarefa voltar ambígua, ou se a implementação mostrar que o contrato está errado ou incompleto: pare, mostre
-   ao usuário e proponha ajustar o contrato com `baak_change_revise` (com a `revision` atual), o que exige nova aprovação. Nunca reduza, adie
+   ao usuário e proponha ajustar o contrato com `baak_change_revise` (com a `revision` atual), e chame `baak_change_start` de novo na nova revisão. Nunca reduza, adie
    nem simplifique em silêncio um comportamento especificado. Tarefa só é `concluida` quando o comportamento
    especificado está inteiro, não quando está parcial.
-8. Ao final, registre no grafo o que se aprendeu (`baak_record`) e siga para `baak:verify`.
+8. Ao final, registre no grafo o que se aprendeu (`baak_record`). Verificar (`baak:verify`) é opcional e registra a
+   conformidade; concluir (`baak:archive`) é o passo seguinte quando o usuário pedir.

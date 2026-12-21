@@ -15,7 +15,8 @@ mais de uma candidata, pergunte qual.
    - sem como provar: diga isso. Uma exceção só existe com justificativa e aprovação explícita do usuário
      (`tipo: excecao`, `aprovadoPor`, `confirmacao`, dentro do objeto `evidence`) e continua aparecendo como cenário sem prova.
 3. Código divergente da spec é achado, não motivo para reescrever a spec. `baak_drift` mostra divergências vigentes.
-4. `baak_change_verify` (com a `revision`). Reprovou: devolva as tarefas para implementação, não force.
+4. `baak_change_verify` (com a `revision`) registra o resultado; ele não muda o estado da Change. Reprovou: mostre o que
+   falta, não force.
 5. Teste que passou não prova o que ele não exercita: aponte ao usuário o que depende de revisão humana.
-6. Resuma: cenários aprovados, falhos, sem prova e exceções. Se a Change foi verificada, o próximo passo é
-   `baak:archive`, quando o usuário pedir.
+6. Resuma: cenários aprovados, falhos, sem prova e exceções. O próximo passo é `baak:archive` (concluir), quando o
+   usuário pedir.

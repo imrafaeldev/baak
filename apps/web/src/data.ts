@@ -103,6 +103,9 @@ function entryFor<T>(key: string, load: (signal?: AbortSignal) => Promise<T>): E
   return entry;
 }
 
+/** Há resposta da API a caminho? A pré-carga ociosa das telas pesadas (screens.tsx) espera a tela atual chegar. */
+export const queriesInFlight = () => [...cache.values()].some((entry) => !!entry.promise);
+
 /** Busca (ou reaproveita) uma resposta fora do React; a mesma chave de `useQuery`. */
 export function fetchQuery<T>(key: unknown[], load: (signal?: AbortSignal) => Promise<T>): Promise<T> {
   const entry = entryFor(JSON.stringify(key), load);

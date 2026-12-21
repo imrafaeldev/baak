@@ -654,7 +654,8 @@ export class GraphEngine {
         canvas ? `<rect x="3" y="3" width="10" height="10" rx="2" fill="${canvas}" stroke="${T.sup0}" stroke-width="2"/>` : "",
         risk ? `<path d="M39 33l6 6-6 6-6-6z" fill="${risk}" stroke="${T.sup0}" stroke-width="2"/>` : "",
       ].join("");
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><g transform="translate(12 12)" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${iconPaths(typeIcon(type))}</g>${extras}</svg>`;
+      // width/height são obrigatórios: só com viewBox, o tamanho informado pelo navegador difere do usado no drawImage e o ícone sai do centro
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><g transform="translate(12 12)" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${iconPaths(typeIcon(type))}</g>${extras}</svg>`;
       uri = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
       this.icons.set(k, uri);
     }
@@ -1395,8 +1396,9 @@ export class GraphEngine {
     for (const { n, pri } of candidates) {
       const p = n.renderedPosition();
       const label = String(n.data("label") ?? "");
-      const w = Math.max(20, label.length * 6 * Math.min(z, 1.6));
-      const h = 14 * Math.min(z, 1.6);
+      // a fonte acompanha o zoom sem teto; a caixa de colisão também, senão os rótulos se sobrepõem de perto
+      const w = Math.max(20, label.length * 6 * z);
+      const h = 14 * z;
       const top = p.y + (n.renderedHeight() / 2) + 4 * z;
       const box = { x1: p.x - w / 2, y1: top, x2: p.x + w / 2, y2: top + h };
       const cells: string[] = [];

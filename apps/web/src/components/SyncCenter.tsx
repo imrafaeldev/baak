@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLayer } from "../layers";
+import { changeState } from "../api";
 import {
   decide,
   download,
@@ -192,7 +193,7 @@ const templates: Record<string, Row> = {
   metrics: { name: "", unit: "ms", direction: "lower-better" },
   measurements: { metric: "", value: 0, environment: "", source: "conversation:PWA" },
   workflow: {
-    command: "propose",
+    command: "start",
     approvedBy: "",
     confirmation: "",
     task: "",
@@ -257,27 +258,26 @@ type Form = {
 };
 /**
  * Comandos do Fluxo de Change aceitos em cada estado (os `require_state` das transições em
- * crates/baak-engine/src/changes.rs): rascunho só propõe; aprovar e arquivar nunca aparecem fora do estado que os admite.
+ * crates/baak-engine/src/changes.rs): proposta só inicia (ou registra aprovação); concluir só aparece em implementação.
  */
 const WORKFLOW_COMMANDS: Record<string, string> = {
-  propose: "Propor",
   approve: "Registrar aprovação humana",
   start: "Iniciar",
   task: "Atualizar tarefa",
   evidence: "Registrar evidência",
-  verify: "Verificar",
-  archive: "Arquivar e consolidar",
+  verify: "Registrar verificação",
+  archive: "Concluir e consolidar",
 };
+// três estados: aprovação e verificação são registros (não mudam o estado); concluir consolida nas specs
 const WORKFLOW_STATES: Record<string, string[]> = {
-  propose: ["rascunho", "proposta"],
-  approve: ["proposta", "aprovada"],
-  start: ["aprovada", "em-implementacao"],
-  task: ["em-implementacao", "verificada"],
-  evidence: ["em-implementacao", "verificada"],
-  verify: ["em-implementacao", "verificada"],
-  archive: ["verificada"],
+  approve: ["proposta", "em-implementacao"],
+  start: ["proposta"],
+  task: ["em-implementacao"],
+  evidence: ["em-implementacao"],
+  verify: ["em-implementacao"],
+  archive: ["em-implementacao"],
 };
-const workflowCommands = (state: unknown) => Object.keys(WORKFLOW_COMMANDS).filter((c) => WORKFLOW_STATES[c].includes(String(state)));
+const workflowCommands = (state: unknown) => Object.keys(WORKFLOW_COMMANDS).filter((c) => WORKFLOW_STATES[c].includes(changeState(state)));
 function form(entity: string, action: Form["action"], base: Row | null): Form {
   const template = templates[entity];
   const data =

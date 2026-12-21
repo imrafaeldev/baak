@@ -30,9 +30,9 @@ fn flow_description(name: &str) -> &'static str {
         "config" => "Abre o painel local de modelos e esforços por harness",
         "explore" => "Investiga e discute uma ideia sem editar código nem specs",
         "propose" => "Cria uma Change (TOON + Canvas) com tarefas classificadas",
-        "apply" => "Implementa a Change aprovada delegando cada tarefa ao nível configurado",
-        "verify" => "Verifica a Change por evidências, cenário a cenário",
-        _ => "Consolida a Change verificada nas specs e no conhecimento",
+        "apply" => "Implementa a Change delegando cada tarefa ao nível configurado",
+        "verify" => "Registra a verificação da Change por evidências, cenário a cenário",
+        _ => "Conclui a Change e consolida nas specs e no conhecimento",
     }
 }
 

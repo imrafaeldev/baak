@@ -189,7 +189,7 @@ fn repo_of_cwd(root: &Path, cwd: &Path) -> Option<String> {
         [] => None,
         [first, second, ..] if first == "shop-projects" => Some(second.clone()),
         [first, ..]
-            if ["data", "docs", "knowledge", "scripts", "openspec"].contains(&first.as_str()) =>
+            if ["data", "docs", "knowledge", "scripts"].contains(&first.as_str()) =>
         {
             None
         }

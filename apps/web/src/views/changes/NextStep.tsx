@@ -19,13 +19,9 @@ const shortHash = (h: string) => (h ? h.replace(/^sha256:/, "").slice(0, 12) : "
 function transitionCommand(project: string, n: ChangeNext): string | null {
   const tail = `--revision ${n.revision} --project ${q(project)} --by "$USER"`;
   switch (n.action) {
-    case "propose":
     case "start":
-    case "verify":
     case "archive":
       return `baak change ${n.action} ${q(n.id)} ${tail}`;
-    case "approve":
-      return `baak change approve ${q(n.id)} ${tail} --approved-by '<pessoa que aprovou>' --confirmation '<resposta dada pela pessoa>'`;
     default:
       return null;
   }
@@ -138,6 +134,19 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
                 <strong>{N.blockers[b.code] ?? b.code}</strong>
                 {b.items.filter(Boolean).length > 0 && <span>: {b.items.join(", ")}</span>}
                 <small className="meta"> ({b.message})</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(n.notes ?? []).length > 0 && (
+        <div className="ch-proximo-avisos">
+          <h3>{N.notes}</h3>
+          <ul>
+            {(n.notes ?? []).map((b, i) => (
+              <li key={`${b.code}-${i}`} data-codigo={b.code}>
+                {N.blockers[b.code] ?? b.code}
+                {b.items.filter(Boolean).length > 0 && <span>: {b.items.join(", ")}</span>}
               </li>
             ))}
           </ul>

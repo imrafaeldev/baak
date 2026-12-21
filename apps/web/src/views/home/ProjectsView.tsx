@@ -4,10 +4,12 @@ import { download, savedProjects } from "../../snapshots";
 import { Async, CopyButton, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
 import { fmt, T } from "../../i18n";
+import { browserLocale } from "../../i18n/locale";
 import { href } from "../../router";
 import "../../styles/home.css";
 
 const P = T.projects;
+const english = browserLocale() === "en-US";
 
 export function ProjectsView() {
   const [saved, setSaved] = useState<string[]>([]);
@@ -67,9 +69,9 @@ export function ProjectsView() {
                     )}
                   </a>
                   <button className="botao" type="button" disabled={!!busy} onClick={() => void save(p.name)}>
-                    {busy === p.name ? "Baixando…" : saved.includes(p.name) ? "Atualizar cópia offline" : "Disponibilizar offline"}
+                    {busy === p.name ? (english ? "Downloading…" : "Baixando…") : saved.includes(p.name) ? (english ? "Update offline copy" : "Atualizar cópia offline") : (english ? "Make available offline" : "Disponibilizar offline")}
                   </button>
-                  {failed === p.name && <p role="alert">Não foi possível baixar o projeto. Tente novamente.</p>}
+                  {failed === p.name && <p role="alert">{english ? "Could not download the project. Try again." : "Não foi possível baixar o projeto. Tente novamente."}</p>}
                   {p.trails && p.trails.length > 0 && (
                     <ul className="trilhas" aria-label={P.trails(p.name)}>
                       {p.trails.map((t) => (

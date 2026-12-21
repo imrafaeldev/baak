@@ -29,6 +29,14 @@ com canvas_create (DSL JSON, nunca HTML) ligado aos nós do grafo em 'nodes'; co
 canvas_open devolve a URL do canvas no visualizador local. Há vários projetos (baak_projects lista): sem \
 'project', vale o do diretório da sessão; passe 'project' em qualquer ferramenta para ler ou gravar em outro.";
 
+const INSTRUCTIONS_EN: &str = "Baak is this workspace's knowledge graph. Before exploring code, call baak_context \
+(and baak_search or baak_neighbors for details), and verify expired or suspect attention items against their sources. \
+At the end, record what you learned with baak_record, or baak_add_node and baak_link. If nothing merits recording, \
+call baak_nothing_to_record. For visual explanations create a canvas linked to graph nodes using canvas_create \
+with the JSON DSL, not HTML. Correct errors using code, path, and hint. Update a canvas with its current revision \
+using canvas_update; canvas_open returns its local viewer URL. baak_projects lists projects. By default, tools use \
+the session's project; pass project explicitly to read or write another project.";
+
 /// The environment a server honors, read once ([`Env::from_process`]) so that nothing below
 /// depends on process-wide state and tests can run with any environment.
 #[derive(Clone, Debug, Default)]
@@ -41,6 +49,8 @@ pub struct Env {
     pub project: Option<String>,
     /// `BAAK_APP_URL`: where the baak app is served (default the local server).
     pub app_url: Option<String>,
+    /// `BAAK_LANG`: preferred presentation language for this MCP process.
+    pub language: Option<String>,
 }
 
 impl Env {
@@ -50,6 +60,15 @@ impl Env {
             session: env("BAAK_SESSION"),
             project: env("BAAK_PROJECT"),
             app_url: env("BAAK_APP_URL"),
+            language: env("BAAK_LANG").or_else(|| {
+                baak_engine::harness::setup::SetupStore::new(
+                    baak_engine::harness::HarnessEnv::from_process(),
+                )
+                .read()
+                .ok()
+                .flatten()
+                .and_then(|setup| setup.language)
+            }),
         }
     }
 }
@@ -120,7 +139,49 @@ pub(crate) fn merge(mut base: Value, extra: Value) -> Value {
 
 /// Every tool the server lists, gathered from the areas in `tools/`.
 pub fn tools() -> Vec<Value> {
-    tools::all()
+    let env = Env::from_process();
+    tools_for(baak_core::locale::Locale::resolve(
+        env.language.as_deref(),
+        None,
+        None,
+    ))
+}
+
+fn tools_for(locale: baak_core::locale::Locale) -> Vec<Value> {
+    let mut listed = tools::all();
+    if locale == baak_core::locale::Locale::Portuguese {
+        let descriptions = [
+            (
+                "baak_projects",
+                "Projetos e padrão da sessão. linkedOnly retorna nomes e revisões do projeto padrão e de projetos relacionados autorizados.",
+            ),
+            (
+                "baak_context",
+                "Fatos e relações ativos, alertas de quarentena e lacunas. Informe query, files (confere hashes), task ou group. Reutilize etag com ifNoneMatch. Em delta, as duas chamadas usam índices anteriores começando em zero. also só lê projetos autorizados por query ou group. adaptive usa avaliações.",
+            ),
+            (
+                "baak_record",
+                "Lote atômico, tudo ou nada: valida todas as operações e grava uma vez, ou retorna TODOS os erros com o caminho (operations[3].sources[0]). ops aceita create_node (com ref opcional '$name'), update_node, link, revalidate e os campos das ferramentas individuais; ids aceitam referências '$name'. Até 100 operações. Um nó criado precisa terminar o lote com uma relação ou trazer isolatedAllowed (o motivo). Cada operação pode definir task, note e secretConfirmed próprios (que vale só para ela). simulate valida sem gravar.",
+            ),
+            (
+                "baak_nothing_to_record",
+                "Declara que esta sessão não deixou conhecimento novo (o grafo não muda). 'reason' é obrigatório (até 280 caracteres).",
+            ),
+        ];
+        for item in &mut listed {
+            let Some(name) = item.get("name").and_then(Value::as_str).map(str::to_owned) else {
+                continue;
+            };
+            if let Some((_, description)) = descriptions.iter().find(|(tool, _)| *tool == name) {
+                item["description"] = Value::String((*description).to_string());
+            }
+            if name == "baak_context" {
+                item["inputSchema"]["properties"]["group"]["description"] =
+                    Value::String("domínio/tag ou grupo de health".into());
+            }
+        }
+    }
+    listed
 }
 
 pub(crate) fn arg<T: DeserializeOwned>(args: &Value, key: &str) -> Result<Option<T>, BaakError> {
@@ -420,11 +481,13 @@ impl Server {
                         "prompts": {"listChanged": false},
                     },
                     "serverInfo": {"name": "baak", "version": env!("CARGO_PKG_VERSION")},
-                    "instructions": INSTRUCTIONS,
+                    "instructions": if baak_core::locale::Locale::resolve(self.env.language.as_deref(), None, None) == baak_core::locale::Locale::English { INSTRUCTIONS_EN } else { INSTRUCTIONS },
                 }))
             }
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": tools()})),
+            "tools/list" => Ok(json!({
+                "tools": tools_for(baak_core::locale::Locale::resolve(self.env.language.as_deref(), None, None))
+            })),
             "tools/call" => {
                 let name = params
                     .get("name")

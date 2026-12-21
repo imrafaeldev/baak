@@ -80,7 +80,7 @@
     {
       "id": "conhecimento",
       "nome": "Conhecimento e documentação",
-      "descricao": "Documentação técnica, forma de trabalhar, OpenSpec e o próprio grafo de conhecimento."
+      "descricao": "Documentação técnica, forma de trabalhar, Specs/Changes e o próprio grafo de conhecimento."
     }
   ],
   "sinonimos": []

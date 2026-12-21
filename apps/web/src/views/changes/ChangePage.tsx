@@ -181,9 +181,10 @@ function Goal({ text }: { text: string }) {
   );
 }
 
-/** Ciclo de vida com a fase atual marcada; cancelada sai do trilho. */
+/** Ciclo de vida em três estados, com o atual marcado (concluída conta como feita); cancelada sai do trilho. */
 function Cycle({ state }: { state: string }) {
   const i = CYCLE.indexOf(state as (typeof CYCLE)[number]);
+  const finished = state === "concluida";
   const ref = useRef<HTMLOListElement>(null);
   // No celular o ciclo rola sozinho: a fase atual fica centrada, sem mexer na rolagem da página.
   useEffect(() => {
@@ -194,13 +195,16 @@ function Cycle({ state }: { state: string }) {
   }, [state]);
   return (
     <ol ref={ref} className="ch-ciclo" aria-label={K.cycle} data-cancelada={state === "cancelada" ? "1" : undefined}>
-      {CYCLE.map((s, j) => (
-        <li key={s} data-fase={i < 0 ? "futura" : j < i ? "feita" : j === i ? "atual" : "futura"} aria-current={j === i ? "step" : undefined}>
-          <span className="ch-ciclo-marca" aria-hidden="true" />
-          <span className="ch-ciclo-rot">{stateLabel(s)}</span>
-          {j < i && <span className="vh">{K.cycleDone}</span>}
-        </li>
-      ))}
+      {CYCLE.map((s, j) => {
+        const done = j < i || (j === i && finished);
+        return (
+          <li key={s} data-fase={i < 0 ? "futura" : done ? "feita" : j === i ? "atual" : "futura"} aria-current={j === i ? "step" : undefined}>
+            <span className="ch-ciclo-marca" aria-hidden="true" />
+            <span className="ch-ciclo-rot">{stateLabel(s)}</span>
+            {done && <span className="vh">{K.cycleDone}</span>}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -238,8 +242,8 @@ function Facts({ view: v }: { view: ChangeView }) {
       {tile(K.fApproval, a ? K.fApproved(a.approvedBy, a.revision, when(a.at), a.registeredBy) : K.fPending, a ? "ok" : undefined)}
       {tile(
         K.fVerification,
-        v.verificationOutdated ? <span className="selo desatualizado">{K.fVerificationOutdated}</span> : ver ? K.fVerified(ver.result, ver.by ?? "", ver.at ? when(ver.at) : "") : K.fNotVerified,
-        v.verificationOutdated ? "perigo" : ver ? "ok" : undefined,
+        v.verificationOutdated ? K.fVerificationOutdated : ver ? K.fVerified(ver.result, ver.by ?? "", ver.at ? when(ver.at) : "") : K.fNotVerified,
+        v.verificationOutdated ? "atencao" : ver ? "ok" : undefined,
       )}
       {tile(K.fConflicts, v.blocking ? <span className="selo suspeito">{K.fBlocking(v.blocking)}</span> : K.fNoBlocking, v.blocking ? "perigo" : undefined)}
     </dl>

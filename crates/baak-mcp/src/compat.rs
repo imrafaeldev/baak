@@ -76,8 +76,6 @@ const TOOLS: &[(&str, &str)] = &[
     ("baak_orquestrar_reconciliar", "baak_orchestrate_reconcile"),
     ("baak_config_abrir", "baak_config_open"),
     ("baak_config_mostrar", "baak_config_show"),
-    ("baak_migrar_openspec", "baak_migrate_openspec"),
-    ("baak_migrar_situacao", "baak_migrate_status"),
 ];
 
 /// Argumentos antigos → atuais, para qualquer ferramenta. As exceções estão em [`arg_for`].
@@ -233,7 +231,6 @@ fn arg_for(tool: &str, key: &str) -> Option<&'static str> {
         ("baak_add_node", "sem_dominio") => "noDomain",
         ("baak_retype", "tipo") => "newType",
         ("canvas_generate", "linhas") => "rows",
-        ("baak_migrate_openspec", "origem") => "source",
         ("baak_extract", "repo") => "repos",
         _ => return ARGS.iter().find(|(old, _)| *old == key).map(|(_, new)| *new),
     })

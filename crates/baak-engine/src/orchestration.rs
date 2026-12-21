@@ -319,7 +319,7 @@ fn change_situation(c: &Value) -> Option<String> {
     let state = s(&c["estado"], "estado");
     if state != "em-implementacao" {
         return Some(format!(
-            "a Change está '{state}': aprove e inicie a implementação antes de delegar"
+            "a Change está '{state}': inicie a implementação (baak_change_start, que aprova a revisão) antes de delegar"
         ));
     }
     require_approval(c).err().map(|e| e.message)

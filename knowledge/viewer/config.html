@@ -12,27 +12,33 @@
 </head>
 <body>
   <header class="cf-topo">
-    <div><h1 id="cf-titulo">Modelos por harness</h1><p id="cf-projeto" class="cf-meta">painel local do baak</p></div>
-    <button id="cf-atualizar" type="button">Atualizar catálogos</button>
+    <div><h1 id="cf-titulo" data-en="Models by harness">Modelos por harness</h1><p id="cf-projeto" class="cf-meta" data-en="Baak local panel">painel local do baak</p></div>
+    <label for="cf-idioma"><span data-en="Language">Idioma</span>
+      <select id="cf-idioma">
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="en-US">English</option>
+      </select>
+    </label>
+    <button id="cf-atualizar" type="button" data-en="Refresh catalogs">Atualizar catálogos</button>
   </header>
   <main id="principal">
-    <ol id="setup-etapas" aria-label="Etapas da configuração" hidden>
-      <li>Banco de dados</li>
-      <li>Perfis dos agentes</li>
-      <li>Revisão e conclusão</li>
+    <ol id="setup-etapas" aria-label="Etapas da configuração" data-en-aria-label="Setup steps" hidden>
+      <li data-en="Database">Banco de dados</li>
+      <li data-en="Agent profiles">Perfis dos agentes</li>
+      <li data-en="Review and finish">Revisão e conclusão</li>
     </ol>
-    <p id="cf-status" role="status" aria-live="polite">Carregando…</p>
+    <p id="cf-status" role="status" aria-live="polite" data-en="Loading…">Carregando…</p>
     <section id="setup-banco" class="cf-cartao" aria-labelledby="setup-titulo">
-      <h2 id="setup-titulo">Banco de dados</h2>
-      <p class="cf-meta">Teste a conexão antes de configurar os perfis dos agentes. O teste não aplica migrações nem salva credenciais. Uma URL já configurada no host pode continuar prevalecendo; confira a instalação anterior.</p>
+      <h2 id="setup-titulo" data-en="Database">Banco de dados</h2>
+      <p class="cf-meta" data-en="Test the connection before configuring agent profiles. The test does not apply migrations or save credentials. A URL already configured on the host may still take precedence; check the existing installation.">Teste a conexão antes de configurar os perfis dos agentes. O teste não aplica migrações nem salva credenciais. Uma URL já configurada no host pode continuar prevalecendo; confira a instalação anterior.</p>
       <form id="setup-teste">
-        <label id="setup-manter-label" class="cf-opcao" hidden><input id="setup-manter" type="checkbox"> Manter banco já configurado sem mostrar credenciais</label>
+        <label id="setup-manter-label" class="cf-opcao" hidden><input id="setup-manter" type="checkbox"> <span data-en="Keep the configured database without displaying credentials">Manter banco já configurado sem mostrar credenciais</span></label>
         <div class="cf-campo">
-          <label for="setup-tipo">Tipo de banco</label>
+          <label for="setup-tipo" data-en="Database type">Tipo de banco</label>
           <select id="setup-tipo">
             <option value="sqlite" data-exemplo="sqlite:/home/usuario/.local/share/baak/baak.db">SQLite</option>
             <option value="turso" data-exemplo="libsql://meu-banco-minha-org.turso.io">Turso</option>
-            <option value="postgres" data-exemplo="postgresql://postgres:SENHA@localhost:5432/baak">PostgreSQL local ou remoto</option>
+            <option value="postgres" data-en="Local or remote PostgreSQL" data-exemplo="postgresql://postgres:SENHA@localhost:5432/baak">PostgreSQL local ou remoto</option>
             <option value="neon"
               data-exemplo="postgresql://usuario:SENHA@ep-exemplo-123456.us-east-2.aws.neon.tech/neondb?sslmode=verify-full&amp;channel_binding=require"
               data-ajuda="Copie a URL em Connect no painel do Neon. Mantenha channel_binding=require e use sslmode=verify-full para verificar o certificado e o nome do servidor.">Neon</option>
@@ -42,28 +48,28 @@
           </select>
         </div>
         <div class="cf-campo">
-          <label for="setup-url">URL de conexão</label>
+          <label for="setup-url" data-en="Connection URL">URL de conexão</label>
           <input id="setup-url" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="setup-exemplo setup-ajuda">
-          <p id="setup-exemplo" class="cf-meta">Exemplo <code></code></p>
+          <p id="setup-exemplo" class="cf-meta"><span data-en="Example">Exemplo</span> <code></code></p>
           <p id="setup-ajuda" class="cf-meta" hidden></p>
         </div>
         <div class="cf-campo">
-          <label for="setup-token">Token Turso (quando necessário)</label>
+          <label for="setup-token" data-en="Turso token (when required)">Token Turso (quando necessário)</label>
           <input id="setup-token" type="password" autocomplete="off">
         </div>
-        <div class="cf-acoes"><button type="submit">Testar conexão</button></div>
+        <div class="cf-acoes"><button type="submit" data-en="Test connection">Testar conexão</button></div>
         <p id="setup-resultado" role="status" aria-live="polite"></p>
       </form>
     </section>
-    <p id="setup-perfis" class="cf-meta" hidden>Escolha os perfis que deseja alterar ou avance para revisar o banco. Perfis pendentes de aplicação precisam ser concluídos.</p>
+      <p id="setup-perfis" class="cf-meta" data-en="Choose the profiles to change or continue to review the database. Profiles pending application must be completed." hidden>Escolha os perfis que deseja alterar ou avance para revisar o banco. Perfis pendentes de aplicação precisam ser concluídos.</p>
     <div id="cf-abas" role="tablist" aria-label="Harnesses" hidden></div>
     <div id="cf-painel" role="tabpanel" tabindex="0" hidden></div>
     <section id="setup-concluir" class="cf-cartao" hidden>
-      <h2>Revisar e concluir</h2>
-      <p>Os perfis alterados e o banco serão salvos na configuração privada do usuário. Dados não são migrados. Depois, aplique os perfis nos harnesses.</p>
+      <h2 data-en="Review and finish">Revisar e concluir</h2>
+      <p data-en="Changed profiles and the database will be saved in your private configuration. Data is not migrated. Afterwards, apply the profiles to the harnesses.">Os perfis alterados e o banco serão salvos na configuração privada do usuário. Dados não são migrados. Depois, aplique os perfis nos harnesses.</p>
       <p id="setup-destino" class="cf-meta"></p>
-      <button id="setup-confirmar" type="button" class="primario">Revisar configuração</button>
-      <button id="setup-finalizar" type="button" class="primario" hidden>Verificar perfis e concluir</button>
+      <button id="setup-confirmar" type="button" class="primario" data-en="Review configuration">Revisar configuração</button>
+      <button id="setup-finalizar" type="button" class="primario" data-en="Check profiles and finish" hidden>Verificar perfis e concluir</button>
       <p id="setup-salvar-status" role="status" aria-live="polite"></p>
     </section>
   </main>

@@ -6,7 +6,7 @@ export const ROLES: SemanticTerm["papel"][] = ["conceito", "mecanismo", "evidenc
 const WORD = /[\p{L}\p{N}_]/u;
 
 /** Texto normalizado e, para cada caractere normalizado, o índice do caractere original. */
-function normalizeWithMap(text: string): { norm: string; map: number[] } {
+export function normalizeWithMap(text: string): { norm: string; map: number[] } {
   let norm = "";
   const map: number[] = [];
   let i = 0;

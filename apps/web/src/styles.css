@@ -1401,6 +1401,11 @@ section.warn {
 .md p {
   margin: 0.4em 0;
 }
+/* link no meio do texto precisa de pista além da cor (WCAG 1.4.1) */
+.md :is(p, li, td, blockquote) a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .md code,
 .md pre {
   background: var(--sup-2);

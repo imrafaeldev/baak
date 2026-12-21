@@ -68,7 +68,7 @@ pub(crate) async fn guard(config: Option<Config>, request: Request, next: Next) 
     let path = request.uri().path();
     let public = matches!(
         path,
-        "/api/auth/login" | "/api/auth/session" | "/api/health"
+        "/api/auth/login" | "/api/auth/session" | "/api/health" | "/api/locale"
     ) || (!path.starts_with("/api/")
         && !path.starts_with("/live/")
         && !path.starts_with("/snapshot/")

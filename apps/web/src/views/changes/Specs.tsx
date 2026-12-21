@@ -37,7 +37,7 @@ export function SpecsIndex({ project }: { project: string }) {
   );
 }
 
-const AUTHORITY_TONE: Record<string, string> = { baak: "ok", "em-transicao": "atencao", nenhuma: "info" };
+const AUTHORITY_TONE: Record<string, string> = { baak: "ok", nenhuma: "info" };
 
 function Catalog({ project, index }: { project: string; index: SpecIndex }) {
   const [q, setQ] = useUrlParam("q");

@@ -501,6 +501,89 @@ try {
   }
   done.push("Nova tarefa com ID canônico, vínculos guiados preservando os existentes, fechar com efeito e voltar ao filtro");
 
+  // EDT-05: vínculo de Spec (uma Spec real, arquivada por uma Change) e retirada de vínculos no modo avançado (JSON)
+  {
+    const spec = "escrita/retencao";
+    const change = {
+      esquema: 1, id: "esc-spec", titulo: "Spec de escrita", objetivo: "Fixture", escopo: ["Teste"], naoObjetivos: ["Produção"],
+      design: "Fixture", decisoes: [], dependencias: [],
+      deltas: [{
+        id: "d1", capacidade: spec, operacao: "adicionar", requisito: "req", nome: "Requisito de retenção",
+        conteudo: { enunciado: "O sistema DEVE reter eventos.", cenarios: [{ id: "c1", nome: "c1", obrigatorio: true, passos: ["WHEN algo acontece", "THEN o teste confere"] }], nos: [], fontes: [], depende: [] },
+      }],
+      tarefas: [{ id: "t1", titulo: "Tarefa", obrigatoria: true, depende: [], cenarios: [`${spec}#req#c1`], escopo: ["x"], criterios: ["y"] }],
+    };
+    seed(["change", "create", "--from", "-"], change);
+    seed(["change", "classify", "esc-spec", "t1", "--level", "simples", "--reason", "fixture", "--revision", "1"]);
+    seed(["change", "propose", "esc-spec", "--revision", "1"]);
+    seed(["change", "approve", "esc-spec", "--revision", "1", "--approved-by", "Pessoa de teste", "--confirmation", "aprovo a revisão 1"]);
+    seed(["change", "start", "esc-spec", "--revision", "1"]);
+    seed(["change", "task", "esc-spec", "t1", "concluida", "--revision", "1"]);
+    seed(["change", "evidence", "esc-spec", "--revision", "1", "--scenario", `${spec}#req#c1`, "--kind", "teste", "--result", "aprovado",
+      "--environment", "local", "--command", "node apps/web/tests/escrita.mjs", "--commit", "0000000"]);
+    seed(["change", "verify", "esc-spec", "--revision", "1"]);
+    seed(["change", "archive", "esc-spec", "--revision", "1"]);
+    await remote("tasks", "vinc", "create", null, {});
+    const linkForm = dialog.getByRole("group", { name: "Vincular à tarefa vinc" });
+    const specsRow = linkForm.locator(".vinculos", { hasText: "Specs" });
+    const nodesRow = linkForm.locator(".vinculos", { hasText: "Conhecimento (nós)" });
+
+    // vincular a Spec e dois nós no modo guiado
+    await page.goto(`${origin}/#/p/${project}/tasks/vinc`);
+    await page.getByRole("heading", { name: "vinc", level: 1 }).waitFor();
+    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
+    await linkForm.waitFor();
+    await button("Sincronizar").click();
+    await dialog.getByLabel("Tipo de vínculo").selectOption("specs");
+    await page.waitForFunction((id) => [...document.querySelectorAll(".baak-sync datalist option")].some((o) => o.value === id), spec, { timeout: 20000 });
+    await dialog.getByLabel("Spec a vincular", { exact: true }).fill(spec);
+    await button("Vincular").click();
+    await dialog.getByRole("button", { name: `Retirar ${spec}` }).waitFor();
+    await dialog.getByLabel("Tipo de vínculo").selectOption("nodes");
+    for (const id of ["concept:a", "concept:b"]) {
+      await dialog.getByLabel("Nó a vincular", { exact: true }).fill(id);
+      await button("Vincular").click();
+    }
+    await button("Salvar localmente").click();
+    await dialog.getByText("Confirmada no projeto: vínculo de Tarefa vinc.").waitFor({ timeout: 20000 });
+    let task = (await graph()).tasks.vinc;
+    assert.deepEqual(task.specs, [spec], "Spec vinculada no servidor");
+    await button("Fechar").click();
+    const specsSection = page.locator("section", { has: page.getByRole("heading", { name: /^Specs/ }) });
+    await specsSection.getByRole("link", { name: spec }).waitFor();
+
+    // reabrir: a Spec e os nós aparecem como já vinculados (mantidos), não como novas escolhas
+    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
+    await linkForm.waitFor();
+    await specsRow.getByText("1 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
+    await nodesRow.getByText("2 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
+    assert.equal(await linkForm.getByRole("button", { name: /^Retirar / }).count(), 0, "nada novo escolhido ao reabrir");
+    await dialog.getByLabel("Tipo de vínculo").selectOption("specs");
+    await dialog.getByLabel("Spec a vincular", { exact: true }).fill(spec);
+    await dialog.getByText("Já vinculado a esta tarefa.").waitFor();
+    assert.ok(await button("Vincular").isDisabled(), "não vincula de novo");
+
+    // modo avançado (JSON): retirar a Spec e um nó; o outro nó continua
+    await button("Modo avançado (JSON)").click();
+    await dialog.getByLabel("Vínculos a retirar", { exact: true }).fill(JSON.stringify({ nodes: ["concept:a"], canvases: [], specs: [spec] }));
+    assert.equal(await dialog.getByLabel("Specs a vincular", { exact: true }).inputValue(), "[]", "o modo avançado não repete os vínculos atuais");
+    await button("Salvar localmente").click();
+    await dialog.getByText("Confirmada no projeto: vínculo de Tarefa vinc.").waitFor({ timeout: 20000 });
+    task = (await graph()).tasks.vinc;
+    assert.equal(task.specs, undefined, "Spec retirada no servidor");
+    const nodes = (await graph()).nodes;
+    assert.ok(!nodes.find((n) => n.id === "concept:a").tags.includes("task-vinc"), "concept:a retirado");
+    assert.ok(nodes.find((n) => n.id === "concept:b").tags.includes("task-vinc"), "concept:b mantido");
+    await button("Fechar").click();
+    await page.reload();
+    await page.getByRole("heading", { name: "vinc", level: 1 }).waitFor();
+    await specsSection.getByText("Nenhuma spec vinculada ou citada.", { exact: false }).waitFor();
+    const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Conhecimento/ }) });
+    await knowledge.getByRole("link", { name: "Política de retenção" }).waitFor();
+    assert.equal(await knowledge.getByRole("link", { name: "Armazenamento de eventos" }).count(), 0, "concept:a saiu do dossiê");
+  }
+  done.push("vínculo de Spec real no modo guiado, reabertura com vínculos mantidos e retirada de Spec e nó no modo avançado (JSON)");
+
   assert.deepEqual(failures, []);
   console.log(`OK • ${done.join("; ")}`);
 } finally {

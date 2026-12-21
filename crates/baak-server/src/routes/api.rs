@@ -15,6 +15,7 @@ use super::{ApiResult, TimedJson as Json, period_bound};
 pub fn router() -> Router<Baak> {
     Router::new()
         .route("/api/health", get(health))
+        .route("/api/locale", get(locale))
         .route("/api/auth/session", get(auth_session))
         .route("/api/auth/login", post(auth_login))
         .route("/api/auth/logout", post(auth_logout))
@@ -34,6 +35,12 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/document", get(document))
         .merge(super::data::router())
         .merge(super::sync::router())
+}
+
+async fn locale() -> axum::Json<Value> {
+    let setup = baak_engine::harness::setup::SetupStore::new(baak_engine::harness::HarnessEnv::from_process());
+    let language = setup.read().ok().flatten().and_then(|setup| setup.language);
+    axum::Json(json!({ "language": language }))
 }
 
 #[derive(Deserialize)]

@@ -1,6 +1,6 @@
 // SET-01. Run from the repository root after building baak-cli and the web app.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -12,6 +12,9 @@ import { chromium } from "playwright";
 const temp = mkdtempSync(join(tmpdir(), "baak-setup-"));
 const env = {
   ...process.env,
+  HOME: join(temp, "home"),
+  CODEX_HOME: join(temp, "home", ".codex"),
+  XDG_CONFIG_HOME: join(temp, "xdg-config"),
   BAAK_CONFIG_DIR: join(temp, "config"),
   XDG_DATA_HOME: join(temp, "data"),
   BAAK_AUTH_USER: "",
@@ -20,6 +23,10 @@ const env = {
 };
 delete env.BAAK_DATABASE_URL;
 delete env.BAAK_DATABASE_TOKEN;
+delete env.BAAK_LANG;
+for (const key of Object.keys(env)) {
+  if (key.startsWith("BAAK_") && !["BAAK_CONFIG_DIR", "BAAK_AUTH_USER", "BAAK_AUTH_PASSWORD", "BAAK_READ_CACHE_PATH"].includes(key)) delete env[key];
+}
 const setupFile = join(env.BAAK_CONFIG_DIR, "setup.json");
 const database = join(temp, "fixture.db");
 const databaseUrl = "sqlite:" + database;
@@ -50,8 +57,93 @@ async function withSetup(check) {
   }
 }
 
+async function verifyMcpJourney(page, language) {
+  execFileSync("target/debug/baak", ["--database-url", databaseUrl, "project", "create", "example", "--root", temp], { env, stdio: "ignore" });
+  const requests = [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "journey-test", version: "1" } } },
+    { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "baak_record", arguments: {
+      project: "example", operations: [{ op: "create_node", type: "concept", title: "Journey example fact", summary: "A fact recorded through MCP.",
+        sources: [{ kind: "conversation", reference: "journey test" }], isolatedAllowed: "Standalone example" }],
+    } } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "baak_context", arguments: { project: "example", query: "Journey example fact" } } },
+  ];
+  const mcp = spawnSync("target/debug/baak", ["--database-url", databaseUrl, "mcp"], {
+    env: { ...env, BAAK_AGENT: "journey-test", BAAK_LANG: language }, input: requests.map((request) => JSON.stringify(request)).join("\n") + "\n", encoding: "utf8",
+  });
+  assert.equal(mcp.status, 0, mcp.stderr);
+  const replies = mcp.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.match(replies[0].result.instructions, language === "en-US" ? /Before exploring code/ : /Antes de explorar código/);
+  assert.ok(replies[1].result.tools.some((tool) => tool.name === "baak_record"));
+  assert.equal(replies[2].result.isError, false);
+  assert.match(JSON.stringify(replies[3].result), /Journey example fact/);
+  await page.goto(`${new URL(page.url()).origin}/#/p/example/search?q=Journey%20example%20fact`);
+  await page.getByText("Journey example fact").first().waitFor();
+}
+
 try {
   browser = await chromium.launch();
+  await withSetup(async (page, wizard) => {
+    await wizard.getByLabel("URL de conexão").fill("sqlite:");
+    await wizard.getByLabel("Token Turso (quando necessário)").fill("temporary-fixture-token");
+    await wizard.getByLabel("Idioma").selectOption("en-US");
+    await wizard.getByRole("heading", { name: "Baak initial setup" }).waitFor();
+    assert.equal(await wizard.getByLabel("Connection URL").inputValue(), "sqlite:");
+    assert.equal(await wizard.getByLabel("Turso token (when required)").inputValue(), "temporary-fixture-token");
+    await wizard.getByLabel("Language").selectOption("pt-BR");
+    assert.equal(await wizard.getByLabel("URL de conexão").inputValue(), "sqlite:");
+    await wizard.getByLabel("Idioma").selectOption("en-US");
+    await wizard.getByLabel("Turso token (when required)").fill("");
+    assert.equal(await page.evaluate(() => localStorage.getItem("baak.locale")), "en-US");
+    await page.waitForFunction(() => document.documentElement.lang === "en-US");
+    const failed = page.waitForResponse((r) => r.url().endsWith("/api/setup/testar"));
+    await wizard.getByRole("button", { name: "Test connection" }).click();
+    assert.equal((await failed).ok(), false);
+    await wizard.getByText(/Enter a database URL compatible|The connection test failed/).waitFor();
+    await wizard.getByLabel("Connection URL").fill(databaseUrl);
+    await wizard.getByRole("button", { name: "Test connection" }).click();
+    await wizard.getByText("Test complete. A new SQLite file will be created when the database opens.").waitFor();
+    await wizard.getByRole("group", { name: "Role Simple" }).waitFor();
+    await wizard.getByRole("button", { name: "Review configuration" }).click();
+    await wizard.getByText(/The configuration will be used the next time the database opens/).waitFor();
+    assert.equal(existsSync(setupFile), false);
+    await wizard.getByLabel("Language").selectOption("pt-BR");
+    assert.equal(await wizard.getByLabel("URL de conexão").inputValue(), databaseUrl);
+    await wizard.getByRole("button", { name: "Confirmar e salvar" }).click();
+    await wizard.getByText(/A configuração será usada na próxima abertura do banco/).waitFor();
+    assert.equal(existsSync(setupFile), false);
+    await wizard.getByLabel("Idioma").selectOption("en-US");
+    await wizard.getByRole("button", { name: "Confirm and save" }).click();
+    await wizard.getByText(/The configuration will be used the next time the database opens/).waitFor();
+    assert.equal(existsSync(setupFile), false);
+    await wizard.getByRole("button", { name: "Confirm and save" }).click();
+    await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+    assert.equal(JSON.parse(readFileSync(setupFile, "utf8")).language, "en-US");
+    await verifyMcpJourney(page, "en-US");
+    await page.goto(`${new URL(page.url()).origin}/#/`);
+    await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+    await page.evaluate(() => localStorage.removeItem("baak.locale"));
+    await page.reload();
+    await page.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
+    await page.evaluate(() => localStorage.setItem("baak.locale", "pt-BR"));
+    await page.reload();
+    await page.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
+    assert.equal(await page.locator("html").getAttribute("lang"), "pt-BR");
+  });
+  rmSync(setupFile, { force: true });
+  rmSync(database, { force: true });
+  mkdirSync(env.BAAK_CONFIG_DIR, { recursive: true });
+  writeFileSync(setupFile, JSON.stringify({
+    revision: 1, complete: false, database_url: databaseUrl,
+    pending_harnesses: ["claude"], language: "en-US",
+  }), { mode: 0o600 });
+  await withSetup(async (page, wizard) => {
+    await wizard.getByRole("heading", { name: "Baak initial setup" }).waitFor();
+    assert.equal(await wizard.locator("html").getAttribute("lang"), "en-US");
+    assert.equal(await page.evaluate(() => localStorage.getItem("baak.locale")), null);
+  });
+  rmSync(setupFile, { force: true });
   await withSetup(async (page, wizard) => {
     const step = wizard.locator('[aria-current="step"]');
     const url = wizard.getByLabel("URL de conexão");
@@ -86,6 +178,7 @@ try {
     await page.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
     assert.equal(JSON.parse(readFileSync(setupFile, "utf8")).complete, true);
     assert.equal(existsSync(database), true);
+    await verifyMcpJourney(page, "pt-BR");
   });
 
   mkdirSync(env.BAAK_CONFIG_DIR, { recursive: true });

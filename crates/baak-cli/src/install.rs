@@ -246,6 +246,19 @@ impl Ctx<'_> {
         let mut env = Map::new();
         env.insert("BAAK_AGENT".into(), target.into());
         env.insert("BAAK_MANAGED".into(), "1".into());
+        let stored_language = || {
+            let harness_env = if self.o.dirs.is_some() {
+                baak_engine::harness::HarnessEnv::isolated(&self.dirs.home)
+            } else {
+                baak_engine::harness::HarnessEnv::from_process()
+            };
+            baak_engine::harness::setup::SetupStore::new(harness_env)
+                .read().ok().flatten().and_then(|setup| setup.language)
+        };
+        if let Some(language) = std::env::var("BAAK_LANG").ok().or_else(stored_language) {
+            let locale = baak_core::locale::Locale::resolve(Some(&language), None, None);
+            env.insert("BAAK_LANG".into(), locale.tag().into());
+        }
         if let Some(p) = &self.o.project {
             env.insert("BAAK_PROJECT".into(), p.as_str().into());
         }
@@ -940,6 +953,34 @@ pub fn install(o: &Options) -> Result<Value> {
 #[cfg(test)]
 mod setup_tests {
     use super::*;
+
+    #[test]
+    fn codex_registration_contains_project_and_database() {
+        let root = std::env::temp_dir().join(format!("baak-install-codex-{}", std::process::id()));
+        let setup_dir = root.join(".config/baak");
+        std::fs::create_dir_all(&setup_dir).unwrap();
+        std::fs::write(setup_dir.join("setup.json"), r#"{"revision":1,"complete":true,"database_url":"sqlite:/tmp/example.db","language":"en-US"}"#).unwrap();
+        let options = Options {
+            targets: vec!["codex".into()], project_dir: None, project: Some("example".into()),
+            database_url: Some("sqlite:/tmp/example.db".into()), force: false, dry_run: false,
+            binary: PathBuf::from("/tmp/baak"), dirs: Some(Dirs::under(&root)), hooks_off: true,
+        };
+        let mut context = Ctx::new(&options);
+        context.install_mcp("codex").unwrap();
+        let config = std::fs::read_to_string(root.join(".codex/config.toml")).unwrap();
+        assert!(config.contains("[mcp_servers.baak]"));
+        assert!(config.contains("command = \"/tmp/baak\""));
+        assert!(config.contains("args = [\"mcp\"]"));
+        assert!(config.contains("BAAK_AGENT = \"codex\""));
+        assert!(config.contains("BAAK_PROJECT = \"example\""));
+        assert!(config.contains("BAAK_DATABASE_URL = \"sqlite:/tmp/example.db\""));
+        if std::env::var("BAAK_LANG").as_deref() == Ok("en-GB") {
+            assert!(config.contains("BAAK_LANG = \"en-US\""));
+        } else if std::env::var_os("BAAK_LANG").is_none() {
+            assert!(config.contains("BAAK_LANG = \"en-US\""));
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn existing_managed_database_configuration_is_preserved() {

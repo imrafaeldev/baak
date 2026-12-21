@@ -6,6 +6,7 @@ import { type Alert, percent, stateLabel, when } from "./model";
 
 const K = T.changes;
 
+/** Selo do estado: proposta, implementação, concluída ou cancelada. */
 export function StateBadge({ state }: { state: string }) {
   return (
     <span className="selo ch-estado" data-estado={state}>
@@ -28,12 +29,24 @@ export function Progress({ done, total }: { done: number; total: number }) {
 /** Anel de progresso (decorativo: o número vem escrito ao lado). */
 export const Ring = ({ pct }: { pct: number }) => <span className="ch-anel" style={{ "--p": pct } as React.CSSProperties} aria-hidden="true" />;
 
-export function Kpi({ label, value, detail, tone }: { label: string; value: ReactNode; detail?: ReactNode; tone?: string }) {
-  return (
-    <div className="ch-kpi" data-tom={tone}>
+export function Kpi({ label, value, detail, tone, onClick, pressed, title }: { label: string; value: ReactNode; detail?: ReactNode; tone?: string; onClick?: () => void; pressed?: boolean; title?: string }) {
+  const body = (
+    <>
       <span className="ch-kpi-valor">{value}</span>
       <span className="ch-kpi-rotulo">{label}</span>
       {detail && <span className="ch-kpi-detalhe">{detail}</span>}
+    </>
+  );
+  // indicador que filtra a lista: botão alternável, com o mesmo desenho do indicador estático
+  if (onClick)
+    return (
+      <button type="button" className="ch-kpi ch-kpi-botao" data-tom={tone} aria-pressed={Boolean(pressed)} title={title} onClick={onClick}>
+        {body}
+      </button>
+    );
+  return (
+    <div className="ch-kpi" data-tom={tone}>
+      {body}
     </div>
   );
 }
