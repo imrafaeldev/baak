@@ -1,18 +1,25 @@
 <p align="center">
-  <img src="apps/web/public/icon-192.png" width="80" height="80" alt="">
+  <img src="apps/web/public/icon-192.png" width="56" height="56" alt="">
 </p>
 
 <h1 align="center">Knowledge Base</h1>
 
-<p align="center">A knowledge graph for coding agents.</p>
+<p align="center">Give coding agents a shared memory of your codebase.</p>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.pt-BR.md">Português (Brasil)</a>
+  <a href="#run-locally">Run locally</a> ·
+  <a href="docs/quickstart.en.md">Connect Codex</a> ·
+  <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-Baak gives agents a shared place to record what they learn about a codebase and
-retrieve it in later sessions. Use the Rust CLI or MCP server to work with
-knowledge, and the React web app to explore projects, graphs, and canvases.
+<p align="center">
+  <img src="docs/assets/graph-en.webp" width="100%" alt="Baak graph showing how checkout connects to payment, order, refund, and retry logic">
+  <br>
+  <sub>A sample checkout system in the Baak web viewer</sub>
+</p>
+
+Baak is a knowledge graph for coding agents. Record and retrieve what agents
+learn through the Rust CLI or MCP, then explore it in the React web app.
 
 ## What you can do
 

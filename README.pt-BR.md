@@ -1,18 +1,25 @@
 <p align="center">
-  <img src="apps/web/public/icon-192.png" width="80" height="80" alt="">
+  <img src="apps/web/public/icon-192.png" width="56" height="56" alt="">
 </p>
 
 <h1 align="center">Knowledge Base</h1>
 
-<p align="center">Um grafo de conhecimento para agentes de código.</p>
+<p align="center">Dê aos agentes de código uma memória compartilhada do seu repositório.</p>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>Português (Brasil)</strong>
+  <a href="#executar-localmente">Executar localmente</a> ·
+  <a href="docs/quickstart.pt-BR.md">Conectar o Codex</a> ·
+  <a href="README.md">English</a>
 </p>
 
-O Baak oferece um lugar compartilhado para agentes registrarem o que aprendem
-sobre um repositório e recuperarem esse conhecimento em outras sessões. Use a
-CLI ou o servidor MCP em Rust e explore projetos, grafos e canvases pela
+<p align="center">
+  <img src="docs/assets/graph-pt-BR.webp" width="100%" alt="Grafo do Baak que liga checkout a pagamentos, pedidos, reembolso e reprocessamento">
+  <br>
+  <sub>Um sistema de checkout de exemplo no visualizador web do Baak</sub>
+</p>
+
+O Baak é um grafo de conhecimento para agentes de código. Registre e recupere o
+que os agentes aprendem pela CLI em Rust ou pelo MCP e explore o grafo pela
 interface web em React.
 
 ## O que você pode fazer
