@@ -2,13 +2,13 @@
   <img src="apps/web/public/icon-192.png" width="56" height="56" alt="">
 </p>
 
-<h1 align="center">Knowledge Base</h1>
+<h1 align="center">Baak</h1>
 
-<p align="center">Dê aos agentes de código uma memória compartilhada do seu repositório.</p>
+<p align="center">Conecte o que seu sistema faz ao que você muda.</p>
 
 <p align="center">
   <a href="#executar-localmente">Executar localmente</a> ·
-  <a href="docs/quickstart.pt-BR.md">Conectar o Codex</a> ·
+  <a href="docs/demo-project-selector.md#pt-br">Ver demonstração de uma Change</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -18,18 +18,27 @@
   <sub>Um sistema de checkout de exemplo no visualizador web do Baak</sub>
 </p>
 
-O Baak é um grafo de conhecimento para agentes de código. Registre e recupere o
-que os agentes aprendem pela CLI em Rust ou pelo MCP e explore o grafo pela
-interface web em React.
+O Baak é uma plataforma de conhecimento de engenharia para equipes que usam
+agentes de código. Desenvolvedores e agentes têm uma visão compartilhada de
+como o software funciona, o que uma mudança deve fazer e quais evidências
+sustentam o resultado.
 
-## O que você pode fazer
+O grafo de conhecimento liga componentes, dependências, regras de negócio e
+decisões às suas fontes. Uma Spec registra o comportamento esperado. Uma
+Change versionada define como esse comportamento deve evoluir e indica os
+cenários a verificar. Desenvolvedores podem explorar o grafo e ler
+explicações ligadas às fontes no Canvas. Agentes podem investigar, atualizar
+registros e relatar resultados pela CLI ou pelo MCP enquanto trabalham em
+seus próprios ambientes.
 
-- **Dar contexto do projeto aos agentes.** Recupere fatos relevantes, relações
-  e referências às fontes pelo MCP ou pela CLI.
-- **Acompanhar de onde vêm os fatos.** Anexe evidências de arquivos e revise
-  os alertas de contexto quando a fonte mudar.
-- **Explorar o grafo no navegador.** Busque conhecimento do projeto e navegue
-  pelas relações entre os nós.
+## Veja uma mudança real
+
+O seletor de projetos do próprio Baak precisava de uma resposta leve da API
+sem perder o resumo completo para os clientes existentes. A
+[demonstração da Change](docs/demo-project-selector.md#pt-br) reconstrói
+essa mudança já entregue em um ambiente local. Siga a dependência entre
+navegador e API, confira os cenários de aceite e veja o resultado de duas
+checagens HTTP registradas na Change.
 
 ## Executar localmente
 
@@ -50,7 +59,7 @@ Os comandos criam um banco SQLite local no diretório do repositório.
 
 ## Documentação
 
-- [Conectar o Codex e registrar o primeiro fato](docs/quickstart.pt-BR.md)
+- [Conectar um agente de código](docs/quickstart.pt-BR.md)
 - [Usar contexto, evidências e benchmarks](docs/contexto-baak.md)
 - [Configurar agentes e MCP](docs/operacao.md#agentes-e-mcp)
 - [Configuração inicial, bancos e uso offline](docs/operacao.md)

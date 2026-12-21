@@ -2,13 +2,13 @@
   <img src="apps/web/public/icon-192.png" width="56" height="56" alt="">
 </p>
 
-<h1 align="center">Knowledge Base</h1>
+<h1 align="center">Baak</h1>
 
-<p align="center">Give coding agents a shared memory of your codebase.</p>
+<p align="center">Connect what your system does to what you change.</p>
 
 <p align="center">
   <a href="#run-locally">Run locally</a> ·
-  <a href="docs/quickstart.en.md">Connect Codex</a> ·
+  <a href="docs/demo-project-selector.md">See a Change walkthrough</a> ·
   <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
@@ -18,17 +18,25 @@
   <sub>A sample checkout system in the Baak web viewer</sub>
 </p>
 
-Baak is a knowledge graph for coding agents. Record and retrieve what agents
-learn through the Rust CLI or MCP, then explore it in the React web app.
+Baak is an engineering knowledge platform for teams using coding agents.
+It gives developers and coding agents a shared view of how software works,
+what a change should do, and what evidence supports the result.
 
-## What you can do
+The knowledge graph connects components, dependencies, business rules and
+decisions to their sources. A Spec records expected behavior. A versioned
+Change describes how that behavior should evolve and gives the team
+scenarios to check. Developers can explore the graph and read
+source-linked explanations in Canvas. Agents can investigate, update
+records and report results through the CLI or MCP while working in their
+own coding environments.
 
-- **Give agents project context.** Retrieve relevant facts, relationships, and
-  source references through MCP or the CLI.
-- **Keep track of where facts came from.** Attach file evidence and review
-  context alerts when the underlying source changes.
-- **Explore the graph in the browser.** Search project knowledge and follow
-  relationships across nodes.
+## See it in a real change
+
+Baak's own project selector needed a lightweight API response while keeping
+the full response for existing callers. The [Change walkthrough](docs/demo-project-selector.md)
+recreates that shipped change in a local demo. Follow the dependency from
+the browser to the API, inspect the acceptance scenarios, and see the
+results of two HTTP checks attached to the Change.
 
 ## Run locally
 
@@ -49,6 +57,6 @@ The commands create a local SQLite database in the repository directory.
 
 ## Documentation
 
-- [Connect Codex and record your first fact](docs/quickstart.en.md)
+- [Connect a coding agent](docs/quickstart.en.md) · [Agent integrations and MCP](docs/operacao.md#agentes-e-mcp)
 - [Context, evidence, and benchmarks (Português)](docs/contexto-baak.md)
 - [Setup, databases, and offline use (Português)](docs/operacao.md)
