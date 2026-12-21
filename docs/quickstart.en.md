@@ -1,5 +1,7 @@
 # Getting started with Baak
 
+[Back to the README](../README.md) · [Português (Brasil)](quickstart.pt-BR.md)
+
 Baak is a knowledge graph for agents, with a command-line interface, an MCP
 server, and a web application. This guide starts with a local SQLite database.
 
@@ -33,8 +35,8 @@ target/debug/baak serve
 
 Open <http://127.0.0.1:7420> and select the `example` project. The web interface
 uses the English setup preference. Keep `DB_URL` available when connecting an
-MCP client to this project. Stop the server when finished; the fixture can
-then be removed with `rm -rf "$DB_DIR"`.
+MCP client to this project. Keep the SQLite file while the MCP registration
+points to it.
 
 ## Connect Codex
 
