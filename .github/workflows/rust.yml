@@ -19,6 +19,8 @@ jobs:
       - run: python3 scripts/context_bench.py target/debug/baak --check
       - run: python3 scripts/test_evidence.py
       - run: python3 scripts/test_context_v2.py
+      - run: python3 scripts/test_i18n_mcp.py target/debug/baak
+      - run: python3 scripts/test_i18n_wizard.py target/debug/baak
       - run: python3 scripts/test_discovery.py
 
   web:
@@ -31,6 +33,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p baak-cli
+        working-directory: .
       - run: npm ci
       - run: npm run build
       - run: npx --no-install vitest run src/views/search/model.test.ts
+      - run: npx --no-install vitest run src/i18n/locale.test.ts
+      - run: node tests/i18n-parity.mjs
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node apps/web/tests/setup.mjs
+        working-directory: .
+      - run: node apps/web/tests/entrada.mjs
+        working-directory: .

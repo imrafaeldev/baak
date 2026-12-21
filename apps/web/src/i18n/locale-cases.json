@@ -1,0 +1,9 @@
+[
+  { "explicit": "en-GB", "environment": "pt-BR", "installation": null, "expected": "en-US" },
+  { "explicit": null, "environment": "en_US.UTF-8", "installation": null, "expected": "en-US" },
+  { "explicit": null, "environment": null, "installation": "en", "expected": "en-US" },
+  { "explicit": "fr", "environment": "en", "installation": null, "expected": "pt-BR" },
+  { "explicit": null, "environment": null, "installation": null, "expected": "pt-BR" },
+  { "explicit": " PT_br ", "environment": "en", "installation": "en", "expected": "pt-BR" },
+  { "explicit": "", "environment": "en", "installation": null, "expected": "pt-BR" }
+]

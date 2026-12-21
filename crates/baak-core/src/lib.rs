@@ -10,6 +10,7 @@ pub mod canvas_markdown;
 pub mod domains;
 pub mod error;
 pub mod lifecycle;
+pub mod locale;
 pub mod measurements;
 pub mod merge;
 pub mod model;

@@ -5,6 +5,7 @@ import { SyncCenter } from "./SyncCenter";
 import { type MouseEventHandler, type ReactNode, useEffect, useRef, useState } from "react";
 import { invalidate, useApi } from "../data";
 import { T, when } from "../i18n";
+import { browserLocale, saveBrowserLocale, type Locale } from "../i18n/locale";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
 import {
@@ -23,6 +24,8 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   const first = useRef(true);
   // paleta do projeto (NAV-06): no Grafo, Ctrl+K abre a paleta do Grafo, que também tem "Ir para"
   const [palette, setPalette] = useState(false);
+  const [languageError, setLanguageError] = useState(false);
+  const languageLabel = browserLocale() === "en-US" ? "Language" : "Idioma";
   const inGraph = route.view === "graph";
   useEffect(() => {
     if (!project || inGraph) return;
@@ -90,11 +93,22 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
         )}
         {project && palette && <ProjectPalette key={place} project={project} onClose={() => setPalette(false)} />}
         {project && <SyncCenter key={project} project={project} />}
+        <label>
+          <span className="vh">{languageLabel}</span>
+          <select aria-label={languageLabel} value={browserLocale()} onChange={(event) => {
+            if (saveBrowserLocale(event.target.value as Locale)) window.location.reload();
+            else setLanguageError(true);
+          }}>
+            <option value="pt-BR">Português</option>
+            <option value="en-US">English</option>
+          </select>
+        </label>
+        {languageError && <span role="alert">{browserLocale() === "en-US" ? "Could not save language." : "Não foi possível salvar o idioma."}</span>}
         <ThemeButton />
         {onLogout && <button type="button" className="baak-auth-logout" onClick={async () => {
           await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
           onLogout();
-        }}>Sair</button>}
+        }}>{browserLocale() === "en-US" ? "Sign out" : "Sair"}</button>}
       </header>
       <ConnectionNotice />
       {project && <RouteContext project={project} route={route} />}

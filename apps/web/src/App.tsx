@@ -7,6 +7,8 @@ import { Empty } from "./components/ui";
 import { clearSnapshots, refreshSnapshot, reopenOffline, setAccount } from "./snapshots";
 import { invalidate, resetQueries, useApi } from "./data";
 import { T } from "./i18n";
+import { bootstrapMessages } from "./i18n/bootstrap";
+import { browserLocale } from "./i18n/locale";
 import { adminRedirect, href, lastProject, legacyTarget, navigate, useRoute } from "./router";
 import { SCREENS } from "./screens";
 import { ConfigView } from "./views/Config";
@@ -14,12 +16,25 @@ import { ProjectsView } from "./views/home/ProjectsView";
 import "./styles/setup.css";
 
 export function App() {
+  const [locale, setLocale] = useState(browserLocale);
+  const messages = bootstrapMessages[locale];
   const [bootstrap, setBootstrap] = useState<"checking" | "setup" | "ready" | "remote">("checking");
   const [authenticated, setAuthenticated] = useState<boolean | undefined>();
   const [message, setMessage] = useState("");
   const [startingDatabase, setStartingDatabase] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "baak.locale" || event.key === null) {
+        const selected = browserLocale();
+        document.documentElement.lang = selected;
+        setLocale(selected);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/bootstrap", { cache: "no-store", signal: controller.signal })
@@ -68,7 +83,7 @@ export function App() {
       } catch { /* server is switching to the configured database */ }
       if (!cancelled && attempt < 60) timer = setTimeout(() => void check(attempt + 1), 1000);
       else if (!cancelled) {
-        setMessage("Não foi possível iniciar o banco configurado. Confira o terminal, reinicie o Baak e volte a esta página.");
+        setMessage(messages.databaseFailed);
         setStartupFailed(true);
       }
     };
@@ -76,7 +91,7 @@ export function App() {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow || event.data?.type !== "baak-setup-complete") return;
       if (continuing) return;
       continuing = true;
-      setMessage("Configuração concluída. Iniciando o banco…");
+      setMessage(messages.databaseStarting);
       try {
         const response = await fetch("/api/setup/continuar", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
@@ -88,24 +103,24 @@ export function App() {
       } catch {
         continuing = false;
         if (!cancelled) {
-          setMessage("Não foi possível continuar. Reabra a configuração para tentar novamente.");
+          setMessage(messages.continueFailed);
           setStartupFailed(true);
         }
       }
     };
     window.addEventListener("message", onMessage);
     return () => { cancelled = true; if (timer) clearTimeout(timer); window.removeEventListener("message", onMessage); };
-  }, [bootstrap]);
-  if (bootstrap === "checking") return <main className="baak-setup-loading" role="status">Verificando configuração…</main>;
-  if (bootstrap === "remote") return <main className="baak-setup-loading">A configuração inicial deve ser feita localmente na máquina que executa o Baak, por segurança.</main>;
+  }, [bootstrap, messages]);
+  if (bootstrap === "checking") return <main className="baak-setup-loading" role="status">{messages.checking}</main>;
+  if (bootstrap === "remote") return <main className="baak-setup-loading">{messages.remote}</main>;
   if (bootstrap === "setup") return (
     <main className="baak-setup-shell">
       {message && <p className="baak-setup-message" role="status">{message}</p>}
-      {startupFailed && <button type="button" onClick={() => location.reload()}>{T.ui.retry}</button>}
-      {!startingDatabase && <iframe ref={frame} className="baak-setup-frame" title="Configuração inicial do Baak" src="/setup?auto=1" />}
+      {startupFailed && <button type="button" onClick={() => location.reload()}>{messages.retry}</button>}
+      {!startingDatabase && <iframe ref={frame} className="baak-setup-frame" title={messages.setupTitle} src="/setup?auto=1" />}
     </main>
   );
-  if (authenticated === undefined) return <main className="baak-setup-loading" role="status">Verificando sessão…</main>;
+  if (authenticated === undefined) return <main className="baak-setup-loading" role="status">{messages.checkingSession}</main>;
   return authenticated ? <Application onLogout={() => {
     resetQueries();
     void clearSnapshots().catch(() => {});
@@ -114,6 +129,7 @@ export function App() {
 }
 
 function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const english = browserLocale() === "en-US";
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -129,11 +145,11 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ user, password }),
       });
-      if (!response.ok) throw new Error("Usuário ou senha inválidos.");
+      if (!response.ok) throw new Error(english ? "Invalid username or password." : "Usuário ou senha inválidos.");
       await setAccount((await response.json()).account ?? null).catch(() => {});
       onAuthenticated();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível entrar.");
+      setError(e instanceof Error ? e.message : english ? "Could not sign in." : "Não foi possível entrar.");
     } finally {
       setBusy(false);
     }
@@ -141,11 +157,11 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
   return (
     <main className="baak-login-shell">
       <form className="baak-login-card" onSubmit={submit}>
-        <h1>Entrar</h1>
-        <label>Usuário<input autoFocus value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
-        <label>Senha<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <h1>{english ? "Sign in" : "Entrar"}</h1>
+        <label>{english ? "Username" : "Usuário"}<input autoFocus value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
+        <label>{english ? "Password" : "Senha"}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={busy || !user || !password}>{busy ? "Entrando…" : "Entrar"}</button>
+        <button type="submit" disabled={busy || !user || !password}>{busy ? (english ? "Signing in…" : "Entrando…") : (english ? "Sign in" : "Entrar")}</button>
       </form>
     </main>
   );

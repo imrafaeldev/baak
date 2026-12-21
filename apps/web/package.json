@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@babel/parser": "7.29.17",
     "@playwright/test": "^1.64.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
