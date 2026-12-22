@@ -91,6 +91,13 @@ impl State {
 }
 
 fn main() {
+    // NVIDIA's driver and WebKitGTK disagree on Wayland's explicit sync ("no acquire point is set"): the compositor
+    // disconnects the app as soon as the window opens. Only that driver reads this variable.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
+        // SAFETY: nothing else runs yet, so no other thread reads the environment
+        unsafe { std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1") };
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().any(|a| a == QUIT) {

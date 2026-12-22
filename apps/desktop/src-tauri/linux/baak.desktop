@@ -8,6 +8,7 @@ Icon={{icon}}
 Categories={{categories}}
 Terminal=false
 StartupNotify=true
+StartupWMClass=baak-desktop
 Actions=quit;
 
 [Desktop Action quit]
