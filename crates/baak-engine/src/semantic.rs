@@ -121,7 +121,7 @@ fn model_name(model: &str) -> String {
 pub(crate) fn cache_file(project: &str, model: &str) -> PathBuf {
     let root = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))
+        .or_else(|| baak_core::platform::home_dir().map(|home| home.join(".cache")))
         .unwrap_or_else(|| PathBuf::from(".cache"));
     root.join("baak")
         .join(project)

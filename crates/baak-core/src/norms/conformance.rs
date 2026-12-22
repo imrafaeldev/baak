@@ -185,12 +185,12 @@ pub fn run_command(
             "",
         ));
     };
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = crate::platform::plain_path(&root.canonicalize().unwrap_or_else(|_| root.to_path_buf()));
     let cwd = match dir {
         Some(d) if !d.is_empty() => {
             let joined = root.join(d);
             // resolve `..` lexically when the directory does not exist (so it cannot be used to leave the workspace)
-            joined.canonicalize().unwrap_or_else(|_| {
+            joined.canonicalize().map(|p| crate::platform::plain_path(&p)).unwrap_or_else(|_| {
                 let mut out = std::path::PathBuf::new();
                 for c in joined.components() {
                     match c {

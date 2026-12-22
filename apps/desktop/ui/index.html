@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Baak</title>
+    <style>
+      body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1.25rem;
+        background: #0f141d; color: #e2e8f0; font: 15px/1.5 system-ui, sans-serif; text-align: center; }
+      svg { width: 72px; }
+      p { margin: 0; max-width: 32rem; padding: 0 1.5rem; white-space: pre-line; overflow-wrap: anywhere; }
+      body:not(.failed) svg { animation: pulse 1.4s ease-in-out infinite; }
+      @keyframes pulse { 50% { opacity: 0.45; } }
+      @media (prefers-reduced-motion: reduce) { svg { animation: none !important; } }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 512 512" aria-hidden="true">
+      <rect width="512" height="512" rx="112" fill="#0f172a" />
+      <g stroke="#38bdf8" stroke-width="22" stroke-linecap="round"><path d="M160 170 352 200M160 170 220 350M352 200 220 350" /></g>
+      <g fill="#f8fafc"><circle cx="160" cy="170" r="44" /><circle cx="352" cy="200" r="36" /><circle cx="220" cy="350" r="50" /></g>
+    </svg>
+    <p id="status" role="status">Baak</p>
+  </body>
+</html>

@@ -278,6 +278,7 @@ pub(crate) fn print(v: impl serde::Serialize) -> Result<()> {
 
 pub(crate) fn abs(p: &Path) -> String {
     p.canonicalize()
+        .map(|p| baak_core::platform::plain_path(&p))
         .unwrap_or_else(|_| p.to_path_buf())
         .display()
         .to_string()

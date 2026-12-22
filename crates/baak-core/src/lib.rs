@@ -18,6 +18,7 @@ pub mod model;
 pub mod norms;
 pub mod ontology;
 pub mod ops;
+pub mod platform;
 pub mod relations;
 pub mod schema;
 pub mod secrets;

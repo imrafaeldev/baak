@@ -10,6 +10,9 @@ rust-version.workspace = true
 name = "baak"
 path = "src/main.rs"
 
+[features]
+bundled-openssl = ["baak-store/bundled-openssl"]
+
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true

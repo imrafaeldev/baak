@@ -190,7 +190,7 @@ fn scope(text: &str) -> Result<Scope> {
 
 async fn directory(ctx: &Ctx, project: &str, at: &Where) -> Result<PathBuf> {
     match &at.directory {
-        Some(d) => Ok(d.canonicalize().unwrap_or_else(|_| d.clone())),
+        Some(d) => Ok(baak_core::platform::plain_path(&d.canonicalize().unwrap_or_else(|_| d.clone()))),
         None => Ok(ctx.baak.root(project).await?),
     }
 }

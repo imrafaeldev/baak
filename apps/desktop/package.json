@@ -1,0 +1,14 @@
+{
+  "name": "baak-desktop",
+  "private": true,
+  "type": "module",
+  "description": "Baak desktop app: window, tray icon and installers around `baak serve`.",
+  "scripts": {
+    "prepare:bundle": "node prepare.mjs",
+    "build": "node prepare.mjs && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  }
+}

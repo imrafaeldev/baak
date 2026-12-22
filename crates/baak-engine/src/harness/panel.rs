@@ -273,7 +273,6 @@ pub type Launcher<'a> = dyn Fn(&LaunchRequest) -> Result<Box<dyn PanelProcess>> 
 pub fn process_launcher(
     program: PathBuf,
 ) -> impl Fn(&LaunchRequest) -> Result<Box<dyn PanelProcess>> {
-    use std::os::unix::process::CommandExt;
     move |request| {
         let fail = |e: std::io::Error| {
             harness_error(
@@ -284,7 +283,8 @@ pub fn process_launcher(
             )
         };
         let log = std::fs::File::create(&request.log).map_err(fail)?;
-        let child = Command::new(&program)
+        let mut command = Command::new(&program);
+        command
             .args([
                 "config",
                 "panel",
@@ -295,8 +295,8 @@ pub fn process_launcher(
             .arg(&request.directory)
             .stdin(Stdio::null())
             .stdout(log.try_clone().map_err(fail)?)
-            .stderr(log)
-            .process_group(0)
+            .stderr(log);
+        let child = baak_core::platform::detach(&mut command)
             .spawn()
             .map_err(fail)?;
         Ok(Box::new(child))
@@ -392,7 +392,7 @@ fn open_in_browser(adapters: &Adapters, url: &str) -> bool {
     }
     let program = match &env.browser {
         Some(command) => PathBuf::from(command),
-        None => match ["xdg-open", "open"]
+        None => match ["xdg-open", "open", "rundll32"]
             .iter()
             .find_map(|name| env.find_binary(name))
         {
@@ -400,7 +400,11 @@ fn open_in_browser(adapters: &Adapters, url: &str) -> bool {
             None => return false,
         },
     };
-    Command::new(program)
+    let mut command = Command::new(&program);
+    if program.file_stem().is_some_and(|n| n == "rundll32") {
+        command.arg("url.dll,FileProtocolHandler");
+    }
+    command
         .arg(url)
         .env("PATH", &env.path)
         .stdin(Stdio::null())

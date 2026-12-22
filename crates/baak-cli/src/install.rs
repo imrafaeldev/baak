@@ -111,8 +111,7 @@ pub struct Dirs {
 impl Dirs {
     /// `HOME`, `CODEX_HOME` and `XDG_CONFIG_HOME` of the process, with the usual defaults.
     pub fn from_env() -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
+        let home = baak_core::platform::home_dir()
             .unwrap_or_else(|| PathBuf::from("."));
         let var = |k: &str| {
             std::env::var_os(k)
@@ -157,6 +156,11 @@ impl<'a> Ctx<'a> {
 }
 
 fn shell_quote(s: &str) -> String {
+    // hosts on Windows run hooks with either Git Bash or cmd: both take forward slashes and double quotes
+    if cfg!(windows) {
+        let s = s.replace('\\', "/");
+        return if s.contains(' ') { format!("\"{s}\"") } else { s };
+    }
     if !s.is_empty()
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "/._-+:=@".contains(c))
@@ -168,7 +172,7 @@ fn shell_quote(s: &str) -> String {
 }
 
 fn abs(p: &Path) -> PathBuf {
-    p.canonicalize().unwrap_or_else(|_| p.to_path_buf())
+    baak_core::platform::plain_path(&p.canonicalize().unwrap_or_else(|_| p.to_path_buf()))
 }
 
 fn detected(home: &Path, target: &str) -> bool {
@@ -893,11 +897,12 @@ fn is_baak_entry(entry: &Value) -> bool {
                     if cmd.contains("baak.py hook") || cmd.contains("baak.py sobre --hook") {
                         return true;
                     }
-                    let program = match cmd.strip_prefix('\'') {
-                        Some(rest) => rest.split('\'').next().unwrap_or_default(),
+                    let quote = cmd.chars().next().filter(|c| matches!(c, '\'' | '"'));
+                    let program = match quote {
+                        Some(quote) => cmd[1..].split(quote).next().unwrap_or_default(),
                         None => cmd.split_whitespace().next().unwrap_or_default(),
                     };
-                    let name = program.rsplit('/').next().unwrap_or_default();
+                    let name = program.rsplit(['/', '\\']).next().unwrap_or_default();
                     name.starts_with("baak")
                         && ((cmd.contains(" hook ") && cmd.contains(" --host "))
                             || cmd.ends_with(" about --hook"))

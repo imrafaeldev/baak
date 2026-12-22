@@ -53,7 +53,7 @@ Default: the slug of the title	Padrão: o slug do título
 Delegation of the tasks of a Change to the agents of a harness	Delegação das tarefas de uma Change aos agentes de um harness
 Directory (inside the workspace) where --run runs the command	Diretório (dentro do workspace) onde --run executa o comando
 Directory that local sources resolve against on this machine	Diretório contra o qual as fontes locais são resolvidas nesta máquina
-Directory with the built PWA (apps/web/dist)	Diretório com o PWA compilado (apps/web/dist)
+Directory with the built PWA (default: apps/web/dist, else the installed one)	Diretório com o PWA compilado (padrão: apps/web/dist; sem ele, o instalado)
 Divergences between the current specs and their sources (the specs never change)	Divergências entre as specs vigentes e as fontes delas (as specs nunca mudam)
 Document to validate instead ('-' = stdin)	Documento a validar no lugar ('-' = stdin)
 Domain id of the schema's vocabulary	ID do domínio do vocabulário do schema

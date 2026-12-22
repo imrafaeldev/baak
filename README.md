@@ -40,7 +40,10 @@ results of two HTTP checks attached to the Change.
 
 ## Run locally
 
-Install **Rust 1.88+** and **Node.js 22+**, then run these commands from the
+To use Baak without building it, [download the installer](docs/install.en.md) for Debian,
+Fedora, Windows or macOS. To run it from the source:
+
+Install **Rust 1.89+** and **Node.js 22+**, then run these commands from the
 repository root.
 
 ```sh

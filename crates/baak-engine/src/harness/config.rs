@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
 use baak_core::secrets;
@@ -158,8 +157,7 @@ pub struct ConfigLock {
 
 impl Drop for ConfigLock {
     fn drop(&mut self) {
-        // SAFETY: the descriptor is owned by `self.file`, which is open for the whole call.
-        unsafe { libc::flock(self.file.as_raw_fd(), libc::LOCK_UN) };
+        let _ = self.file.unlock();
     }
 }
 
@@ -225,11 +223,7 @@ impl ConfigStore {
             .append(true)
             .open(dir.join(".harness.lock"))
             .map_err(io)?;
-        // SAFETY: the descriptor is owned by `file`, which outlives the call.
-        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) };
-        if rc != 0 {
-            return Err(io(std::io::Error::last_os_error()));
-        }
+        file.lock().map_err(io)?;
         Ok(ConfigLock { file })
     }
 

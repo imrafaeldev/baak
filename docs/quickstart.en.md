@@ -7,7 +7,7 @@ server, and a web application. This guide starts with a local SQLite database.
 
 ## Build and start
 
-Install Rust 1.88 or later and Node.js 22 or later. From the repository root,
+Install Rust 1.89 or later and Node.js 22 or later. From the repository root,
 build the web application and the CLI:
 
 ```sh

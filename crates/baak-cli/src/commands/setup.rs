@@ -63,7 +63,7 @@ pub fn run(cmd: &Cmd, database_url: Option<String>, project: Option<String>) -> 
         database_url,
         force: a.force,
         dry_run: a.dry_run,
-        binary: std::env::current_exe()?.canonicalize()?,
+        binary: baak_core::platform::plain_path(&std::env::current_exe()?.canonicalize()?),
         dirs: None,
         hooks_off: std::env::var("BAAK_HOOKS").as_deref() == Ok("0"),
     };

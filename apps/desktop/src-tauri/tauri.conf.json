@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Baak",
+  "mainBinaryName": "baak-desktop",
+  "version": "../../web/package.json",
+  "identifier": "io.github.imrafaeldev.baak",
+  "build": { "frontendDist": "../ui" },
+  "app": { "windows": [], "security": { "csp": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:" } },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "nsis", "dmg"],
+    "category": "DeveloperTool",
+    "shortDescription": "Knowledge graph for people and coding agents",
+    "longDescription": "Baak connects what your system does to what you change. The app keeps the local Baak server running, opens the viewer and installs the baak command with its MCP server.",
+    "homepage": "https://github.com/imrafaeldev/baak",
+    "publisher": "imrafaeldev",
+    "license": "UNLICENSED",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "externalBin": ["binaries/baak"],
+    "resources": { "../../web/dist": "web" },
+    "linux": {
+      "deb": {
+        "recommends": ["gnome-shell-extension-appindicator"],
+        "desktopTemplate": "linux/baak.desktop"
+      },
+      "rpm": {
+        "recommends": ["gnome-shell-extension-appindicator"],
+        "desktopTemplate": "linux/baak.desktop"
+      }
+    },
+    "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "PortugueseBR"],
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  }
+}

@@ -17,7 +17,6 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -257,8 +256,7 @@ struct DirLock(fs::File);
 
 impl Drop for DirLock {
     fn drop(&mut self) {
-        // SAFETY: the descriptor is owned by the file, open for the whole lifetime of the lock.
-        unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+        let _ = self.0.unlock();
     }
 }
 
@@ -302,8 +300,7 @@ impl UiCycles {
             .append(true)
             .open(self.dir.join(".lock"))
             .map_err(|e| fail(format!("não foi possível travar {}: {e}", self.dir.display())))?;
-        // SAFETY: the descriptor is owned by `file`, which outlives the call.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        if file.lock().is_err() {
             return Err(fail(format!(
                 "não foi possível travar {}",
                 self.dir.display()

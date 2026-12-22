@@ -42,7 +42,10 @@ checagens HTTP registradas na Change.
 
 ## Executar localmente
 
-Instale **Rust 1.88+** e **Node.js 22+** e execute os comandos abaixo a partir
+Para usar o Baak sem compilar, [baixe o instalador](docs/install.pt-BR.md) para Debian,
+Fedora, Windows ou macOS. Para rodar a partir do código:
+
+Instale **Rust 1.89+** e **Node.js 22+** e execute os comandos abaixo a partir
 da raiz do repositório.
 
 ```sh

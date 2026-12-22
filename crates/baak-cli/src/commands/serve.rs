@@ -15,7 +15,7 @@ pub enum Cmd {
     Serve {
         #[arg(long, env = "BAAK_ADDR", default_value = "127.0.0.1:7420")]
         addr: SocketAddr,
-        /// Directory with the built PWA (apps/web/dist).
+        /// Directory with the built PWA (default: apps/web/dist, else the installed one).
         #[arg(long, env = "BAAK_WEB_DIR")]
         web: Option<PathBuf>,
         /// Original viewer assets for the read-only imported snapshot.
@@ -32,6 +32,29 @@ pub enum Cmd {
     Migrate,
 }
 
+/// The PWA to serve: the one asked for, else the build of this checkout, else the one installed with the binary.
+pub fn web_dir(asked: Option<PathBuf>) -> PathBuf {
+    asked.unwrap_or_else(|| {
+        let checkout = PathBuf::from("apps/web/dist");
+        if checkout.join("index.html").is_file() {
+            return checkout;
+        }
+        baak_core::platform::packaged_web_dir().unwrap_or(checkout)
+    })
+}
+
+/// With `BAAK_EXIT_WITH_PARENT=1` the server ends when its stdin closes: the desktop app holds the other end, so no
+/// server is left behind however the app ends.
+pub fn exit_with_parent() {
+    if std::env::var("BAAK_EXIT_WITH_PARENT").as_deref() != Ok("1") {
+        return;
+    }
+    std::thread::spawn(|| {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        std::process::exit(0);
+    });
+}
+
 pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::Serve {
@@ -39,8 +62,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             web,
             snapshot_viewer,
         } => {
-            let web = web.or_else(|| Some(PathBuf::from("apps/web/dist")));
-            baak_server::serve(ctx.baak.clone(), addr, web, Some(snapshot_viewer), |a| {
+            baak_server::serve(ctx.baak.clone(), addr, Some(web_dir(web)), Some(snapshot_viewer), |a| {
                 eprintln!("baak: http://{a} ({})", ctx.store.backend())
             })
             .await?;

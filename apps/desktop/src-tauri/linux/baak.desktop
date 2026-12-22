@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment={{comment}}
+Comment[pt_BR]=Grafo de conhecimento para pessoas e agentes de código
+Exec={{exec}}
+Icon={{icon}}
+Categories={{categories}}
+Terminal=false
+StartupNotify=true
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit Baak
+Name[pt_BR]=Encerrar o Baak
+Exec={{exec}} --quit

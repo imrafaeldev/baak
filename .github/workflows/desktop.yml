@@ -1,0 +1,107 @@
+name: desktop
+
+# Installers for Debian/Ubuntu, Fedora, Windows and macOS. A version tag also attaches them to its GitHub release.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["apps/desktop/**", "crates/**", "Cargo.toml", "Cargo.lock", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the oldest system still supported decides the glibc the Linux packages need
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: macos-14, target: aarch64-apple-darwin }
+          - { os: macos-14, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    env:
+      BAAK_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          workspaces: |
+            .
+            apps/desktop/src-tauri
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev rpm xvfb
+      - name: Build the web app, the baak command and the installers
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          node prepare.mjs
+          npx --no-install tauri build --target ${{ matrix.target }}
+      - name: Install and check (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+          node apps/desktop/smoke.mjs /usr/bin/baak
+          xvfb-run -a dbus-run-session -- node apps/desktop/smoke.mjs /usr/bin/baak /usr/bin/baak-desktop
+      - name: Install and check (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
+          Start-Process -Wait $setup /S
+          node apps/desktop/smoke.mjs "$env:LOCALAPPDATA\Baak\baak.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node apps/desktop/smoke.mjs "$env:LOCALAPPDATA\Baak\baak.exe" "$env:LOCALAPPDATA\Baak\baak-desktop.exe"
+      - name: Install and check (macOS)
+        # the Intel build is checked on Apple silicon through Rosetta
+        if: runner.os == 'macOS'
+        run: |
+          [ "$(uname -m)" = "arm64" ] && softwareupdate --install-rosetta --agree-to-license || true
+          hdiutil attach -mountpoint /tmp/baak apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          cp -R /tmp/baak/Baak.app /Applications/
+          codesign --verify --deep --strict /Applications/Baak.app
+          node apps/desktop/smoke.mjs /Applications/Baak.app/Contents/MacOS/baak
+          node apps/desktop/smoke.mjs /Applications/Baak.app/Contents/MacOS/baak /Applications/Baak.app/Contents/MacOS/baak-desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+      - run: |
+          mkdir out
+          find files -type f -exec mv {} out/ \;
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          # without notes yet, the release waits as a draft
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --draft --title "Baak ${TAG#v}"
+          gh release upload "$TAG" out/* --clobber

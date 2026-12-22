@@ -12,6 +12,9 @@ default = ["turso", "postgres"]
 turso = ["dep:libsql"]
 postgres = ["dep:sqlx", "dep:deadpool-postgres", "dep:openssl", "dep:postgres-openssl", "dep:tokio-postgres", "dep:url"]
 
+# OpenSSL built into the binary, for packages that run on several distributions
+bundled-openssl = ["openssl?/vendored"]
+
 [dependencies]
 async-trait.workspace = true
 deadpool-postgres = { version = "0.14", optional = true }
@@ -28,3 +31,7 @@ tracing.workspace = true
 url = { version = "2", optional = true }
 libsql = { workspace = true, optional = true, features = ["core", "remote", "replication", "tls"] }
 sqlx = { workspace = true, optional = true, features = ["postgres", "runtime-tokio", "tls-rustls-ring", "json"] }
+
+# Windows and macOS have no system OpenSSL: build it in
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+openssl = { version = "0.10", optional = true, features = ["vendored"] }

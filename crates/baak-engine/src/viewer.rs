@@ -1,7 +1,6 @@
 //! The baak app (HTTP API plus PWA) as a viewer for an agent: makes sure one is serving and builds
 //! the address of a canvas in it.
 
-use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -167,12 +166,13 @@ impl Baak {
                 )
                 .hint("run `baak serve` and call again")
             })?;
-        let child = Command::new(exe)
+        let mut command = Command::new(exe);
+        command
             .args(["serve", "--addr", &addr])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
+            .stderr(Stdio::null());
+        let child = baak_core::platform::detach(&mut command)
             .spawn()
             .map_err(|e| {
                 BaakError::new(

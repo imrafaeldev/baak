@@ -7,7 +7,7 @@ um fato de exemplo.
 
 ## Compilar e iniciar
 
-Instale Rust 1.88 ou posterior e Node.js 22 ou posterior. Na raiz do repositório,
+Instale Rust 1.89 ou posterior e Node.js 22 ou posterior. Na raiz do repositório,
 compile a interface web e a CLI.
 
 ```sh

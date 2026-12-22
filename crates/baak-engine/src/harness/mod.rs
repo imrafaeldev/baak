@@ -12,7 +12,6 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -111,9 +110,7 @@ fn env_path(name: &str) -> Option<PathBuf> {
 impl HarnessEnv {
     pub fn from_process() -> Self {
         Self {
-            home: env_path("HOME")
-                .or_else(std::env::home_dir)
-                .unwrap_or_else(|| PathBuf::from("/")),
+            home: baak_core::platform::home_dir().unwrap_or_else(|| PathBuf::from("/")),
             baak_config_dir: env_path("BAAK_CONFIG_DIR"),
             xdg_config_home: env_path("XDG_CONFIG_HOME"),
             codex_home: env_path("CODEX_HOME"),
@@ -121,7 +118,7 @@ impl HarnessEnv {
             path: std::env::var_os("PATH").unwrap_or_default(),
             opencode_retry_wait: Duration::from_millis(1500),
             browser: std::env::var_os("BROWSER").filter(|v| !v.is_empty()),
-            has_display: cfg!(target_os = "macos")
+            has_display: cfg!(any(target_os = "macos", windows))
                 || ["DISPLAY", "WAYLAND_DISPLAY"]
                     .iter()
                     .any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty())),
@@ -151,21 +148,15 @@ impl HarnessEnv {
 
     /// Resolves `name` through [`Self::path`] (an executable regular file).
     pub fn find_binary(&self, name: &str) -> Option<PathBuf> {
-        use std::os::unix::fs::PermissionsExt;
         std::env::split_paths(&self.path)
-            .map(|dir| dir.join(name))
-            .find(|candidate| {
-                fs::metadata(candidate)
-                    .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-                    .unwrap_or(false)
-            })
+            .find_map(|dir| baak_core::platform::executable_in(&dir, name))
     }
 }
 
 /// Lexical normalization used where the legacy code called `Path.resolve()` on paths that may not exist.
 pub(crate) fn resolve_path(path: &Path) -> PathBuf {
     if let Ok(real) = fs::canonicalize(path) {
-        return real;
+        return baak_core::platform::plain_path(&real);
     }
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -177,7 +168,7 @@ pub(crate) fn resolve_path(path: &Path) -> PathBuf {
     let mut base = absolute.as_path();
     while let Some(parent) = base.parent() {
         if let Ok(real) = fs::canonicalize(base) {
-            let mut out = real;
+            let mut out = baak_core::platform::plain_path(&real);
             out.extend(tail.iter().rev());
             return out;
         }
@@ -189,7 +180,7 @@ pub(crate) fn resolve_path(path: &Path) -> PathBuf {
     absolute
 }
 
-/// Atomic write with mode 0600 (the configuration belongs to the person, not to the repository).
+/// Atomic write, with mode 0600 on Unix; elsewhere the profile directory's permissions apply (the configuration belongs to the person, not to the repository).
 pub(crate) fn write_private(destination: &Path, text: &str) -> Result<()> {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let io = |e: std::io::Error| {
@@ -208,11 +199,14 @@ pub(crate) fn write_private(destination: &Path, text: &str) -> Result<()> {
         COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let write = || -> std::io::Result<()> {
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)?;
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&tmp)?;
         file.write_all(text.as_bytes())?;
         file.flush()?;
         file.sync_all()?;

@@ -88,6 +88,9 @@ async fn run() -> Result<()> {
         }
         return Ok(());
     }
+    if matches!(cli.command, Command::Serve(commands::serve::Cmd::Serve { .. })) {
+        commands::serve::exit_with_parent();
+    }
     let mut setup = if cli.database_url.is_none() {
         setup_store.read()?
     } else {
@@ -100,6 +103,9 @@ async fn run() -> Result<()> {
     {
         let first_use = if let Some(setup) = &setup {
             !setup.complete
+        } else if std::env::var("BAAK_DEFAULT_DATABASE").as_deref() == Ok("1") {
+            // the desktop app starts on the default database without asking; `baak wizard` still changes it
+            false
         } else if let Some(path) = default_url.strip_prefix("sqlite:") {
             if Path::new(path).exists() {
                 let store = baak_store::open(&default_url, OpenOptions::from_env())
@@ -125,7 +131,7 @@ async fn run() -> Result<()> {
             wizard::bootstrap(
                 cli.project.clone(),
                 *addr,
-                web.clone().unwrap_or_else(|| "apps/web/dist".into()),
+                commands::serve::web_dir(web.clone()),
             )
             .await?;
             setup = Some(
