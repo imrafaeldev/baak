@@ -117,10 +117,10 @@ pub fn detect(text: &str) -> Option<&'static str> {
         return Some(name);
     }
     if suspicious_assignment(text) {
-        return Some("atribuição de credencial com valor literal");
+        return Some(crate::locale::l("atribuição de credencial com valor literal", "credential assignment with a literal value"));
     }
     if p.env_line.find_iter(text).count() >= 3 {
-        return Some("conteúdo semelhante a arquivo .env");
+        return Some(crate::locale::l("conteúdo semelhante a arquivo .env", "content that looks like a .env file"));
     }
     None
 }

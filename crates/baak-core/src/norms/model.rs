@@ -534,7 +534,10 @@ fn scenarios(p: &mut Problems, v: Option<&Value>, path: &str, strict: bool) -> V
         {
             p.add(
                 &format!("{at}.passos"),
-                "the scenario needs a WHEN/QUANDO step and a THEN/ENTÃO step",
+                crate::locale::l(
+                    "o cenário precisa de um passo WHEN/QUANDO e de um passo THEN/ENTÃO",
+                    "the scenario needs a WHEN/QUANDO step and a THEN/ENTÃO step",
+                ),
                 "",
                 "CENARIO_INVALIDO",
             );

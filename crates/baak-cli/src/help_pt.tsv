@@ -1,0 +1,340 @@
+# Portuguese help of the CLI: English text of the clap derives<TAB>Portuguese. Checked by help_locale tests.
+0 picks a free port	0 escolhe uma porta livre
+0 to 1 (default 0.5)	0 a 1 (padrão 0,5)
+127.0.0.1, localhost or ::1	127.0.0.1, localhost ou ::1
+<area>/<capability>	<área>/<capacidade>
+A canvas, whole or by section; --revision reads an earlier one	Um canvas, inteiro ou por seção; --revision lê uma revisão anterior
+A node or an edge (`from|type|to`) in full: sources, cycle, provenance and relations	Um nó ou uma aresta (`from|type|to`) por inteiro: fontes, ciclo, procedência e relações
+Accepted and ignored: the output is JSON (indented) unless the command's product is text	Aceito e ignorado: a saída é JSON (indentado), a menos que o produto do comando seja texto
+Additional project for an authorized combined query (repeatable)	Projeto adicional para uma consulta combinada autorizada (repetível)
+Agent session id (default: $BAAK_SESSION)	ID da sessão do agente (padrão: $BAAK_SESSION)
+Alias of the node (repeatable)	Apelido do nó (repetível)
+Alias to add (does not review)	Apelido a adicionar (não conta como revisão)
+Also lists the active items whose review falls within N days	Lista também os itens ativos cuja revisão vence em N dias
+Also the applied situation of this harness	Também a situação aplicada deste harness
+Also the still valid dispatches of other sessions	Também os despachos ainda válidos de outras sessões
+Alternative to the positional terms	Alternativa aos termos posicionais
+App base URL (default: BAAK_APP_URL or the local server)	URL base do app (padrão: BAAK_APP_URL ou o servidor local)
+Applies pending migrations and prints the backend	Aplica as migrações pendentes e mostra o backend
+Atomic batch of writes from a JSON file (all or nothing; up to 100 operations)	Lote atômico de escritas a partir de um arquivo JSON (tudo ou nada; até 100 operações)
+Auditor report ('-' = stdin)	Relatório do auditor ('-' = stdin)
+Break lexical ties using recent ratings	Desempata resultados léxicos pelas avaliações recentes
+Briefing to start a task in one call: nodes, relations, attention and gaps	Briefing para começar uma tarefa numa chamada: nós, relações, atenção e lacunas
+Cancels the Change keeping its history	Cancela a Change mantendo o histórico
+Canvases: visual explanations linked to the graph	Canvases: explicações visuais ligadas ao grafo
+Change of this project that carries out the work (repeatable or comma separated)	Change deste projeto que executa o trabalho (repetível ou separado por vírgula)
+Changes the level of a task before execution	Muda o nível de uma tarefa antes da execução
+Changes the type of an edge	Muda o tipo de uma aresta
+Changes: three states (proposta → em-implementacao → concluida); approval and verification are records	Changes: três estados (proposta → em-implementacao → concluida); aprovação e verificação são registros
+Checks that the contract, classification and canvas are complete (every open Change is already 'proposta')	Confere se contrato, classificação e canvas estão completos (toda Change aberta já está 'proposta')
+Checks the installation in every host and whether the core answers	Confere a instalação em cada host e se o núcleo responde
+Checks the integrity of the graph (exits 1 on errors)	Confere a integridade do grafo (sai com 1 se houver erros)
+Closes an interrupted dispatch with what was observed in the workspace	Fecha um despacho interrompido com o que foi observado no workspace
+Closes the task: creates the syntheses and absorbs the nodes asked, atomically	Fecha a tarefa: cria as sínteses e absorve os nós pedidos, de forma atômica
+Concludes the Change: em-implementacao → concluida, consolidating the deltas into the specs (one transaction; repeating it changes nothing)	Conclui a Change: em-implementacao → concluida, consolidando os deltas nas specs (uma transação; repetir não muda nada)
+Condition key=value (repeatable; part of the idempotency key)	Condição chave=valor (repetível; faz parte da chave de idempotência)
+Configure the database and agent profiles without opening an existing store	Configura o banco e os perfis de agentes sem abrir um armazenamento existente
+Conflicts with the baseline and between active Changes	Conflitos com a baseline e entre Changes ativas
+Contract: a change.toon or JSON file ('-' = stdin)	Contrato: um arquivo change.toon ou JSON ('-' = stdin)
+Counts by type, status and domain	Contagens por tipo, estado e domínio
+Creates a Change (state proposta) and its canvas from a change.toon or JSON	Cria uma Change (estado proposta) e o canvas dela a partir de um change.toon ou JSON
+Creates a canvas from a DSL document (JSON, never HTML)	Cria um canvas a partir de um documento DSL (JSON, nunca HTML)
+Creates a node (needs title, summary and at least one source)	Cria um nó (exige título, resumo e pelo menos uma fonte)
+Creates or updates an edge from → to	Cria ou atualiza uma aresta de → para
+Creates the anchor nodes of the services and of the documentation (idempotent)	Cria os nós âncora dos serviços e da documentação (idempotente)
+Current capability to link (e.g. grafo-conhecimento/modelo)	Capacidade vigente a vincular (ex.: grafo-conhecimento/modelo)
+Current specifications (what the product MUST do)	Especificações vigentes (o que o produto DEVE fazer)
+Cuts details and block texts above N characters	Corta detalhes e textos de blocos acima de N caracteres
+Database URL: sqlite:<path>, libsql://<db>.turso.io (token in BAAK_DATABASE_TOKEN), postgres://…	URL do banco: sqlite:<caminho>, libsql://<db>.turso.io (token em BAAK_DATABASE_TOKEN), postgres://…
+Declares a metric	Declara uma métrica
+Declares that the session left no new knowledge (satisfies the stop check)	Declara que a sessão não deixou conhecimento novo (satisfaz a verificação de parada)
+Default: <type>:<slug of the title>	Padrão: <tipo>:<slug do título>
+Default: the slug of the title	Padrão: o slug do título
+Delegation of the tasks of a Change to the agents of a harness	Delegação das tarefas de uma Change aos agentes de um harness
+Directory (inside the workspace) where --run runs the command	Diretório (dentro do workspace) onde --run executa o comando
+Directory that local sources resolve against on this machine	Diretório contra o qual as fontes locais são resolvidas nesta máquina
+Directory with the built PWA (apps/web/dist)	Diretório com o PWA compilado (apps/web/dist)
+Divergences between the current specs and their sources (the specs never change)	Divergências entre as specs vigentes e as fontes delas (as specs nunca mudam)
+Document to validate instead ('-' = stdin)	Documento a validar no lugar ('-' = stdin)
+Domain id of the schema's vocabulary	ID do domínio do vocabulário do schema
+Domains (`no-domain`: nodes without domain)	Domínios (`no-domain`: nós sem domínio)
+Duplicate that becomes obsolete	Duplicata que se torna obsoleta
+Duration (24h, 7d, 2w) or ISO date (default 7d)	Duração (24h, 7d, 2w) ou data ISO (padrão 7d)
+Earlier revision	Revisão anterior
+Edge id: <from>|<type>|<to>	ID da aresta: <from>|<type>|<to>
+Editorial warnings become errors (use before delivering)	Avisos editoriais viram erros (use antes de entregar)
+End of an attempt	Fim de uma tentativa
+Escalation policy and parallelism of the orchestration	Política de escalonamento e paralelismo da orquestração
+Estimated tokens (500 to 20000)	Tokens estimados (500 a 20000)
+Etag already read: when nothing changed, only {unchanged: true, etag} comes back	Etag já lido: quando nada mudou, volta só {unchanged: true, etag}
+Existing source: a path, code:<repo>:<path>[:N-M] or doc:<path> (repeatable)	Fonte existente: um caminho, code:<repo>:<caminho>[:N-M] ou doc:<caminho> (repetível)
+Expected normative revision (the current one)	Revisão normativa esperada (a atual)
+Expected revision (the current one)	Revisão esperada (a atual)
+Expired and suspect items (suspect first)	Itens vencidos e suspeitos (suspeitos primeiro)
+Explicitly without domain	Explicitamente sem domínio
+Exports a canvas or a section as Markdown	Exporta um canvas ou uma seção como Markdown
+Exports the current project as legacy JSON into a new directory (never overwrites)	Exporta o projeto atual como JSON legado num diretório novo (nunca sobrescreve)
+File ('-' = stdin) with {"syntheses": [{type, title, summary, details, sources}], "absorb": [ids or {id, synthesis}], "note"}; without it, closes without consolidating	Arquivo ('-' = stdin) com {"syntheses": [{type, title, summary, details, sources}], "absorb": [ids ou {id, synthesis}], "note"}; sem ele, fecha sem consolidar
+File the task touches (repeatable)	Arquivo que a tarefa toca (repetível)
+File you will touch: `repo/path` or a path (repeatable)	Arquivo que você vai tocar: `repo/caminho` ou um caminho (repetível)
+Final revision (default: the current)	Revisão final (padrão: a atual)
+First ISO date (inclusive)	Primeira data ISO (inclusive)
+Generates validated canvas blocks without writing	Gera blocos de canvas validados sem gravar
+Graph health: authorship, review backlog, never-reviewed items, hubs and usage	Saúde do grafo: autoria, fila de revisão, itens nunca revisados, hubs e uso
+Hash of the current canvas, to replace it	Hash do canvas atual, para substituí-lo
+Hash of the preview, to refuse when something changed	Hash da prévia, para recusar quando algo mudou
+Hops from the node (1 to 3)	Saltos a partir do nó (1 a 3)
+Hosts, comma separated (claude, codex, cursor, opencode); default: the detected ones	Hosts separados por vírgula (claude, codex, cursor, opencode); padrão: os detectados
+How the specs would look if the Change were concluded now	Como as specs ficariam se a Change fosse concluída agora
+ISO date (a date without time counts to the end of the day) or duration	Data ISO (uma data sem hora vale até o fim do dia) ou duração
+ISO date of the measurement	Data ISO da medição
+Impact report of the revision	Relatório de impacto da revisão
+Imports legacy JSON data: a project directory (data/<p>, named by --project, default the directory name) or the data/ directory with all of them	Importa dados JSON legados: um diretório de projeto (data/<p>, nomeado por --project, padrão o nome do diretório) ou o diretório data/ com todos eles
+Infers the domain of the nodes without one	Infere o domínio dos nós que não têm um
+Infers the phase of the Changes from the explicit `(F<n> <name>)` mention	Infere a fase das Changes pela menção explícita `(F<n> <nome>)`
+Initial revision (default: the one before the current)	Revisão inicial (padrão: a anterior à atual)
+Inspect or precompute the optional embeddings cache	Inspeciona ou pré-calcula o cache opcional de embeddings
+Items: delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id>, decisao:<id>	Itens: delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id>, decisao:<id>
+JSON file with explanatory blocks for the 'narrative' section	Arquivo JSON com blocos explicativos para a seção 'narrative'
+JSON file with the document ('-' = stdin)	Arquivo JSON com o documento ('-' = stdin)
+JSON file with the evidence ('-' = stdin); the options below fill or override it	Arquivo JSON com a evidência ('-' = stdin); as opções abaixo completam ou substituem
+JSON file with the fields ('-' = stdin)	Arquivo JSON com os campos ('-' = stdin)
+JSON file with the fields of the patch ('-' = stdin)	Arquivo JSON com os campos do patch ('-' = stdin)
+JSON file with the list of evidences	Arquivo JSON com a lista de evidências
+JSON file with the parameters ('-' = stdin); required by `data` (columns and rows)	Arquivo JSON com os parâmetros ('-' = stdin); exigido por `data` (colunas e linhas)
+JSON file with the patch: top fields replaced whole, null removes ('-' = stdin)	Arquivo JSON com o patch: campos de topo substituídos inteiros, null remove ('-' = stdin)
+JSON file {delta: {acao: manter|substituir|descartar, justificativa, delta?}}	Arquivo JSON {delta: {acao: manter|substituir|descartar, justificativa, delta?}}
+JSON file {effectiveConfiguration, evidences, acceptDivergence}	Arquivo JSON {effectiveConfiguration, evidences, acceptDivergence}
+JSON file {task: {nivel, justificativa, criterios?}} (the keys of the stored contract stay in Portuguese)	Arquivo JSON {task: {nivel, justificativa, criterios?}} (as chaves do contrato gravado continuam em português)
+JSON with {operations: [...]} ('-' = stdin)	JSON com {operations: [...]} ('-' = stdin)
+Kebab-case id	ID em kebab-case
+Keeps the report in the project	Guarda o relatório no projeto
+Knowledge citing a file; with --hook, reads a Claude Code tool event on stdin and injects context	Conhecimento que cita um arquivo; com --hook, lê um evento de ferramenta do Claude Code no stdin e injeta contexto
+Knowledge graph for agents: MCP server, HTTP API and tools	Grafo de conhecimento para agentes: servidor MCP, API HTTP e ferramentas
+Last ISO date (inclusive)	Última data ISO (inclusive)
+Lease length in minutes (1 to 1440)	Duração da reserva em minutos (1 a 1440)
+Lexical search over the canvases	Busca léxica nos canvases
+Line range N-M	Intervalo de linhas N-M
+Links or unlinks nodes, canvases and specs to the task (idempotent; every error at once)	Vincula ou desvincula nós, canvases e specs à tarefa (idempotente; todos os erros de uma vez)
+Lists the Changes (revision, progress, presentation, phase, blocking conflicts)	Lista as Changes (revisão, progresso, apresentação, fase, conflitos bloqueantes)
+Lists the catalog	Lista o catálogo
+Lists the current capabilities and requirements	Lista as capacidades e os requisitos vigentes
+Lists the likely duplicate pairs, most similar first	Lista os pares de prováveis duplicatas, os mais parecidos primeiro
+MCP server over stdio (configure it in the agent harness)	Servidor MCP via stdio (configure-o no harness do agente)
+Markdown	Markdown
+Markdown ready for a PR or ticket (read only)	Markdown pronto para um PR ou ticket (só leitura)
+Marks as suspect what has a changed source, relocates moved lines and propagates the suspicion	Marca como suspeito o que tem fonte alterada, reposiciona linhas movidas e propaga a suspeita
+Marks outdated the canvases with a changed source or node, and relocates moved blocks	Marca como desatualizados os canvases com fonte ou nó alterado e reposiciona blocos movidos
+Marks the expired dispatches for reconciliation; nothing is redispatched	Marca os despachos vencidos para reconciliação; nada é redespachado
+Marks the result of the technical tests	Marca o resultado dos testes técnicos
+Material to consolidate the task: nodes by type, absorption candidates, canvases and sources (read only)	Material para consolidar a tarefa: nós por tipo, candidatos a absorção, canvases e fontes (só leitura)
+Measured number	Número medido
+Merges a duplicate node into another (the duplicate becomes obsolete, pointing at the kept one)	Funde um nó duplicado em outro (a duplicata fica obsoleta, apontando para o mantido)
+Metric catalog every measurement draws from	Catálogo de métricas de onde toda medição sai
+Metric id of the catalog	ID da métrica no catálogo
+Minimum similarity of the pairs (default 0.75)	Similaridade mínima dos pares (padrão 0,75)
+Models and efforts per harness (local to the machine)	Modelos e esforços por harness (locais à máquina)
+Moves the Change to the current baseline with explicit resolutions	Move a Change para a baseline atual com resoluções explícitas
+Name of the person who decided	Nome da pessoa que decidiu
+New relation type	Novo tipo de relação
+Node ids to link (repeatable or comma separated)	IDs de nós a vincular (repetível ou separado por vírgula)
+Node measured (default: the carrying node)	Nó medido (padrão: o nó portador)
+Node of the graph the canvas explains (repeatable or comma separated)	Nó do grafo que o canvas explica (repetível ou separado por vírgula)
+Node that carries the measurement	Nó que carrega a medição
+Node that stays	Nó que fica
+Node this one is not a duplicate of (repeatable)	Nó do qual este não é duplicata (repetível)
+Node type	Tipo do nó
+Node types or edge relations	Tipos de nó ou relações de aresta
+Node, edge or canvas read	Nó, aresta ou canvas lido
+Nodes (repeatable); with `relations`, the central node	Nós (repetível); com `relations`, o nó central
+Nodes and edges within a few hops of a node	Nós e arestas a poucos saltos de um nó
+Only after the user confirms the secret the document carries	Só depois que a pessoa confirmar o segredo que o documento carrega
+Only after the user explicitly confirms the secret this evidence carries	Só depois que a pessoa confirmar explicitamente o segredo que esta evidência carrega
+Only after the user explicitly confirms this specific secret for this write	Só depois que a pessoa confirmar explicitamente este segredo específico para esta escrita
+Only edges at least this close (0 to 1)	Só arestas pelo menos tão próximas (0 a 1)
+Only edges of these types	Só arestas destes tipos
+Only items written by these agents	Só itens escritos por estes agentes
+Only measurements carried by nodes of this task	Só medições carregadas por nós desta tarefa
+Only prints the address	Só mostra o endereço
+Only the canvases citing this node	Só os canvases que citam este nó
+Only these node types (repeatable or comma separated)	Só estes tipos de nó (repetível ou separado por vírgula)
+Only these repositories of extraction.repos (repeatable or comma separated)	Só estes repositórios de extraction.repos (repetível ou separado por vírgula)
+Only these sections, in the document's order (repeatable or comma separated)	Só estas seções, na ordem do documento (repetível ou separado por vírgula)
+Only these states (repeatable or comma separated)	Só estes estados (repetível ou separado por vírgula)
+Only these targets	Só estes alvos
+Only these top-level fields, plus the id and etag (repeatable or comma separated)	Só estes campos de topo, mais o id e o etag (repetível ou separado por vírgula)
+Open the protected local configuration panel	Abre o painel de configuração local protegido
+Opens the cycle of a visual task	Abre o ciclo de uma tarefa visual
+Opens the lease of a ready task and returns the context package	Abre a reserva de uma tarefa pronta e devolve o pacote de contexto
+Opens the local panel in the browser (reuses the one that answers, else starts it)	Abre o painel local no navegador (reaproveita o que responde, senão inicia um)
+Optional GLM then Muse cycle for visual tasks (state in $BAAK_UI_DIR)	Ciclo opcional GLM e depois Muse para tarefas visuais (estado em $BAAK_UI_DIR)
+Original viewer assets for the read-only imported snapshot	Arquivos originais do visualizador para o snapshot importado só de leitura
+Overwrites projects that already exist	Sobrescreve projetos que já existem
+Own canvas (JSON file)	Canvas próprio (arquivo JSON)
+Own canvas (JSON file); without it, the presentation is regenerated	Canvas próprio (arquivo JSON); sem ele, a apresentação é regenerada
+Own canvas.json (default: generated)	canvas.json próprio (padrão: gerado)
+Page size (the answer carries nextCursor when there is more)	Tamanho da página (a resposta traz nextCursor quando há mais)
+Patches a canvas that is still at the expected revision	Aplica um patch a um canvas que ainda está na revisão esperada
+Payload to persist the result in the graph (nodes and canvas)	Payload para gravar o resultado no grafo (nós e canvas)
+Phase id, like F2	ID da fase, como F2
+Phase name, like 'Operação universal'	Nome da fase, como 'Operação universal'
+Precomputes the vectors of the documents	Pré-calcula os vetores dos documentos
+Prefix of the ids (default: the name of the generator)	Prefixo dos IDs (padrão: o nome do gerador)
+Prints the TOON text	Mostra o texto TOON
+Prints the whole answer (data and Markdown) as JSON	Mostra a resposta inteira (dados e Markdown) como JSON
+Profiles, escalation policy, parallelism and project overrides	Perfis, política de escalonamento, paralelismo e ajustes por projeto
+Progress of a deep documentation collection	Progresso de uma coleta de documentação profunda
+Progress of a task	Progresso de uma tarefa
+Project directory in the harness	Diretório do projeto no harness
+Project directory: Claude's .mcp.json and project-level hooks instead of the user's	Diretório do projeto: o .mcp.json do Claude e hooks do projeto em vez dos do usuário
+Project to act on (default: the one of the working directory, as the hooks decide)	Projeto em que agir (padrão: o do diretório de trabalho, como os hooks decidem)
+Projects	Projetos
+Projects to aggregate (repeatable or comma separated; default: the current one)	Projetos a agregar (repetível ou separado por vírgula; padrão: o atual)
+Publishes a new revision of the contract	Publica uma nova revisão do contrato
+Publishes or regenerates the presentation of the revision	Publica ou regenera a apresentação da revisão
+Rates an item you read: useful, useless or misleading	Avalia um item que você leu: útil, inútil ou enganoso
+Reads the Change whole, by section or by item	Lê a Change inteira, por seção ou por item
+Reads the details from a file ('-' = stdin)	Lê os detalhes de um arquivo ('-' = stdin)
+Recomputes sources and nodes and returns the state to current	Recalcula fontes e nós e devolve o estado a vigente
+Records a measurement on a node	Registra uma medição num nó
+Records a review of a node or edge	Registra uma revisão de um nó ou aresta
+Records the HUMAN approval of the revision (only after a clear yes from the person); a record, not a gate	Registra a aprovação HUMANA da revisão (só depois de um sim claro da pessoa); um registro, não um portão
+Records the Muse report (aprovado, reprovado or bloqueado)	Registra o relatório do Muse (aprovado, reprovado ou bloqueado)
+Records the conformance verification (approved only with every task done and every scenario proved); a record, not a gate	Registra a verificação de conformidade (aprovada só com toda tarefa feita e todo cenário comprovado); um registro, não um portão
+Records the evidence of a scenario; --run executes the test and records its result	Registra a evidência de um cenário; --run executa o teste e registra o resultado
+Registers the MCP server, skill, session hooks and opencode plugin in the agent hosts (with backups)	Registra o servidor MCP, a skill, os hooks de sessão e o plugin do opencode nos hosts de agentes (com backups)
+Relation type	Tipo de relação
+Removes a canvas (and its revision snapshots) that is still at the expected revision	Remove um canvas (e os snapshots das revisões dele) que ainda está na revisão esperada
+Removes the domain (explicit choice)	Remove o domínio (escolha explícita)
+Removes the phase	Remove a fase
+Removes the profile of a role	Remove o perfil de um papel
+Removes what `baak install` added, keeping user and third-party entries	Remove o que `baak install` adicionou, mantendo entradas do usuário e de terceiros
+Replaces 'baak' entries and skills that belong to the user	Substitui entradas 'baak' e skills que pertencem ao usuário
+Reports without writing	Relata sem gravar
+Reports without writing (needs no author)	Relata sem gravar (não exige autor)
+Repositories of the sources	Repositórios das fontes
+Required condition `key=value` (repeatable)	Condição exigida `chave=valor` (repetível)
+Resolves a conflict between Changes saying which goes first	Resolve um conflito entre Changes dizendo qual vem primeiro
+Restores an interrupted application	Restaura uma aplicação interrompida
+Restrict to a domain or tag, optionally narrowed by /tag	Restringe a um domínio ou tag, opcionalmente afunilado por /tag
+Returns the report without writing (does not require an author)	Devolve o relatório sem gravar (não exige autor)
+Reuse entries from this complete context JSON file	Reaproveita entradas deste arquivo JSON de contexto completo
+Reuse the previous briefing if its etag still matches	Reaproveita o briefing anterior se o etag dele ainda bate
+Runs the structural extraction configured in the schema (endpoints, tables and events)	Executa a extração estrutural configurada no schema (endpoints, tabelas e eventos)
+Runs the test and records its result: `--run -- <command> [args]`	Executa o teste e registra o resultado: `--run -- <comando> [args]`
+Says whether the task changes visual presentation (audit required or not)	Diz se a tarefa muda a apresentação visual (auditoria exigida ou não)
+Scenario: <capability>#<requirement>#<scenario>	Cenário: <capacidade>#<requisito>#<cenário>
+Screenshot or visual reference (repeatable)	Captura de tela ou referência visual (repetível)
+Search nodes and canvases (stems, typo tolerance, synonyms, aliases, highlighted snippet)	Busca nós e canvases (radicais, tolerância a erros de digitação, sinônimos, apelidos, trecho destacado)
+Searchable text of every canvas (the corpus of the snapshot search)	Texto pesquisável de todo canvas (o corpus da busca do snapshot)
+Section id (default: the whole canvas)	ID da seção (padrão: o canvas inteiro)
+Sections (repeatable or comma separated)	Seções (repetível ou separado por vírgula)
+Semantic differences between revisions of the contract	Diferenças semânticas entre revisões do contrato
+Series of one metric over the graph, by target	Série de uma métrica pelo grafo, por alvo
+Serves the HTTP API and, when built, the PWA	Serve a API HTTP e, quando compilado, o PWA
+Serves the panel on loopback until it stays idle	Serve o painel em loopback até ficar ocioso
+Session event of an agent host (JSON on stdin; called by the hooks and the opencode plugin). Never fails: on any problem it prints the neutral output	Evento de sessão de um host de agentes (JSON no stdin; chamado pelos hooks e pelo plugin do opencode). Nunca falha: diante de qualquer problema, mostra a saída neutra
+Session host (claude, codex, opencode)	Host da sessão (claude, codex, opencode)
+Session id (default: $BAAK_SESSION)	ID da sessão (padrão: $BAAK_SESSION)
+Session id at the host (default: $BAAK_SESSION)	ID da sessão no host (padrão: $BAAK_SESSION)
+Sets the planning phase (does not change the revision)	Define a fase de planejamento (não muda a revisão)
+Sets the profile of a role	Define o perfil de um papel
+Short note recorded in the history	Nota curta registrada no histórico
+Shows the plan without writing (does not require an author)	Mostra o plano sem gravar (não exige autor)
+Shows what `apply` would change, file by file, without writing	Mostra o que `apply` mudaria, arquivo por arquivo, sem gravar
+Shuts down after N seconds without requests	Encerra depois de N segundos sem requisições
+Situation of the applied configuration (exits 1 on divergence)	Situação da configuração aplicada (sai com 1 se houver divergência)
+Situation of the semantic layer	Situação da camada semântica
+Source joined to the document's: code:<repo>:<path>[:N-M] | doc:… | research:… | conversation:… (repeatable)	Fonte somada às do documento: code:<repo>:<caminho>[:N-M] | doc:… | research:… | conversation:… (repetível)
+Source of the measurement (code:…, doc:…, research:…, conversation:…)	Fonte da medição (code:…, doc:…, research:…, conversation:…)
+Source to add (see add-node)	Fonte a adicionar (veja add-node)
+Source to remove	Fonte a remover
+Source: code:<repo>:<path>[:N-M] | doc:<path|url> | research:<url|ref> | conversation:<ref>	Fonte: code:<repo>:<caminho>[:N-M] | doc:<caminho|url> | research:<url|ref> | conversation:<ref>
+Starts the implementation: proposta → em-implementacao (dependencies concluded, no blocking conflict)	Inicia a implementação: proposta → em-implementacao (dependências concluídas, nenhum conflito bloqueante)
+Stored canvas (default: all of them, unless --from-json)	Canvas gravado (padrão: todos, a menos que haja --from-json)
+Structural diff between two revisions of a canvas	Diferença estrutural entre duas revisões de um canvas
+Suggests synonym groups mined from the aliases (nothing is applied)	Sugere grupos de sinônimos minerados dos apelidos (nada é aplicado)
+Synonym groups of the project: list, add or remove	Grupos de sinônimos do projeto: listar, adicionar ou remover
+Tag to add (repeatable)	Tag a adicionar (repetível)
+Task id (e.g. shop-582)	ID da tarefa (ex.: shop-582)
+Task id: the nodes tagged task-<id> join the briefing, plus `work` (linked Changes, next step and blockers, knowledge to review, recent sessions)	ID da tarefa: os nós com a tag task-<id> entram no briefing, mais `work` (Changes vinculadas, próximo passo e bloqueios, conhecimento a revisar, sessões recentes)
+Task the knowledge belongs to (tags the items task-<id>)	Tarefa a que o conhecimento pertence (marca os itens com task-<id>)
+Task: its tag joins the tags (an item matches a tag OR the task)	Tarefa: a tag dela entra nas tags (um item casa com uma tag OU com a tarefa)
+Tasks (tag task-<id>): dossier, links, report and closing with consolidation	Tarefas (tag task-<id>): dossiê, vínculos, relatório e fechamento com consolidação
+Terms of the group (add: 2 to 12; remove: one term finds the group)	Termos do grupo (add: 2 a 12; remove: um termo encontra o grupo)
+Terms of the query	Termos da consulta
+Text of the task (the query)	Texto da tarefa (a consulta)
+The Change that goes first	A Change que vem primeiro
+The address of the Change (or of the list) in the app	O endereço da Change (ou da lista) no app
+The canvases (by cited node or tag), with the summary of the snapshot index	Os canvases (por nó citado ou tag), com o resumo do índice do snapshot
+The command of --run, after `--`	O comando de --run, depois de `--`
+The gate: exits 0 only with an approved audit and passing tests	O portão: sai com 0 só com auditoria aprovada e testes passando
+The published canvas, or --resolved the one built from the contract, state and specs	O canvas publicado ou, com --resolved, o montado a partir do contrato, do estado e das specs
+The revision you loaded; another one is a conflict	A revisão que você carregou; outra é conflito
+The spec of a capability, or one requirement with traceability and history	A spec de uma capacidade, ou um requisito com rastreabilidade e histórico
+The state of the cycle	O estado do ciclo
+Their answer, as given in the conversation	A resposta dela, como dada na conversa
+Title of the generated blocks	Título dos blocos gerados
+Title or description of the task	Título ou descrição da tarefa
+Traceability and conformance matrix: scenario to evidence	Matriz de rastreabilidade e conformidade: cenário para evidência
+Translates and reports without writing	Traduz e relata sem gravar
+URL of the app used in the links (default http://127.0.0.1:7420/)	URL do app usada nos links (padrão http://127.0.0.1:7420/)
+Undoes the last application	Desfaz a última aplicação
+Unit (default: the metric's)	Unidade (padrão: a da métrica)
+Up to the schema's maximum, self-sufficient	Até o máximo do schema, autossuficiente
+Updates a node: content changes count as a review and make dependents suspect	Atualiza um nó: mudanças de conteúdo contam como revisão e deixam dependentes suspeitos
+Upkeep: expired items, sources and validation (exits 1 on validation errors)	Manutenção: itens vencidos, fontes e validação (sai com 1 se houver erros de validação)
+Valid only for the project	Vale só para o projeto
+Validates a document or the stored canvases (exits 1 when one is invalid)	Valida um documento ou os canvases gravados (sai com 1 quando algum é inválido)
+Validates and answers without writing	Valida e responde sem gravar
+Viewer base URL (default http://127.0.0.1:8765)	URL base do visualizador (padrão http://127.0.0.1:8765)
+What a session wrote (or declared as nothing to record)	O que uma sessão gravou (ou declarou como nada a registrar)
+What can be delegated now in this harness	O que pode ser delegado agora neste harness
+What changed in a period: counts by operation, type and domain, and the items touched	O que mudou num período: contagens por operação, tipo e domínio, e os itens tocados
+What each installed harness supports (providers, models, efforts, delegation)	O que cada harness instalado suporta (provedores, modelos, esforços, delegação)
+What is missing to propose (exits 1 when it is not ready)	O que falta para propor (sai com 1 quando não está pronta)
+Where it was evaluated (local, ci)	Onde foi avaliado (local, ci)
+Where it was measured (ci, local...)	Onde foi medido (ci, local...)
+Who cites a node, canvas, Change, capability or capability#requirement (canvases, requirements, Changes, work items, evidence)	Quem cita um nó, canvas, Change, capacidade ou capacidade#requisito (canvases, requisitos, Changes, Trabalhos, evidências)
+Who writes (default: $BAAK_AGENT; without either, the write is refused)	Quem escreve (padrão: $BAAK_AGENT; sem nenhum dos dois, a escrita é recusada)
+Why and how they relate	Por que e como se relacionam
+Why nothing was recorded (up to 280 characters)	Por que nada foi registrado (até 280 caracteres)
+Why, up to 280 characters	Por quê, até 280 caracteres
+With --infer-phases: writes (the default is to simulate)	Com --infer-phases: grava (o padrão é simular)
+Writes the agents and commands of the harness (with backup)	Grava os agentes e comandos do harness (com backup)
+active, expired, suspect or obsolete	active, expired, suspect ou obsolete
+aprovado, falhou...	aprovado, falhou...
+codex, claude or opencode	codex, claude ou opencode
+complexidade, configuracao, teste, ambiente or outro	complexidade, configuracao, teste, ambiente ou outro
+concluida or refazer	concluida ou refazer
+concluida, falhou or bloqueada	concluida, falhou ou bloqueada
+data: bars, lines or none (default bars)	data: bars, lines ou none (padrão bars)
+data: unit of the values	data: unidade dos valores
+full or compact (no history or impressions)	full ou compact (sem histórico nem impressões)
+lexical, hybrid or auto	lexical, hybrid ou auto
+list, add or remove (legacy: listar, adicionar, remover)	list, add ou remove (legado: listar, adicionar, remover)
+lower-better or higher-better (legacy: menor-melhor, maior-melhor)	lower-better ou higher-better (legado: menor-melhor, maior-melhor)
+nextCursor of the previous page	nextCursor da página anterior
+node, canvas, change, capability or requirement, when the id matches more than one	node, canvas, change, capability ou requirement, quando o id corresponde a mais de um
+node, canvas, task (Work item), change, requirement or evidence (repeatable): restricts the kind of result; without it, nodes and canvases	node, canvas, task (Trabalho), change, requirement ou evidence (repetível): restringe o tipo de resultado; sem ele, nós e canvases
+node, edge or canvas	node, edge ou canvas
+nodes, relations, data, task-timeline or template (engine names: nos, relacoes, dados, linha-tempo-tarefa, modelo)	nodes, relations, data, task-timeline ou template (nomes do motor: nos, relacoes, dados, linha-tempo-tarefa, modelo)
+nodes: includes the cards of the nodes	nodes: inclui os cartões dos nós
+ok or fail (alias falha)	ok ou fail (apelido falha)
+pendente, em-andamento, concluida, bloqueada or falhou	pendente, em-andamento, concluida, bloqueada ou falhou
+relations: 1 or 2 hops	relations: 1 ou 2 saltos
+simples, medio, alto or complexo	simples, medio, alto ou complexo
+simples, medio, alto, complexo or orquestrador	simples, medio, alto, complexo ou orquestrador
+start, edit, stop or compact (legacy: inicio, editou, parada, compactar)	start, edit, stop ou compact (legado: inicio, editou, parada, compactar)
+task-timeline: task id	task-timeline: ID da tarefa
+template: id of the source canvas	template: ID do canvas de origem
+teste, inspecao or excecao	teste, inspecao ou excecao
+unchanged (consolidates), changed (demotes; dependents become suspect) or invalid (obsolete)	unchanged (consolida), changed (rebaixa; dependentes ficam suspeitos) ou invalid (obsoleto)
+useful, useless or misleading (legacy: util, inutil, enganoso)	useful, useless ou misleading (legado: util, inutil, enganoso)
+user (alias usuario) or project (alias projeto)	user (apelido usuario) ou project (apelido projeto)
+yes (alias sim) or no (alias nao)	yes (apelido sim) ou no (apelido nao)
+ISO date from which the statement holds	Data ISO a partir da qual a afirmação vale
+ISO date until which the statement held	Data ISO até a qual a afirmação valeu
+Condition under which the statement holds	Condição em que a afirmação vale
+Drops the recorded validity (needs --note)	Remove a validade registrada (exige --note)
+Explain the recorded paths up to this node instead (up to 3 hops, 5 paths)	Explica os caminhos registrados até este nó (até 3 saltos, 5 caminhos)

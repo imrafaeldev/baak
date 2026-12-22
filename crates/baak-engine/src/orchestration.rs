@@ -49,10 +49,16 @@ static WORTHLESS_SOURCE: LazyLock<Regex> = LazyLock::new(|| {
 static PHASE_MENTION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\((F\d+)\s+([^()\n]{1,120})\)").unwrap());
 
-const MECHANISM_CLAUDE: &str = "Use a ferramenta Agent com subagent_type='{agente}' e o pacote como prompt (não passe 'model' nem 'effort': o perfil é o do agente).";
-const MECHANISM_CODEX: &str = "Chame spawn_agent com agent_type='{agente}' e o pacote como mensagem, sem sobrescrever modelo nem esforço; use um contexto novo (sem copiar o histórico completo).";
+fn mechanism_claude() -> &'static str {
+    baak_core::locale::l("Use a ferramenta Agent com subagent_type='{agente}' e o pacote como prompt (não passe 'model' nem 'effort': o perfil é o do agente).", "Use the Agent tool with subagent_type='{agente}' and the package as the prompt (do not pass 'model' or 'effort': the profile is the agent's).")
+}
+fn mechanism_codex() -> &'static str {
+    baak_core::locale::l("Chame spawn_agent com agent_type='{agente}' e o pacote como mensagem, sem sobrescrever modelo nem esforço; use um contexto novo (sem copiar o histórico completo).", "Call spawn_agent with agent_type='{agente}' and the package as the message, without overriding model or effort; use a fresh context (without copying the full history).")
+}
 // OpenCode 2.4.2: without `model` the subagent uses the agent's model but loses the variant (it runs as 'default')
-const MECHANISM_OPENCODE: &str = "Use a ferramenta subagent com agent='{agente}', o pacote em prompt e model='{modelo}' (é o perfil que o usuário configurou em baak:config; não use outro). O subagente roda em segundo plano: espere o <background-result> antes de registrar o resultado.";
+fn mechanism_opencode() -> &'static str {
+    baak_core::locale::l("Use a ferramenta subagent com agent='{agente}', o pacote em prompt e model='{modelo}' (é o perfil que o usuário configurou em baak:config; não use outro). O subagente roda em segundo plano: espere o <background-result> antes de registrar o resultado.", "Use the subagent tool with agent='{agente}', the package in prompt and model='{modelo}' (it is the profile the user configured in baak:config; do not use another). The subagent runs in the background: wait for the <background-result> before recording the result.")
+}
 
 /// How the orchestrator hands the package to the agent, in the harness's own terms.
 pub fn how_to_delegate(harness: &str, agent: &str, profile: &Value) -> String {
@@ -62,9 +68,9 @@ pub fn how_to_delegate(harness: &str, agent: &str, profile: &Value) -> String {
         model.push_str(s(profile, "esforco"));
     }
     let template = match harness {
-        "claude" => MECHANISM_CLAUDE,
-        "codex" => MECHANISM_CODEX,
-        _ => MECHANISM_OPENCODE,
+        "claude" => mechanism_claude(),
+        "codex" => mechanism_codex(),
+        _ => mechanism_opencode(),
     };
     template
         .replace("{agente}", agent)
@@ -246,13 +252,13 @@ fn check_delegation(
         problems: vec![problem],
     };
     if !caps.installed {
-        return Ok(refuse(format!(
-            "{harness} não está instalado nesta máquina"
+        return Ok(refuse(baak_core::lf!(
+            "{harness} não está instalado nesta máquina", "{harness} is not installed on this machine"
         )));
     }
     if !caps.delegation.supported {
-        return Ok(refuse(format!(
-            "{harness} não oferece delegação para agentes configurados"
+        return Ok(refuse(baak_core::lf!(
+            "{harness} não oferece delegação para agentes configurados", "{harness} does not offer delegation to configured agents"
         )));
     }
     let roles = ctx
@@ -260,8 +266,11 @@ fn check_delegation(
         .config()
         .resolve(harness, Some(ctx.project), None)?;
     let Some(profile) = roles.get(level) else {
-        return Ok(refuse(format!(
-            "sem perfil configurado para '{level}' em {harness} (abra baak:config)"
+        return Ok(refuse(baak_core::lf!(
+            "sem perfil configurado para '{}' em {} (abra baak:config)",
+            "no profile configured for '{}' in {} (open baak:config)",
+            level,
+            harness
         )));
     };
     let entry = profile.entry.clone();
@@ -288,20 +297,20 @@ fn check_delegation(
     // the project's file takes precedence in the harness
     let installed = candidates.into_iter().find(|c| c.is_file());
     match installed {
-        None if ignored => problems.push(format!(
-            "o Codex ignora {}: o projeto não é confiável (confie nele no Codex, ou aplique no escopo do usuário)",
+        None if ignored => problems.push(baak_core::lf!(
+            "o Codex ignora {}: o projeto não é confiável (confie nele no Codex, ou aplique no escopo do usuário)", "Codex ignores {}: the project is not trusted (trust it in Codex, or apply in the user scope)",
             of_project.display()
         )),
-        None => problems.push(format!(
-            "agente {agent} não instalado (baak config aplicar --harness {harness})"
+        None => problems.push(baak_core::lf!(
+            "agente {agent} não instalado (baak config aplicar --harness {harness})", "agent {agent} not installed (baak config aplicar --harness {harness})"
         )),
         Some(file) => {
             let text = std::fs::read(&file)
                 .map(|b| String::from_utf8_lossy(&b).into_owned())
                 .unwrap_or_default();
             if text != expected {
-                problems.push(format!(
-                    "o agente em {} difere do perfil configurado: aplique a configuração de novo",
+                problems.push(baak_core::lf!(
+                    "o agente em {} difere do perfil configurado: aplique a configuração de novo", "the agent in {} differs from the configured profile: apply the configuration again",
                     file.display()
                 ));
             }
@@ -318,8 +327,8 @@ fn check_delegation(
 fn change_situation(c: &Value) -> Option<String> {
     let state = s(&c["estado"], "estado");
     if state != "em-implementacao" {
-        return Some(format!(
-            "a Change está '{state}': inicie a implementação (baak_change_start, que aprova a revisão) antes de delegar"
+        return Some(baak_core::lf!(
+            "a Change está '{state}': inicie a implementação (baak_change_start, que aprova a revisão) antes de delegar", "the Change is '{state}': start the implementation (baak_change_start, which approves the revision) before delegating"
         ));
     }
     require_approval(c).err().map(|e| e.message)
@@ -363,7 +372,7 @@ fn calculate(
                 blocked.push(with(
                     item,
                     "motivo",
-                    "lease vencido ou sessão interrompida: reconcilie antes de repetir",
+                    baak_core::locale::l("lease vencido ou sessão interrompida: reconcilie antes de repetir", "expired lease or interrupted session: reconcile before repeating"),
                 ));
             } else {
                 running.push(item);
@@ -380,7 +389,7 @@ fn calculate(
         } else if status == "em-andamento" {
             blocked.push(json!({"tarefa": tid, "motivo": "marcada em andamento fora do orquestrador"}));
         } else if !truthy(op.get("nivel")) {
-            blocked.push(json!({"tarefa": tid, "motivo": "sem classificação"}));
+            blocked.push(json!({"tarefa": tid, "motivo": baak_core::locale::l("sem classificação", "not classified")}));
         } else {
             candidates.push(t);
         }
@@ -419,7 +428,7 @@ fn calculate(
         let check = check_delegation(ctx, harness, &level, caps.as_ref().expect("discovered"))?;
         if !check.problems.is_empty() {
             blocked.push(json!({"tarefa": tid, "nivel": level, "agente": check.agent, "delegacao": true,
-                "motivo": format!("delegação incompatível: {}", check.problems.join("; "))}));
+                "motivo": baak_core::lf!("delegação incompatível: {}", "incompatible delegation: {}", check.problems.join("; "))}));
             continue;
         }
         if (ready.len() + running.len()) as i64 >= parallelism {
@@ -428,7 +437,7 @@ fn calculate(
         }
         let scope = scope_of(t);
         if taken.iter().any(|o| scopes_collide(&scope, o)) {
-            blocked.push(json!({"tarefa": tid, "motivo": "escopo em uso por outra tarefa (sem escopo = exclusiva)", "aguarda": true}));
+            blocked.push(json!({"tarefa": tid, "motivo": baak_core::locale::l("escopo em uso por outra tarefa (sem escopo = exclusiva)", "scope in use by another task (no scope = exclusive)"), "aguarda": true}));
             continue;
         }
         taken.push(scope.clone());
@@ -487,9 +496,9 @@ pub fn plan(
         && r.running.is_empty()
         && let Some(first) = r.blocked.iter().find(|x| truthy(x.get("delegacao")))
     {
-        base["bloqueio"] = format!(
-            "delegação incompatível: {}. Não substitua o agente nem o modelo sem aprovação do usuário",
-            s(first, "motivo").trim_start_matches("delegação incompatível: ")
+        base["bloqueio"] = baak_core::lf!(
+            "delegação incompatível: {}. Não substitua o agente nem o modelo sem aprovação do usuário", "incompatible delegation: {}. Do not replace the agent or the model without the user's approval",
+            s(first, "motivo").trim_start_matches(baak_core::locale::l("delegação incompatível: ", "incompatible delegation: "))
         )
         .into();
     }
@@ -559,13 +568,13 @@ pub fn package(c: &Value, tid: &str, specs: &model::Specs) -> Result<Value> {
         "tarefa": task, "requisitos": requirements,
         "cenarios": scenarios.iter().map(|x| json!({"ref": x["ref"], "nome": x["cenario"]["nome"], "passos": x["cenario"]["passos"]})).collect::<Vec<_>>(),
         "decisoes": contract["decisoes"], "dependenciasConcluidas": earlier,
-        "arquivosNovos": "arquivo do escopo que ainda não existe deve ser criado: o escopo é onde você pode escrever",
+        "arquivosNovos": baak_core::locale::l("arquivo do escopo que ainda não existe deve ser criado: o escopo é onde você pode escrever", "a scope file that does not exist yet must be created: the scope is where you may write"),
         "retorno": {
             "resultado": RESULTS, "causa": CAUSES,
             "configuracaoEfetiva": "{provedor, modelo, esforco, fonte} lidos do harness, ou null",
             "evidencias": [{"cenario": example, "tipo": "teste", "resultado": "aprovado | falhou", "ambiente": "local",
-                            "comando": "<o comando que você rodou>", "fontes": ["<arquivo testado, relativo ao workspace>"]}],
-            "regrasDeEvidencia": "só cenários de cenarios[]; tipo teste (comando e fontes) ou inspecao (justificativa e fontes); verificação que não rodou não é evidência",
+                            "comando": baak_core::locale::l("<o comando que você rodou>", "<the command you ran>"), "fontes": ["<arquivo testado, relativo ao workspace>"]}],
+            "regrasDeEvidencia": baak_core::locale::l("só cenários de cenarios[]; tipo teste (comando e fontes) ou inspecao (justificativa e fontes); verificação que não rodou não é evidência", "only scenarios of cenarios[]; type teste (command and sources) or inspecao (justification and sources); a verification that did not run is not evidence"),
             "resumo": "o que foi feito e o que ficou pendente",
         },
     }))
@@ -712,7 +721,7 @@ pub fn dispatch(tx: &mut Tx, adapters: &Adapters, req: &DispatchRequest) -> Resu
 /// Compares what ran with what was requested; without a source nothing is claimed.
 pub fn effective_configuration(requested: &Value, effective: &Value) -> Result<Value> {
     if !truthy(Some(effective)) {
-        return Ok(json!({"situacao": "nao-confirmada", "motivo": "o harness não informou o modelo e o esforço usados"}));
+        return Ok(json!({"situacao": "nao-confirmada", "motivo": baak_core::locale::l("o harness não informou o modelo e o esforço usados", "the harness did not report the model and effort used")}));
     }
     let valid = effective.is_object() && truthy(effective.get("modelo")) && truthy(effective.get("fonte"));
     if !valid {
@@ -768,13 +777,13 @@ pub fn effective_configuration(requested: &Value, effective: &Value) -> Result<V
         && truthy(requested.get("esforco"))
         && e != s(requested, "esforco")
     {
-        differences.push(format!("esforço {e} em vez de {}", s(requested, "esforco")));
+        differences.push(baak_core::lf!("esforço {e} em vez de {}", "effort {e} instead of {}", s(requested, "esforco")));
     }
     let source = s(&Value::Object(clean.clone()), "fonte").to_string();
     if WORTHLESS_SOURCE.is_match(&source) {
         // repeating the request confirms nothing; a report that differs from it is doubt, not proof of a swap
         let mut out = json!({"situacao": "nao-confirmada",
-            "motivo": format!("a fonte informada não é um metadado do harness: {source}{}",
+            "motivo": baak_core::lf!("a fonte informada não é um metadado do harness: {source}{}", "the given source is not harness metadata: {source}{}",
                 if differences.is_empty() { String::new() } else { format!(" (relatou {})", differences.join("; ")) }),
             "relatado": clean});
         out["relatado"] = Value::Object(out["relatado"].as_object().cloned().unwrap_or_default());
@@ -797,8 +806,8 @@ pub fn effective_configuration(requested: &Value, effective: &Value) -> Result<V
         out.insert(
             "motivo".into(),
             match odd {
-                Some(o) => format!("valor de esforço não reconhecido, desconsiderado: {o}"),
-                None => "esforço não informado pelo harness".into(),
+                Some(o) => baak_core::lf!("valor de esforço não reconhecido, desconsiderado: {o}", "unrecognized effort value, ignored: {o}"),
+                None => baak_core::locale::l("esforço não informado pelo harness", "effort not reported by the harness").into(),
             }
             .into(),
         );
@@ -827,7 +836,7 @@ fn next_step(op: &Value, cause: Option<&str>, accepted: bool, policy: &Escalatio
         .count() as i64;
     if !accepted || cause == Some("configuracao") {
         return blocked(
-            "problema de configuração: corrija o perfil ou o agente; escalonar não resolve".into(),
+            baak_core::locale::l("problema de configuração: corrija o perfil ou o agente; escalonar não resolve", "configuration problem: fix the profile or the agent; escalating does not solve it").into(),
         );
     }
     if cause == Some("ambiente") {
@@ -840,7 +849,7 @@ fn next_step(op: &Value, cause: Option<&str>, accepted: bool, policy: &Escalatio
         };
         if s(op, "origemNivel") == "usuario" {
             return blocked(
-                "o nível foi escolhido pelo usuário: peça a decisão antes de promover".into(),
+                baak_core::locale::l("o nível foi escolhido pelo usuário: peça a decisão antes de promover", "the level was chosen by the user: ask for the decision before promoting").into(),
             );
         }
         if promotions < policy.max_promotions
@@ -851,17 +860,18 @@ fn next_step(op: &Value, cause: Option<&str>, accepted: bool, policy: &Escalatio
                 status: "pendente",
                 note: None,
                 escalation: Some(json!({"de": level, "para": model::LEVELS[i + 1],
-                    "motivo": format!("falha por complexidade na tentativa {done} (promoção {} de {})", promotions + 1, policy.max_promotions)})),
+                    "motivo": baak_core::lf!("falha por complexidade na tentativa {done} (promoção {} de {})", "failure for complexity in attempt {done} (promotion {} of {})", promotions + 1, policy.max_promotions)})),
             };
         }
         return blocked("limite de escalonamento atingido: reclassifique com o usuário".into());
     }
     if cause == Some("complexidade") {
-        return blocked("falha por complexidade com escalonamento desligado: reclassifique a tarefa (baak_change_classify) com o motivo".into());
+        return blocked(baak_core::locale::l("falha por complexidade com escalonamento desligado: reclassifique a tarefa (baak_change_classify) com o motivo", "complexity failure with escalation off: reclassify the task (baak_change_classify) with the reason").into());
     }
     if done >= policy.max_attempts {
-        return blocked(format!(
+        return blocked(baak_core::lf!(
             "{done} tentativas sem sucesso (limite {})",
+            "{done} unsuccessful attempts (limit {})",
             policy.max_attempts
         ));
     }
@@ -967,8 +977,8 @@ pub fn result(tx: &mut Tx, adapters: &Adapters, req: &ResultRequest) -> Result<V
         } else {
             accepted = false;
             cause = Some("configuracao".into());
-            motive = Some(format!(
-                "o agente não rodou com o perfil pedido ({}): o resultado não é aceito sem aprovação do usuário (aceitarDivergencia)",
+            motive = Some(baak_core::lf!(
+                "o agente não rodou com o perfil pedido ({}): o resultado não é aceito sem aprovação do usuário (aceitarDivergencia)", "the agent did not run with the requested profile ({}): the result is not accepted without the user's approval (aceitarDivergencia)",
                 s(&effective, "motivo")
             ));
             attempt["resultado"] = "recusada".into();
@@ -1141,7 +1151,7 @@ pub fn reconcile(tx: &mut Tx, req: &ReconcileRequest) -> Result<Value> {
             "",
         ));
     }
-    tx.require_no_secret(&json!({"observado": observed}), "observação")?;
+    tx.require_no_secret(&json!({"observado": observed}), baak_core::locale::l("observação", "observation"))?;
     let (cid, tid) = (req.change.as_str(), req.task.as_str());
     let mut c = tx.read_change(cid)?;
     require_revision(&c, req.revision)?;
@@ -1190,7 +1200,7 @@ pub fn reconcile(tx: &mut Tx, req: &ReconcileRequest) -> Result<Value> {
     attempts.push(json!({"n": lease["tentativa"], "lease": lease["token"], "agente": lease["agente"],
         "harness": lease["harness"], "nivel": lease["nivel"], "perfilSolicitado": lease["perfil"], "inicio": lease["em"],
         "fim": tx.now, "resultado": format!("reconciliada-{}", req.decision), "resumo": summary, "por": tx.by,
-        "sessao": tx.session, "configuracaoEfetiva": {"situacao": "nao-confirmada", "motivo": "sessão interrompida"},
+        "sessao": tx.session, "configuracaoEfetiva": {"situacao": "nao-confirmada", "motivo": baak_core::locale::l("sessão interrompida", "interrupted session")},
         "evidencias": ids}));
     op["tentativas"] = attempts.into();
     op["status"] = if req.decision == "concluida" { "concluida" } else { "pendente" }.into();
@@ -1222,7 +1232,7 @@ pub fn infer_phase_of(contract: &Value) -> (Option<Value>, Option<String>) {
         }
     }
     match found.len() {
-        0 => (None, Some("a motivação não cita '(F<n> <nome>)'".into())),
+        0 => (None, Some(baak_core::locale::l("a motivação não cita '(F<n> <nome>)'", "the motivation does not cite '(F<n> <name>)'").into())),
         1 => {
             let phase = model::normalize_phase(&json!({"id": found[0].0, "nome": found[0].1}), "fase")
                 .ok()
@@ -1231,8 +1241,8 @@ pub fn infer_phase_of(contract: &Value) -> (Option<Value>, Option<String>) {
         }
         _ => (
             None,
-            Some(format!(
-                "a motivação cita mais de uma fase: {}",
+            Some(baak_core::lf!(
+                "a motivação cita mais de uma fase: {}", "the motivation cites more than one phase: {}",
                 found.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(", ")
             )),
         ),

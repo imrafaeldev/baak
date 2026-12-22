@@ -127,7 +127,8 @@ impl Baak {
             .await
             .map_err(store_error)?
         {
-            let Some(name) = doc.meta
+            let Some(name) = doc
+                .meta
                 .id
                 .strip_prefix("canvas/")
                 .and_then(|r| r.strip_suffix(".json"))
@@ -298,6 +299,7 @@ impl Baak {
         format: &str,
         section: Option<&str>,
         base_url: Option<&str>,
+        locale: baak_core::locale::Locale,
     ) -> Result<Value> {
         use baak_core::canvas_markdown::{self, GraphEdge, GraphNode, GraphView};
         if format != "md" {
@@ -356,7 +358,7 @@ impl Baak {
             aliases,
             edges,
         };
-        let markdown = canvas_markdown::export(&doc, section, base_url, Some(&view))?;
+        let markdown = canvas_markdown::export_in(&doc, section, base_url, Some(&view), locale)?;
         Ok(
             json!({"id": id, "revision": doc["revisao"], "format": format, "section": section, "markdown": markdown}),
         )
@@ -581,14 +583,26 @@ impl Baak {
                 .chars()
                 .map(|c| if c.is_alphanumeric() { c } else { ' ' })
                 .collect();
-            format!(" {} ", spaced.split_whitespace().collect::<Vec<_>>().join(" "))
+            format!(
+                " {} ",
+                spaced.split_whitespace().collect::<Vec<_>>().join(" ")
+            )
         };
-        let known: std::collections::HashSet<String> =
-            schema.synonyms.iter().flatten().map(|t| text::normalize(t)).collect();
+        let known: std::collections::HashSet<String> = schema
+            .synonyms
+            .iter()
+            .flatten()
+            .map(|t| text::normalize(t))
+            .collect();
         let texts: Vec<(&str, String)> = graph
             .nodes
             .iter()
-            .map(|n| (n.id.as_str(), words(&format!("{} {}", n.title, n.aliases.join(" ")))))
+            .map(|n| {
+                (
+                    n.id.as_str(),
+                    words(&format!("{} {}", n.title, n.aliases.join(" "))),
+                )
+            })
             .collect();
         let mut out = Vec::new();
         let mut pairs: Vec<(&str, &str)> = baak_core::aliases::translation_pairs().to_vec();
@@ -849,7 +863,11 @@ impl Baak {
         let validation = baak_core::ops::validate_graph_report(&g, &schema);
         let usage = self.usage_report_for(project, &g).await?;
         let active = |cycle: &Cycle| effective_status(cycle, now) == Status::Active;
-        let eligible = g.nodes.iter().filter(|n| active(&n.cycle)).collect::<Vec<_>>();
+        let eligible = g
+            .nodes
+            .iter()
+            .filter(|n| active(&n.cycle))
+            .collect::<Vec<_>>();
         let mut report = json!({
             "emergingGroups": crate::insights::emerging(&g, now),
             "contradictions": {
@@ -985,7 +1003,8 @@ impl Baak {
         &self,
         project: &str,
     ) -> Result<Vec<baak_core::similarity::PairCandidate>> {
-        self.duplicate_pairs_at(project, baak_core::similarity::READ_THRESHOLD).await
+        self.duplicate_pairs_at(project, baak_core::similarity::READ_THRESHOLD)
+            .await
     }
 
     /// [`Baak::duplicate_pairs`] from a similarity threshold in (0, 1].
@@ -1069,7 +1088,12 @@ impl Baak {
                 .filter_map(|s| s["capability"].as_str().map(str::to_string))
                 .collect();
             let known = (!specs.is_empty()).then_some(specs.as_slice());
-            let plan = match tasks::plan_link(&before, &refs, task, req, known) {
+            let change_ids = if req.changes.is_empty() {
+                Vec::new()
+            } else {
+                self.change_ids(project).await?
+            };
+            let plan = match tasks::plan_link(&before, &refs, task, req, known, &change_ids) {
                 Ok(p) => p,
                 Err(errors) => return Ok(Err(errors)),
             };

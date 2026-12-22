@@ -214,29 +214,29 @@ impl<'a> Ctx<'a> {
 fn txt_rule(max: usize, line: bool) -> Rule {
     rule(move |v, c, _| {
         let Some(s) = v.as_str() else {
-            return invalid(c, "esperado texto", "Use uma string JSON");
+            return invalid(c, crate::locale::l("esperado texto", "expected text"), crate::locale::l("Use uma string JSON", "Use a JSON string"));
         };
         if s.trim().is_empty() {
             return invalid(
                 c,
-                "texto vazio",
-                "Preencha o campo ou remova-o se for opcional",
+                crate::locale::l("texto vazio", "empty text"),
+                crate::locale::l("Preencha o campo ou remova-o se for opcional", "Fill in the field or remove it if it is optional"),
             );
         }
         let n = s.chars().count();
         if n > max {
             return fail(
                 c,
-                format!("texto com {n} caracteres; máximo {max}"),
-                "Resuma ou divida o conteúdo",
+                crate::lf!("texto com {n} caracteres; máximo {max}", "text with {n} characters; maximum {max}"),
+                crate::locale::l("Resuma ou divida o conteúdo", "Summarize or split the content"),
                 LIMIT,
             );
         }
         if line && (s.contains('\n') || s != s.trim()) {
             return invalid(
                 c,
-                "texto deve ter uma linha, sem espaços nas pontas",
-                "Remova quebras de linha e espaços extras",
+                crate::locale::l("texto deve ter uma linha, sem espaços nas pontas", "text must be a single line, without spaces at the ends"),
+                crate::locale::l("Remova quebras de linha e espaços extras", "Remove line breaks and extra spaces"),
             );
         }
         Ok(())
@@ -256,21 +256,21 @@ fn text_or_number(max: usize) -> Rule {
     rule(move |v, c, ctx| match v {
         Value::String(_) => base(v, c, ctx),
         Value::Number(_) => Ok(()),
-        _ => invalid(c, "esperado texto ou número", ""),
+        _ => invalid(c, crate::locale::l("esperado texto ou número", "expected text or number"), ""),
     })
 }
 
 pub fn integer(min: i64, max: i64) -> Rule {
     rule(move |v, c, _| {
-        let hint = format!("Use um inteiro entre {min} e {max}");
+        let hint = crate::lf!("Use um inteiro entre {min} e {max}", "Use an integer between {min} and {max}");
         let Some(n) = v
             .as_i64()
             .or_else(|| v.as_u64().map(|u| u.min(i64::MAX as u64) as i64))
         else {
-            return invalid(c, "esperado número inteiro", &hint);
+            return invalid(c, crate::locale::l("esperado número inteiro", "expected an integer"), &hint);
         };
         if !(min..=max).contains(&n) {
-            return invalid(c, format!("valor {n} fora de {min}..{max}"), &hint);
+            return invalid(c, crate::lf!("valor {n} fora de {min}..{max}", "value {n} outside {min}..{max}"), &hint);
         }
         Ok(())
     })
@@ -306,18 +306,18 @@ fn fmt_json_num(v: &Value, x: f64) -> String {
 pub fn number(min: f64, max: f64, hint: &'static str) -> Rule {
     rule(move |v, c, _| {
         let h = if hint.is_empty() {
-            format!("Use um número entre {} e {}", fmt_num(min), fmt_num(max))
+            crate::lf!("Use um número entre {} e {}", "Use a number between {} and {}", fmt_num(min), fmt_num(max))
         } else {
             hint.to_string()
         };
         let Some(x) = v.as_f64().filter(|x| x.is_finite() && v.is_number()) else {
-            return invalid(c, "esperado número finito", &h);
+            return invalid(c, crate::locale::l("esperado número finito", "expected a finite number"), &h);
         };
         if !(min..=max).contains(&x) {
             return invalid(
                 c,
-                format!(
-                    "valor {} fora de {}..{}",
+                crate::lf!(
+                    "valor {} fora de {}..{}", "value {} outside {}..{}",
                     fmt_json_num(v, x),
                     fmt_num(min),
                     fmt_num(max)
@@ -334,7 +334,7 @@ pub fn boolean() -> Rule {
         if v.is_boolean() {
             Ok(())
         } else {
-            invalid(c, "esperado true ou false", "")
+            invalid(c, crate::locale::l("esperado true ou false", "expected true or false"), "")
         }
     })
 }
@@ -346,7 +346,7 @@ pub fn one_of(values: &'static [&'static str]) -> Rule {
         } else {
             invalid(
                 c,
-                format!("valor inválido: {}", repr(v)),
+                crate::lf!("valor inválido: {}", "invalid value: {}", repr(v)),
                 &format!("Use: {}", values.join(", ")),
             )
         }
@@ -360,8 +360,8 @@ pub fn ident() -> Rule {
         } else {
             invalid(
                 c,
-                format!("id inválido: {}", repr(v)),
-                "Use minúsculas, dígitos, '-' ou '_' (até 64), começando por letra ou dígito",
+                crate::lf!("id inválido: {}", "invalid id: {}", repr(v)),
+                crate::locale::l("Use minúsculas, dígitos, '-' ou '_' (até 64), começando por letra ou dígito", "Use lowercase letters, digits, '-' or '_' (up to 64), starting with a letter or digit"),
             )
         }
     })
@@ -373,15 +373,15 @@ pub fn node_id() -> Rule {
         let Some(s) = v.as_str().filter(|s| regexes().node_id.is_match(s)) else {
             return invalid(
                 c,
-                format!("id de nó inválido: {}", repr(v)),
-                "Use o id do grafo no formato <tipo>:<slug>",
+                crate::lf!("id de nó inválido: {}", "invalid node id: {}", repr(v)),
+                crate::locale::l("Use o id do grafo no formato <tipo>:<slug>", "Use the graph id in the <type>:<slug> format"),
             );
         };
         if ctx.o.nodes.as_ref().is_some_and(|n| !n.contains(s)) {
             return fail(
                 c,
-                format!("nó inexistente no grafo: {s}"),
-                "Crie o nó com 'baak_add_node' ou corrija o id",
+                crate::lf!("nó inexistente no grafo: {s}", "node not in the graph: {s}"),
+                crate::locale::l("Crie o nó com 'baak_add_node' ou corrija o id", "Create the node with 'baak_add_node' or fix the id"),
                 BAD_REFERENCE,
             );
         }
@@ -415,20 +415,20 @@ fn canonical(v: &Value) -> String {
 pub fn list(item: Rule, min: usize, max: usize, unique: bool) -> Rule {
     rule(move |v, c, ctx| {
         let Some(a) = v.as_array() else {
-            return invalid(c, "esperada uma lista", "Use um array JSON");
+            return invalid(c, crate::locale::l("esperada uma lista", "expected a list"), crate::locale::l("Use um array JSON", "Use a JSON array"));
         };
         if a.len() < min {
             return invalid(
                 c,
-                format!("lista com {} itens; mínimo {min}", a.len()),
-                "Acrescente itens ou remova o campo",
+                crate::lf!("lista com {} itens; mínimo {min}", "list with {} items; minimum {min}", a.len()),
+                crate::locale::l("Acrescente itens ou remova o campo", "Add items or remove the field"),
             );
         }
         if a.len() > max {
             return fail(
                 c,
-                format!("lista com {} itens; máximo {max}", a.len()),
-                "Reduza ou divida os itens",
+                crate::lf!("lista com {} itens; máximo {max}", "list with {} items; maximum {max}", a.len()),
+                crate::locale::l("Reduza ou divida os itens", "Reduce or split the items"),
                 LIMIT,
             );
         }
@@ -438,8 +438,8 @@ pub fn list(item: Rule, min: usize, max: usize, unique: bool) -> Rule {
             if unique && !seen.insert(canonical(x)) {
                 return fail(
                     idx(c, i),
-                    format!("valor repetido: {}", repr(x)),
-                    "Remova a repetição",
+                    crate::lf!("valor repetido: {}", "repeated value: {}", repr(x)),
+                    crate::locale::l("Remova a repetição", "Remove the repetition"),
                     DUPLICATE,
                 );
             }
@@ -464,14 +464,14 @@ pub fn object(required: Fields, optional: Fields, verify: Option<Rule>) -> Rule 
         .join(", ");
     rule(move |v, c, ctx| {
         let Some(o) = v.as_object() else {
-            return invalid(c, "esperado um objeto", "Use um objeto JSON");
+            return invalid(c, crate::locale::l("esperado um objeto", "expected an object"), crate::locale::l("Use um objeto JSON", "Use a JSON object"));
         };
         for k in o.keys() {
             if !required.iter().chain(optional.iter()).any(|(n, _)| n == k) {
                 return invalid(
                     key(c, k),
-                    format!("campo desconhecido: {k}"),
-                    &format!("Campos aceitos: {accepted}"),
+                    crate::lf!("campo desconhecido: {k}", "unknown field: {k}"),
+                    &crate::lf!("Campos aceitos: {accepted}", "Accepted fields: {accepted}"),
                 );
             }
         }
@@ -480,8 +480,8 @@ pub fn object(required: Fields, optional: Fields, verify: Option<Rule>) -> Rule 
                 None => {
                     return invalid(
                         key(c, k),
-                        format!("campo obrigatório ausente: {k}"),
-                        &format!("Campos obrigatórios: {required_names}"),
+                        crate::lf!("campo obrigatório ausente: {k}", "required field missing: {k}"),
+                        &crate::lf!("Campos obrigatórios: {required_names}", "Required fields: {required_names}"),
                     );
                 }
                 Some(x) => r(x, &key(c, k), ctx)?,
@@ -535,7 +535,7 @@ pub fn unique_ids(items: &[Value], path: &str, field_name: &str, label: &str) ->
             return fail(
                 key(&idx(path, i), field_name),
                 format!("duplicate {label}: {shown}"),
-                &format!("Use {label}s únicos neste conjunto"),
+                &crate::lf!("Use {label}s únicos neste conjunto", "Use unique {label}s in this set"),
                 DUPLICATE,
             );
         }
@@ -556,7 +556,7 @@ fn repeated_labels(items: &[Value], path: &str, field_name: Option<&str>, ctx: &
         };
         let n = normal(t);
         if let Some(j) = seen.get(&n) {
-            let msg = format!("rótulo repetido: '{t}' (igual ao item {j})");
+            let msg = crate::lf!("rótulo repetido: '{t}' (igual ao item {j})", "repeated label: '{t}' (same as item {j})");
             ctx.quality(&idx(path, i), msg);
             return;
         }
@@ -568,8 +568,8 @@ fn volume(items: &[Value], path: &str, ctx: &mut Ctx, limit: usize) {
     if items.len() > limit {
         ctx.quality(
             path,
-            format!(
-                "{} itens; considere dividir (mais de {limit} prejudica a leitura)",
+            crate::lf!(
+                "{} itens; considere dividir (mais de {limit} prejudica a leitura)", "{} items; consider splitting (more than {limit} hurts reading)",
                 items.len()
             ),
         );
@@ -678,8 +678,8 @@ fn validate_block(b: &Value, c: &str, ctx: &mut Ctx) -> R {
     let Some(id_value) = o.get("id") else {
         return invalid(
             key(c, "id"),
-            "bloco sem id",
-            "Todo bloco precisa de um id estável",
+            crate::locale::l("bloco sem id", "block without id"),
+            crate::locale::l("Todo bloco precisa de um id estável", "Every block needs a stable id"),
         );
     };
     ident()(id_value, &key(c, "id"), ctx)?;
@@ -687,8 +687,8 @@ fn validate_block(b: &Value, c: &str, ctx: &mut Ctx) -> R {
     if let Some(prev) = ctx.block_ids.get(&id) {
         return fail(
             key(c, "id"),
-            format!("id de bloco duplicado: {id} (já usado em {prev})"),
-            "Ids de blocos são únicos no documento, inclusive em filhos",
+            crate::lf!("id de bloco duplicado: {id} (já usado em {prev})", "duplicate block id: {id} (already used in {prev})"),
+            crate::locale::l("Ids de blocos são únicos no documento, inclusive em filhos", "Block ids are unique in the document, children included"),
             DUPLICATE,
         );
     }
@@ -698,7 +698,7 @@ fn validate_block(b: &Value, c: &str, ctx: &mut Ctx) -> R {
         let shown = o.get("tipo").map(repr).unwrap_or_else(|| "None".into());
         return invalid(
             key(c, "tipo"),
-            format!("tipo de bloco desconhecido: {shown}"),
+            crate::lf!("tipo de bloco desconhecido: {shown}", "unknown block type: {shown}"),
             &format!("Use: {}", block_types().join(", ")),
         );
     };
@@ -708,8 +708,8 @@ fn validate_block(b: &Value, c: &str, ctx: &mut Ctx) -> R {
     if ctx.total_blocks > MAX_BLOCKS {
         return fail(
             c,
-            format!("mais de {MAX_BLOCKS} blocos no documento"),
-            "Divida em seções ou em outro canvas",
+            crate::lf!("mais de {MAX_BLOCKS} blocos no documento", "more than {MAX_BLOCKS} blocks in the document"),
+            crate::locale::l("Divida em seções ou em outro canvas", "Split into sections or another canvas"),
             LIMIT,
         );
     }
@@ -827,7 +827,7 @@ fn build_registry() -> Registry {
         vec![],
         Some(rule(|b, c, ctx| {
             let items = arr(b, "itens");
-            unique_ids(items, &key(c, "itens"), "id", "id de item")?;
+            unique_ids(items, &key(c, "itens"), "id", crate::locale::l("id de item", "item id"))?;
             repeated_labels(items, &key(c, "itens"), Some("rotulo"), ctx);
             volume(items, &key(c, "itens"), ctx, 20);
             Ok(())
@@ -851,8 +851,8 @@ fn build_registry() -> Registry {
                 if n != width {
                     return invalid(
                         idx(&key(c, "linhas"), i),
-                        format!("linha com {n} células; esperado {width}"),
-                        &format!("Cada linha precisa ter {width} células, como 'colunas'"),
+                        crate::lf!("linha com {n} células; esperado {width}", "row with {n} cells; expected {width}"),
+                        &crate::lf!("Cada linha precisa ter {width} células, como 'colunas'", "Each row needs {width} cells, like 'colunas'"),
                     );
                 }
             }
@@ -956,7 +956,7 @@ fn build_registry() -> Registry {
         )],
         vec![],
         Some(rule(|b, c, ctx| {
-            unique_ids(arr(b, "abas"), &key(c, "abas"), "id", "id de aba")?;
+            unique_ids(arr(b, "abas"), &key(c, "abas"), "id", crate::locale::l("id de aba", "tab id"))?;
             repeated_labels(arr(b, "abas"), &key(c, "abas"), Some("titulo"), ctx);
             Ok(())
         })),
@@ -982,7 +982,7 @@ fn build_registry() -> Registry {
         )],
         vec![],
         Some(rule(|b, c, _| {
-            unique_ids(arr(b, "itens"), &key(c, "itens"), "id", "id de item")
+            unique_ids(arr(b, "itens"), &key(c, "itens"), "id", crate::locale::l("id de item", "item id"))
         })),
     );
     block(
@@ -1013,7 +1013,7 @@ fn build_registry() -> Registry {
                     if !r.as_str().is_some_and(|r| types.iter().any(|t| t == r)) {
                         return invalid(
                             idx(&key(c, "relacoes"), i),
-                            format!("tipo de relação desconhecido: {}", repr(r)),
+                            crate::lf!("tipo de relação desconhecido: {}", "unknown relation type: {}", repr(r)),
                             &format!("Use: {}", types.join(", ")),
                         );
                     }
@@ -1151,7 +1151,7 @@ fn section(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         && s(&bl[0], "tipo") == "cabecalho"
         && normal(s(&bl[0], "texto")) == normal(s(v, "titulo"))
     {
-        ctx.quality(c, "seção com um único bloco que só repete o título");
+        ctx.quality(c, crate::locale::l("seção com um único bloco que só repete o título", "section with a single block that only repeats the title"));
     }
     Ok(())
 }
@@ -1159,7 +1159,7 @@ fn section(v: &Value, c: &str, ctx: &mut Ctx) -> R {
 fn source(v: &Value, c: &str, _: &mut Ctx) -> R {
     if let Some(t) = v.as_str() {
         return if t.trim().is_empty() {
-            invalid(c, "fonte vazia", "")
+            invalid(c, crate::locale::l("fonte vazia", "empty source"), "")
         } else {
             Ok(())
         };
@@ -1171,8 +1171,8 @@ fn source(v: &Value, c: &str, _: &mut Ctx) -> R {
     {
         return invalid(
             c,
-            "fonte inválida",
-            "Use a notação curta (codigo:<repo>:<caminho>[:N-M], doc:..., pesquisa:..., conversa:...) ou um objeto com 'tipo'",
+            crate::locale::l("fonte inválida", "invalid source"),
+            crate::locale::l("Use a notação curta (codigo:<repo>:<caminho>[:N-M], doc:..., pesquisa:..., conversa:...) ou um objeto com 'tipo'", "Use the short notation (codigo:<repo>:<caminho>[:N-M], doc:..., pesquisa:..., conversa:...) or an object with 'tipo'"),
         );
     }
     Ok(())
@@ -1182,23 +1182,23 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
     let Some(o) = v.as_object() else {
         return invalid(
             c,
-            "esperado um objeto",
-            "Use um objeto com publico e passos",
+            crate::locale::l("esperado um objeto", "expected an object"),
+            crate::locale::l("Use um objeto com publico e passos", "Use an object with publico and passos"),
         );
     };
     let accepted = ["publico", "dominio", "passos"];
     if let Some(extra) = o.keys().filter(|k| !accepted.contains(&k.as_str())).min() {
         return invalid(
             key(c, extra),
-            "campo desconhecido",
-            "Campos aceitos: publico, dominio, passos",
+            crate::locale::l("campo desconhecido", "unknown field"),
+            crate::locale::l("Campos aceitos: publico, dominio, passos", "Accepted fields: publico, dominio, passos"),
         );
     }
     let Some(audience) = o.get("publico") else {
         return invalid(
             key(c, "publico"),
-            "campo obrigatório ausente",
-            "Use iniciante, intermediario ou avancado",
+            crate::locale::l("campo obrigatório ausente", "required field missing"),
+            crate::locale::l("Use iniciante, intermediario ou avancado", "Use iniciante, intermediario or avancado"),
         );
     };
     one_of(&["iniciante", "intermediario", "avancado"])(audience, &key(c, "publico"), ctx)?;
@@ -1216,8 +1216,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
                 };
                 return fail(
                     key(c, "dominio"),
-                    format!("domínio inexistente: {d}"),
-                    &format!("Use um domínio do schema: {shown}"),
+                    crate::lf!("domínio inexistente: {d}", "domain does not exist: {d}"),
+                    &crate::lf!("Use um domínio do schema: {shown}", "Use a domain of the schema: {shown}"),
                     BAD_REFERENCE,
                 );
             }
@@ -1230,8 +1230,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
     let Some(steps) = steps else {
         return fail(
             key(c, "passos"),
-            "a trilha deve ter de 2 a 30 passos",
-            "Acrescente ou remova passos",
+            crate::locale::l("a trilha deve ter de 2 a 30 passos", "the trail must have 2 to 30 steps"),
+            crate::locale::l("Acrescente ou remova passos", "Add or remove steps"),
             LIMIT,
         );
     };
@@ -1242,8 +1242,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         let Some(so) = step.as_object() else {
             return invalid(
                 &sc,
-                "esperado um objeto",
-                "Use id, porque e um alvo canvas ou no",
+                crate::locale::l("esperado um objeto", "expected an object"),
+                crate::locale::l("Use id, porque e um alvo canvas ou no", "Use id, porque and a canvas or no target"),
             );
         };
         if let Some(extra) = so
@@ -1253,15 +1253,15 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         {
             return invalid(
                 key(&sc, extra),
-                "campo desconhecido",
-                "Use id, canvas, secao, no, porque e minutos",
+                crate::locale::l("campo desconhecido", "unknown field"),
+                crate::locale::l("Use id, canvas, secao, no, porque e minutos", "Use id, canvas, secao, no, porque and minutos"),
             );
         }
         for (f, r) in [("id", ident()), ("porque", txt(280))] {
             let Some(x) = so.get(f) else {
                 return invalid(
                     key(&sc, f),
-                    "campo obrigatório ausente",
+                    crate::locale::l("campo obrigatório ausente", "required field missing"),
                     &format!("Fill {f}"),
                 );
             };
@@ -1271,8 +1271,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         if !ids.insert(id.clone()) {
             return fail(
                 key(&sc, "id"),
-                format!("id de passo duplicado: {id}"),
-                "Use ids únicos",
+                crate::lf!("id de passo duplicado: {id}", "duplicate step id: {id}"),
+                crate::locale::l("Use ids únicos", "Use unique ids"),
                 DUPLICATE,
             );
         }
@@ -1280,8 +1280,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         if has_canvas == has_node {
             return invalid(
                 &sc,
-                "cada passo deve apontar para exatamente um canvas ou nó",
-                "Informe canvas ou no, nunca ambos",
+                crate::locale::l("cada passo deve apontar para exatamente um canvas ou nó", "each step must point to exactly one canvas or node"),
+                crate::locale::l("Informe canvas ou no, nunca ambos", "Give canvas or no, never both"),
             );
         }
         if let Some(m) = so.get("minutos") {
@@ -1293,8 +1293,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
             if ctx.o.canvas_id.as_deref() == Some(target) || ctx.o.trail_canvases.contains(target) {
                 return fail(
                     key(&sc, "canvas"),
-                    "uma trilha não pode ser passo de outra trilha",
-                    "Aponte para um canvas de conteúdo",
+                    crate::locale::l("uma trilha não pode ser passo de outra trilha", "a trail cannot be a step of another trail"),
+                    crate::locale::l("Aponte para um canvas de conteúdo", "Point to a content canvas"),
                     BAD_REFERENCE,
                 );
             }
@@ -1306,8 +1306,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
             {
                 return fail(
                     key(&sc, "canvas"),
-                    format!("canvas inexistente: {target}"),
-                    "Confira o id com 'canvas_list'",
+                    crate::lf!("canvas inexistente: {target}", "canvas does not exist: {target}"),
+                    crate::locale::l("Confira o id com 'canvas_list'", "Check the id with 'canvas_list'"),
                     BAD_REFERENCE,
                 );
             }
@@ -1326,8 +1326,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
                         };
                         return fail(
                             key(&sc, "secao"),
-                            format!("seção inexistente: {sec}"),
-                            &format!("Seções disponíveis: {shown}"),
+                            crate::lf!("seção inexistente: {sec}", "section does not exist: {sec}"),
+                            &crate::lf!("Seções disponíveis: {shown}", "Available sections: {shown}"),
                             BAD_REFERENCE,
                         );
                     }
@@ -1337,8 +1337,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
             if so.contains_key("secao") {
                 return invalid(
                     key(&sc, "secao"),
-                    "seção só se aplica a passos de canvas",
-                    "Use canvas com secao ou remova secao",
+                    crate::locale::l("seção só se aplica a passos de canvas", "section only applies to canvas steps"),
+                    crate::locale::l("Use canvas com secao ou remova secao", "Use canvas with secao or remove secao"),
                 );
             }
             node_id()(&so["no"], &key(&sc, "no"), ctx)?;
@@ -1346,8 +1346,8 @@ fn trail(v: &Value, c: &str, ctx: &mut Ctx) -> R {
             if ctx.o.obsolete_nodes.contains(n) {
                 return fail(
                     key(&sc, "no"),
-                    format!("nó obsoleto: {n}"),
-                    "Aponte para um nó atual",
+                    crate::lf!("nó obsoleto: {n}", "obsolete node: {n}"),
+                    crate::locale::l("Aponte para um nó atual", "Point to a current node"),
                     BAD_REFERENCE,
                 );
             }
@@ -1364,8 +1364,8 @@ fn semantics(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         if s(v, "texto").chars().count() < 2 {
             return invalid(
                 key(c, "texto"),
-                "termo com menos de 2 caracteres",
-                "Use expressões de 2 a 120 caracteres",
+                crate::locale::l("termo com menos de 2 caracteres", "term shorter than 2 characters"),
+                crate::locale::l("Use expressões de 2 a 120 caracteres", "Use expressions of 2 to 120 characters"),
             );
         }
         Ok(())
@@ -1377,8 +1377,8 @@ fn semantics(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         if let Some(j) = seen.get(&n) {
             return fail(
                 key(&idx(&key(c, "termos"), i), "texto"),
-                format!("termo repetido: '{}' (igual ao termo {j})", s(t, "texto")),
-                "Cada expressão aparece uma vez, com um único papel",
+                crate::lf!("termo repetido: '{}' (igual ao termo {j})", "repeated term: '{}' (same as term {j})", s(t, "texto")),
+                crate::locale::l("Cada expressão aparece uma vez, com um único papel", "Each expression appears once, with a single role"),
                 DUPLICATE,
             );
         }
@@ -1400,18 +1400,18 @@ fn presentation(v: &Value, c: &str, ctx: &mut Ctx) -> R {
         return invalid(
             key(c, "perfil"),
             "'perfil' e 'foco' juntos",
-            "Use só 'foco' (o 'perfil' é legado)",
+            crate::locale::l("Use só 'foco' (o 'perfil' é legado)", "Use only 'foco' ('perfil' is legacy)"),
         );
     }
     if let Some(p) = v.get("perfil").and_then(Value::as_str) {
         let suggestion = match p {
             "guiado" => r#"{"foco": true}"#,
-            "visao-geral" => "{} (o índice já resume as seções)",
+            "visao-geral" => crate::locale::l("{} (o índice já resume as seções)", "{} (the index already summarizes the sections)"),
             _ => "{}",
         };
         ctx.quality(
             &key(c, "perfil"),
-            format!("'perfil' é legado; use apresentacao {suggestion}"),
+            crate::lf!("'perfil' é legado; use apresentacao {suggestion}", "'perfil' is legacy; use apresentacao {suggestion}"),
         );
     }
     Ok(())
@@ -1421,8 +1421,8 @@ fn check_limits(v: &Value, path: &str, depth: usize) -> R {
     if depth > MAX_DEPTH {
         return fail(
             path,
-            "aninhamento profundo demais",
-            &format!("Reduza para até {MAX_DEPTH} níveis"),
+            crate::locale::l("aninhamento profundo demais", "nesting too deep"),
+            &crate::lf!("Reduza para até {MAX_DEPTH} níveis", "Reduce to at most {MAX_DEPTH} levels"),
             LIMIT,
         );
     }
@@ -1431,8 +1431,8 @@ fn check_limits(v: &Value, path: &str, depth: usize) -> R {
             if a.len() > RAW_COLLECTION_MAX {
                 return fail(
                     path,
-                    format!("coleção com {} itens", a.len()),
-                    "Divida a coleção",
+                    crate::lf!("coleção com {} itens", "collection with {} items", a.len()),
+                    crate::locale::l("Divida a coleção", "Split the collection"),
                     LIMIT,
                 );
             }
@@ -1511,7 +1511,7 @@ fn require_no_markers(body: &Value) -> R {
     let shown = &found[..found.len().min(MARKERS_IN_TEXT)];
     let rest = found.len() - shown.len();
     let more = if rest > 0 {
-        format!(" (e mais {rest}; veja 'erros')")
+        crate::lf!(" (e mais {rest}; veja 'erros')", " (and {rest} more; see 'erros')")
     } else {
         String::new()
     };
@@ -1523,13 +1523,13 @@ fn require_no_markers(body: &Value) -> R {
             _ => d.to_string(),
         }
     };
-    let message = format!(
-        "{} marcador(es) [[preencher: ...]] sem preencher: {}{more}",
+    let message = crate::lf!(
+        "{} marcador(es) [[preencher: ...]] sem preencher: {}{more}", "{} unfilled [[preencher: ...]] placeholder(s): {}{more}",
         found.len(),
         shown.iter().map(path_of).collect::<Vec<_>>().join(", ")
     );
-    let hint = format!(
-        "Substitua cada marcador pelo conteúdo real: {}{more}",
+    let hint = crate::lf!(
+        "Substitua cada marcador pelo conteúdo real: {}{more}", "Replace each placeholder with the real content: {}{more}",
         shown
             .iter()
             .map(|a| format!("{} = {}", path_of(a), short(a)))
@@ -1550,7 +1550,7 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
     let Some(map) = doc.as_object() else {
         return fail(
             "",
-            "o canvas deve ser um objeto JSON",
+            crate::locale::l("o canvas deve ser um objeto JSON", "the canvas must be a JSON object"),
             r#"Send {"versao":1,"titulo":...,"blocos":[...]}"#,
             INVALID,
         )
@@ -1559,8 +1559,8 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
     if size_bytes(doc) > MAX_BYTES {
         fail(
             "",
-            format!("documento com mais de {MAX_BYTES} bytes"),
-            "Divida em vários canvases ou numa coleção deep",
+            crate::lf!("documento com mais de {MAX_BYTES} bytes", "document larger than {MAX_BYTES} bytes"),
+            crate::locale::l("Divida em vários canvases ou numa coleção deep", "Split into several canvases or a deep collection"),
             LIMIT,
         )?;
     }
@@ -1570,8 +1570,8 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
             if map.contains_key(f) {
                 fail(
                     f,
-                    format!("'{f}' é atribuído pelo baak, não pelo agente"),
-                    "Remova o campo; o id vai em --id e a revisão em --revisao",
+                    crate::lf!("'{f}' é atribuído pelo baak, não pelo agente", "'{f}' is assigned by baak, not by the agent"),
+                    crate::locale::l("Remova o campo; o id vai em --id e a revisão em --revisao", "Remove the field; the id goes in --id and the revision in --revisao"),
                     SYSTEM_FIELD,
                 )?;
             }
@@ -1587,7 +1587,7 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
     {
         fail(
             "versao",
-            format!("versão {n} não suportada"),
+            crate::lf!("versão {n} não suportada", "version {n} not supported"),
             &format!("Use versao {VERSION}"),
             VERSION_UNSUPPORTED,
         )?;
@@ -1597,7 +1597,7 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
     let mut ctx = Ctx::new(o);
     let reg = registry();
     obj(reg.top_required.clone(), reg.top_optional.clone())(&body_value, "", &mut ctx)?;
-    unique_ids(arr(&body_value, "secoes"), "secoes", "id", "id de seção")?;
+    unique_ids(arr(&body_value, "secoes"), "secoes", "id", crate::locale::l("id de seção", "section id"))?;
     let has_blocks = !arr(&body_value, "blocos").is_empty()
         || arr(&body_value, "secoes")
             .iter()
@@ -1605,8 +1605,8 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
     if !has_blocks {
         invalid(
             "blocos",
-            "documento sem blocos",
-            "Inclua ao menos um bloco em 'blocos' ou numa seção",
+            crate::locale::l("documento sem blocos", "document without blocks"),
+            crate::locale::l("Inclua ao menos um bloco em 'blocos' ou numa seção", "Include at least one block in 'blocos' or in a section"),
         )?;
     }
     for check in &reg.checks {
@@ -1621,7 +1621,7 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
         if let Some((path, kind)) = secrets::scan(&Value::Object(scanned)).into_iter().next() {
             fail(
                 path,
-                format!("possível segredo ({kind})"),
+                crate::lf!("possível segredo ({kind})", "possible secret ({kind})"),
                 secrets::HINT,
                 SECRET,
             )?;
@@ -1630,7 +1630,7 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
     if arr(&body_value, "nos").is_empty() {
         ctx.quality(
             "nos",
-            "canvas sem nós do grafo; ligue-o com 'nos' para que seja encontrado a partir do grafo",
+            crate::locale::l("canvas sem nós do grafo; ligue-o com 'nos' para que seja encontrado a partir do grafo", "canvas without graph nodes; link it with 'nos' so it can be found from the graph"),
         );
     }
     if o.strict {
@@ -1644,12 +1644,12 @@ pub fn validate(doc: &Value, o: &Options) -> Result<Vec<Value>, BaakError> {
             let hint = first
                 .get("hint")
                 .and_then(Value::as_str)
-                .unwrap_or("Corrija os avisos editoriais ou valide sem 'estrito'")
+                .unwrap_or(crate::locale::l("Corrija os avisos editoriais ou valide sem 'estrito'", "Fix the editorial warnings or validate without 'estrito'"))
                 .to_string();
             return Err(BaakError::new(
                 EDITORIAL_STRICT,
-                format!(
-                    "{} aviso(s) editorial(is) no modo estrito; o primeiro: {}",
+                crate::lf!(
+                    "{} aviso(s) editorial(is) no modo estrito; o primeiro: {}", "{} editorial warning(s) in strict mode; the first: {}",
                     editorial.len(),
                     s(first, "message")
                 ),
@@ -1763,7 +1763,7 @@ mod visual {
         number(
             0.0,
             1.0,
-            "Posições são conceituais, entre 0 e 1 (não são medidas nem pixels)",
+            crate::locale::l("Posições são conceituais, entre 0 e 1 (não são medidas nem pixels)", "Positions are conceptual, between 0 and 1 (not measures or pixels)"),
         )
     }
 
@@ -1793,8 +1793,8 @@ mod visual {
                     };
                     return fail(
                         key(&idx(path, i), f),
-                        format!("referência inexistente: {v}"),
-                        &format!("Use um id declarado neste visual: {shown}"),
+                        crate::lf!("referência inexistente: {v}", "reference does not exist: {v}"),
+                        &crate::lf!("Use um id declarado neste visual: {shown}", "Use an id declared in this visual: {shown}"),
                         BAD_REFERENCE,
                     );
                 }
@@ -1802,8 +1802,8 @@ mod visual {
             if !allow_self && s(r, "de") == s(r, "para") {
                 return invalid(
                     idx(path, i),
-                    "ligação de um elemento a ele mesmo",
-                    "Remova a autoligação",
+                    crate::locale::l("ligação de um elemento a ele mesmo", "link from an element to itself"),
+                    crate::locale::l("Remova a autoligação", "Remove the self-link"),
                 );
             }
         }
@@ -1828,8 +1828,8 @@ mod visual {
                 if state.get(v) == Some(&1) {
                     return invalid(
                         idx(path, i),
-                        format!("ciclo: a ligação {} fecha um ciclo", rels[i].2),
-                        "Este padrão não aceita ciclos; remova a ligação ou use outro padrão",
+                        crate::lf!("ciclo: a ligação {} fecha um ciclo", "cycle: the link {} closes a cycle", rels[i].2),
+                        crate::locale::l("Este padrão não aceita ciclos; remova a ligação ou use outro padrão", "This pattern does not accept cycles; remove the link or use another pattern"),
                     );
                 }
                 if !state.contains_key(v) {
@@ -1869,8 +1869,8 @@ mod visual {
                     {
                         return fail(
                             key(c, "id"),
-                            format!("id duplicado no visual: {id}"),
-                            "Ids de entidades e relações são únicos no visual",
+                            crate::lf!("id duplicado no visual: {id}", "duplicate id in the visual: {id}"),
+                            crate::locale::l("Ids de entidades e relações são únicos no visual", "Entity and relation ids are unique in the visual"),
                             DUPLICATE,
                         );
                     }
@@ -1913,8 +1913,8 @@ mod visual {
             {
                 return fail(
                     key(&idx(&key(c, "partes"), i), "pai"),
-                    format!("pai inexistente: {parent}"),
-                    "Use o id de outra parte",
+                    crate::lf!("pai inexistente: {parent}", "parent does not exist: {parent}"),
+                    crate::locale::l("Use o id de outra parte", "Use the id of another part"),
                     BAD_REFERENCE,
                 );
             }
@@ -1943,8 +1943,8 @@ mod visual {
         if initial.len() > 1 {
             return invalid(
                 key(&idx(&key(c, "estados"), initial[1]), "inicial"),
-                "mais de um estado inicial",
-                "Marque no máximo um estado como inicial",
+                crate::locale::l("mais de um estado inicial", "more than one initial state"),
+                crate::locale::l("Marque no máximo um estado como inicial", "Mark at most one state as initial"),
             );
         }
         refs(
@@ -1964,8 +1964,8 @@ mod visual {
         if total > 30 {
             return fail(
                 key(c, "camadas"),
-                format!("{total} partes no total; máximo 30"),
-                "Divida em outro visual",
+                crate::lf!("{total} partes no total; máximo 30", "{total} parts in total; maximum 30"),
+                crate::locale::l("Divida em outro visual", "Split into another visual"),
                 LIMIT,
             );
         }
@@ -2010,8 +2010,8 @@ mod visual {
         if !valid.contains(root) {
             return fail(
                 key(c, "raiz"),
-                format!("raiz inexistente: {root}"),
-                "Use o id de um nó da árvore",
+                crate::lf!("raiz inexistente: {root}", "root does not exist: {root}"),
+                crate::locale::l("Use o id de um nó da árvore", "Use the id of a node of the tree"),
                 BAD_REFERENCE,
             );
         }
@@ -2024,15 +2024,15 @@ mod visual {
             if to == root {
                 return invalid(
                     idx(&key(c, "ramos"), i),
-                    "ramo chegando na raiz",
-                    "A raiz não tem pai",
+                    crate::locale::l("ramo chegando na raiz", "branch reaching the root"),
+                    crate::locale::l("A raiz não tem pai", "The root has no parent"),
                 );
             }
             if parents.contains_key(to) {
                 return invalid(
                     idx(&key(c, "ramos"), i),
-                    format!("o nó {to} tem dois pais"),
-                    "Numa árvore de decisão, cada nó tem um único pai",
+                    crate::lf!("o nó {to} tem dois pais", "node {to} has two parents"),
+                    crate::locale::l("Numa árvore de decisão, cada nó tem um único pai", "In a decision tree, each node has a single parent"),
                 );
             }
             parents.insert(to, from);
@@ -2054,8 +2054,8 @@ mod visual {
             if !reached.contains(id) {
                 return invalid(
                     &cn,
-                    format!("nó {id} não é alcançado a partir da raiz"),
-                    "Ligue-o à árvore ou remova-o",
+                    crate::lf!("nó {id} não é alcançado a partir da raiz", "node {id} is not reached from the root"),
+                    crate::locale::l("Ligue-o à árvore ou remova-o", "Link it to the tree or remove it"),
                 );
             }
             let k = out.get(id).map(Vec::len).unwrap_or(0);
@@ -2063,14 +2063,14 @@ mod visual {
                 return invalid(
                     &cn,
                     format!("decision {id} with {k} branch(es)"),
-                    "Uma decisão precisa de pelo menos 2 ramos",
+                    crate::locale::l("Uma decisão precisa de pelo menos 2 ramos", "A decision needs at least 2 branches"),
                 );
             }
             if s(n, "natureza") == "resultado" && k > 0 {
                 return invalid(
                     &cn,
-                    format!("resultado {id} com saídas"),
-                    "Resultados são folhas; use 'decisao' se houver ramos",
+                    crate::lf!("resultado {id} com saídas", "outcome {id} with exits"),
+                    crate::locale::l("Resultados são folhas; use 'decisao' se houver ramos", "Outcomes are leaves; use 'decisao' if there are branches"),
                 );
             }
         }
@@ -2082,8 +2082,8 @@ mod visual {
         if !(kinds.contains("origem") && kinds.contains("destino")) {
             return invalid(
                 key(c, "etapas"),
-                "fluxo sem origem ou sem destino",
-                "Declare ao menos uma etapa 'origem' e uma 'destino'",
+                crate::locale::l("fluxo sem origem ou sem destino", "flow without origin or destination"),
+                crate::locale::l("Declare ao menos uma etapa 'origem' e uma 'destino'", "Declare at least one 'origem' and one 'destino' step"),
             );
         }
         refs(
@@ -2106,15 +2106,15 @@ mod visual {
             if start > end {
                 return invalid(
                     key(&ca, "fim"),
-                    "fim antes do início",
-                    "Use linhas inclusivas com inicio <= fim",
+                    crate::locale::l("fim antes do início", "end before start"),
+                    crate::locale::l("Use linhas inclusivas com inicio <= fim", "Use inclusive lines with inicio <= fim"),
                 );
             }
             if end > n {
                 return invalid(
                     key(&ca, "fim"),
-                    format!("linha {end} fora do trecho"),
-                    &format!("O trecho tem {n} linhas (base 1, inclusivas)"),
+                    crate::lf!("linha {end} fora do trecho", "line {end} outside the excerpt"),
+                    &crate::lf!("O trecho tem {n} linhas (base 1, inclusivas)", "The excerpt has {n} lines (1-based, inclusive)"),
                 );
             }
         }
@@ -2143,8 +2143,8 @@ mod visual {
             if k != n {
                 return invalid(
                     idx(&key(c, "series"), i),
-                    format!("série com {k} valores para {n} categorias"),
-                    "Cada série precisa de um valor por categoria, na mesma ordem",
+                    crate::lf!("série com {k} valores para {n} categorias", "series with {k} values for {n} categories"),
+                    crate::locale::l("Cada série precisa de um valor por categoria, na mesma ordem", "Each series needs one value per category, in the same order"),
                 );
             }
         }
@@ -2160,8 +2160,8 @@ mod visual {
         if total <= 0.0 {
             return invalid(
                 idx(&key(c, "series"), 0),
-                "as fatias somam zero",
-                "Use ao menos um valor maior que zero",
+                crate::locale::l("as fatias somam zero", "the slices add up to zero"),
+                crate::locale::l("Use ao menos um valor maior que zero", "Use at least one value greater than zero"),
             );
         }
         Ok(())
@@ -2492,8 +2492,8 @@ mod visual {
             };
             return fail(
                 key(c, "medicoes.metrica"),
-                format!("métrica desconhecida: '{metric}'"),
-                &format!("Declare-a no catálogo (baak metricas adicionar) ou use uma de: {shown}"),
+                crate::lf!("métrica desconhecida: '{metric}'", "unknown metric: '{metric}'"),
+                &crate::lf!("Declare-a no catálogo (baak metricas adicionar) ou use uma de: {shown}", "Declare it in the catalog (baak metrics add) or use one of: {shown}"),
                 "DSL_METRICA_INEXISTENTE",
             );
         }
@@ -2505,16 +2505,16 @@ mod visual {
         if b.get("dados").is_some() && b.get("medicoes").is_some() {
             return invalid(
                 c,
-                "use 'dados' ou 'medicoes', não os dois",
-                "Apague um dos campos: números digitados ou consulta",
+                crate::locale::l("use 'dados' ou 'medicoes', não os dois", "use 'dados' or 'medicoes', not both"),
+                crate::locale::l("Apague um dos campos: números digitados ou consulta", "Delete one of the fields: typed numbers or query"),
             );
         }
         if b.get("medicoes").is_some() {
             if !["barras", "linhas", "area"].contains(&name) {
                 return invalid(
                     c,
-                    format!("padrão '{name}' não aceita 'medicoes' (use barras, linhas ou area)"),
-                    "Mude o 'padrao' ou use 'dados' com os valores digitados",
+                    crate::lf!("padrão '{name}' não aceita 'medicoes' (use barras, linhas ou area)", "pattern '{name}' does not accept 'medicoes' (use barras, linhas or area)"),
+                    crate::locale::l("Mude o 'padrao' ou use 'dados' com os valores digitados", "Change the 'padrao' or use 'dados' with the typed values"),
                 );
             }
             return measurements(b, c, ctx);
@@ -2522,8 +2522,8 @@ mod visual {
         let Some(data) = b.get("dados") else {
             return invalid(
                 c,
-                "bloco visual sem 'dados' nem 'medicoes'",
-                "Declare os números em 'dados' ou a consulta em 'medicoes'",
+                crate::locale::l("bloco visual sem 'dados' nem 'medicoes'", "visual block without 'dados' or 'medicoes'"),
+                crate::locale::l("Declare os números em 'dados' ou a consulta em 'medicoes'", "Declare the numbers in 'dados' or the query in 'medicoes'"),
             );
         };
         let (schema, checks) = pattern(name);
@@ -2597,7 +2597,7 @@ mod diagram {
 
     pub fn verify(b: &Value, c: &str, ctx: &mut Ctx) -> R {
         let nodes = arr(b, "nos");
-        unique_ids(nodes, &key(c, "nos"), "id", "id de nó")?;
+        unique_ids(nodes, &key(c, "nos"), "id", crate::locale::l("id de nó", "node id"))?;
         let valid = visual::ids(nodes);
         let mut seen = HashSet::new();
         for (i, a) in arr(b, "arestas").iter().enumerate() {
@@ -2606,8 +2606,8 @@ mod diagram {
                 if !valid.contains(s(a, f)) {
                     return fail(
                         key(&ca, f),
-                        format!("nó inexistente no diagrama: {}", s(a, f)),
-                        "Use o id de um nó deste diagrama",
+                        crate::lf!("nó inexistente no diagrama: {}", "node not in the diagram: {}", s(a, f)),
+                        crate::locale::l("Use o id de um nó deste diagrama", "Use the id of a node of this diagram"),
                         BAD_REFERENCE,
                     );
                 }
@@ -2616,8 +2616,8 @@ mod diagram {
             if valid.contains(&k) || !seen.insert(k.clone()) {
                 return fail(
                     &ca,
-                    format!("aresta repetida: {k}"),
-                    "Dê um 'id' próprio a arestas com a mesma origem e destino",
+                    crate::lf!("aresta repetida: {k}", "repeated edge: {k}"),
+                    crate::locale::l("Dê um 'id' próprio a arestas com a mesma origem e destino", "Give edges with the same origin and destination their own 'id'"),
                     DUPLICATE,
                 );
             }
@@ -2656,7 +2656,7 @@ mod script {
         if v.get("no").is_some() == v.get("aresta").is_some() {
             return invalid(
                 c,
-                "alvo precisa de 'no' ou de 'aresta' (um dos dois)",
+                crate::locale::l("alvo precisa de 'no' ou de 'aresta' (um dos dois)", "target needs 'no' or 'aresta' (one of the two)"),
                 r#"E.g. {"bloco":"fluxo","no":"api"}"#,
             );
         }
@@ -2668,7 +2668,7 @@ mod script {
         if v.get("no").is_none() {
             return invalid(
                 c,
-                "este alvo precisa ser um nó",
+                crate::locale::l("este alvo precisa ser um nó", "this target must be a node"),
                 r#"Use {"bloco":...,"no":...}"#,
             );
         }
@@ -2691,8 +2691,14 @@ mod script {
             if v.get("duracao_ms").is_some() && s(v, "transicao") != "fade" {
                 return invalid(
                     key(c, "duracao_ms"),
-                    r#"duracao_ms sem transicao "fade""#,
-                    r#"Declare "transicao": "fade" ou remova duracao_ms (sem fade a mudança é instantânea)"#,
+                    crate::locale::l(
+                        r#"duracao_ms sem transicao "fade""#,
+                        r#"duracao_ms without transicao "fade""#,
+                    ),
+                    crate::locale::l(
+                        r#"Declare "transicao": "fade" ou remova duracao_ms (sem fade a mudança é instantânea)"#,
+                        r#"Declare "transicao": "fade" or remove duracao_ms (without a fade the change is instant)"#,
+                    ),
                 );
             }
             Ok(())
@@ -2706,7 +2712,7 @@ mod script {
             } else {
                 invalid(
                     c,
-                    format!("valor inválido: {}", repr(v)),
+                    crate::lf!("valor inválido: {}", "invalid value: {}", repr(v)),
                     &format!("Use: {name}"),
                 )
             }
@@ -2796,7 +2802,7 @@ mod script {
             };
             return invalid(
                 key(c, "op"),
-                format!("operação desconhecida: {shown}"),
+                crate::lf!("operação desconhecida: {shown}", "unknown operation: {shown}"),
                 &format!("Use: {}", OPS.join(", ")),
             );
         };
@@ -2824,7 +2830,7 @@ mod script {
             return Ok(());
         };
         let scenes = arr(script, "cenas");
-        unique_ids(scenes, "roteiro.cenas", "id", "id de cena")?;
+        unique_ids(scenes, "roteiro.cenas", "id", crate::locale::l("id de cena", "scene id"))?;
         let mut steps: HashMap<String, String> = HashMap::new();
         for (i, scene) in scenes.iter().enumerate() {
             for (j, p) in arr(scene, "passos").iter().enumerate() {
@@ -2833,8 +2839,8 @@ mod script {
                 if steps.contains_key(&id) {
                     return fail(
                         key(&cp, "id"),
-                        format!("id de passo duplicado: {id}"),
-                        "Ids de passos são únicos no roteiro",
+                        crate::lf!("id de passo duplicado: {id}", "duplicate step id: {id}"),
+                        crate::locale::l("Ids de passos são únicos no roteiro", "Step ids are unique in the script"),
                         DUPLICATE,
                     );
                 }
@@ -2847,10 +2853,10 @@ mod script {
                 Some(b) if s(b, "tipo") == "diagrama" => Ok(b.clone()),
                 _ => Err(BaakError::new(
                     BAD_REFERENCE,
-                    format!("bloco inexistente ou que não é diagrama: {bid}"),
+                    crate::lf!("bloco inexistente ou que não é diagrama: {bid}", "block does not exist or is not a diagram: {bid}"),
                 )
                 .at(c)
-                .hint("O roteiro atua sobre blocos 'diagrama' do documento")),
+                .hint(crate::locale::l("O roteiro atua sobre blocos 'diagrama' do documento", "The script acts on the document's 'diagrama' blocks"))),
             }
         };
         let check = |t: &Value, c: &str| -> R {
@@ -2862,8 +2868,8 @@ mod script {
                 let all: Vec<&str> = arr(&b, "nos").iter().map(|x| s(x, "id")).collect();
                 return fail(
                     key(c, "no"),
-                    format!("nó inexistente no diagrama {bid}: {n}"),
-                    &format!("Nós do diagrama: {}", all.join(", ")),
+                    crate::lf!("nó inexistente no diagrama {bid}: {n}", "node not in diagram {bid}: {n}"),
+                    &crate::lf!("Nós do diagrama: {}", "Diagram nodes: {}", all.join(", ")),
                     BAD_REFERENCE,
                 );
             }
@@ -2872,8 +2878,8 @@ mod script {
             {
                 return fail(
                     key(c, "aresta"),
-                    format!("aresta inexistente no diagrama {bid}: {e}"),
-                    "Use o 'id' da aresta ou 'de->para'",
+                    crate::lf!("aresta inexistente no diagrama {bid}: {e}", "edge not in diagram {bid}: {e}"),
+                    crate::locale::l("Use o 'id' da aresta ou 'de->para'", "Use the edge 'id' or 'de->para'"),
                     BAD_REFERENCE,
                 );
             }
@@ -2889,8 +2895,8 @@ mod script {
                         if let Some((_, prev)) = comments.get(&id) {
                             return fail(
                                 key(&co, "id"),
-                                format!("id de comentário duplicado: {id} (já usado em {prev})"),
-                                "Ids de comentários são únicos no roteiro",
+                                crate::lf!("id de comentário duplicado: {id} (já usado em {prev})", "duplicate comment id: {id} (already used in {prev})"),
+                                crate::locale::l("Ids de comentários são únicos no roteiro", "Comment ids are unique in the script"),
                                 DUPLICATE,
                             );
                         }
@@ -2918,11 +2924,11 @@ mod script {
                             if s(t, "bloco") != first {
                                 return fail(
                                     key(&ct, "bloco"),
-                                    format!(
-                                        "alvo de outro diagrama: {} (o primeiro é {first})",
+                                    crate::lf!(
+                                        "alvo de outro diagrama: {} (o primeiro é {first})", "target of another diagram: {} (the first is {first})",
                                         s(t, "bloco")
                                     ),
-                                    "Um enquadramento aproxima elementos de um único diagrama",
+                                    crate::locale::l("Um enquadramento aproxima elementos de um único diagrama", "A framing zooms into elements of a single diagram"),
                                     BAD_REFERENCE,
                                 );
                             }
@@ -2951,8 +2957,8 @@ mod script {
                         };
                         return fail(
                             key(&co, "id"),
-                            format!("comentário não declarado nesta cena: {}", s(op, "id")),
-                            &format!("Comentários da cena: {shown}"),
+                            crate::lf!("comentário não declarado nesta cena: {}", "comment not declared in this scene: {}", s(op, "id")),
+                            &crate::lf!("Comentários da cena: {shown}", "Comments of the scene: {shown}"),
                             BAD_REFERENCE,
                         );
                     }
@@ -2960,8 +2966,8 @@ mod script {
                         if !steps.contains_key(s(o, "passo")) {
                             return fail(
                                 key(&idx(&key(&co, "opcoes"), m), "passo"),
-                                format!("passo inexistente: {}", s(o, "passo")),
-                                "Aponte para o id de um passo do roteiro",
+                                crate::lf!("passo inexistente: {}", "step does not exist: {}", s(o, "passo")),
+                                crate::locale::l("Aponte para o id de um passo do roteiro", "Point to the id of a step of the script"),
                                 BAD_REFERENCE,
                             );
                         }
@@ -3032,8 +3038,8 @@ pub mod deep {
             if !is_canvas_id(s_val(v)) {
                 return invalid(
                     c,
-                    format!("id de canvas inválido: {}", repr(v)),
-                    "Use o id kebab-case do canvas da página",
+                    crate::lf!("id de canvas inválido: {}", "invalid canvas id: {}", repr(v)),
+                    crate::locale::l("Use o id kebab-case do canvas da página", "Use the kebab-case id of the page's canvas"),
                 );
             }
             Ok(())
@@ -3296,15 +3302,15 @@ pub mod deep {
         if has_page == is_index {
             return invalid(
                 c,
-                "destino precisa de 'pagina' ou de 'indice': true (um dos dois)",
+                crate::locale::l("destino precisa de 'pagina' ou de 'indice': true (um dos dois)", "destination needs 'pagina' or 'indice': true (one of the two)"),
                 r#"E.g. {"pagina":"n2","secao":"fluxo"}"#,
             );
         }
         if has_page && !pages.contains(s(a, "pagina")) {
             return fail(
                 key(c, "pagina"),
-                format!("página inexistente no plano: {}", s(a, "pagina")),
-                "Use o id de uma página de 'paginas'",
+                crate::lf!("página inexistente no plano: {}", "page not in the plan: {}", s(a, "pagina")),
+                crate::locale::l("Use o id de uma página de 'paginas'", "Use the id of a page of 'paginas'"),
                 BAD_REFERENCE,
             );
         }
@@ -3318,7 +3324,7 @@ pub mod deep {
                 return fail(
                     idx(c, i),
                     format!("{label} inexistente: {v}"),
-                    &format!("Declare o {label} antes de citá-lo"),
+                    &crate::lf!("Declare o {label} antes de citá-lo", "Declare the {label} before citing it"),
                     BAD_REFERENCE,
                 );
             }
@@ -3336,19 +3342,19 @@ pub mod deep {
             "conceitos",
             "ligacoes",
         ] {
-            unique_ids(arr(v, f), &key(c, f), "id", &format!("id in {f}"))?;
+            unique_ids(arr(v, f), &key(c, f), "id", &crate::lf!("id em {f}", "id in {f}"))?;
         }
         unique_ids(
             arr(field(v, "pedido"), "perguntas"),
             &key(&key(c, "pedido"), "perguntas"),
             "id",
-            "id de pergunta",
+            crate::locale::l("id de pergunta", "question id"),
         )?;
         unique_ids(
             arr(v, "paginas"),
             &key(c, "paginas"),
             "canvas",
-            "canvas de página",
+            crate::locale::l("canvas de página", "page canvas"),
         )?;
         let mut stages: Vec<&str> = arr(v, "etapas").iter().map(|e| s(e, "id")).collect();
         stages.sort();
@@ -3357,7 +3363,7 @@ pub mod deep {
         if stages != all {
             return invalid(
                 key(c, "etapas"),
-                "as etapas precisam ser as 7, uma de cada",
+                crate::locale::l("as etapas precisam ser as 7, uma de cada", "the stages must be the 7, one of each"),
                 &format!("Stages: {}", STAGES.join(", ")),
             );
         }
@@ -3375,8 +3381,8 @@ pub mod deep {
             if !chapters.contains(s(p, "capitulo")) {
                 return fail(
                     key(&idx(&key(c, "paginas"), i), "capitulo"),
-                    format!("capítulo inexistente: {}", s(p, "capitulo")),
-                    "Use o id de um capítulo",
+                    crate::lf!("capítulo inexistente: {}", "chapter does not exist: {}", s(p, "capitulo")),
+                    crate::locale::l("Use o id de um capítulo", "Use the id of a chapter"),
                     BAD_REFERENCE,
                 );
             }
@@ -3405,16 +3411,16 @@ pub mod deep {
                     if !(examined || !arr(a, "nos").is_empty()) {
                         return invalid(
                             &ca,
-                            format!("alegação observada sem evidência: {id}"),
-                            "Cite uma fonte examinada ou um nó do grafo, ou rebaixe para 'inferida' ou 'incerta'",
+                            crate::lf!("alegação observada sem evidência: {id}", "observed claim without evidence: {id}"),
+                            crate::locale::l("Cite uma fonte examinada ou um nó do grafo, ou rebaixe para 'inferida' ou 'incerta'", "Cite an examined source or a graph node, or downgrade to 'inferida' or 'incerta'"),
                         );
                     }
                 }
                 "inferida" if arr(a, "base").is_empty() && a.get("justificativa").is_none() => {
                     return invalid(
                         &ca,
-                        format!("inferência sem base: {id}"),
-                        "Informe 'base' (outras alegações) ou 'justificativa'",
+                        crate::lf!("inferência sem base: {id}", "inference without basis: {id}"),
+                        crate::locale::l("Informe 'base' (outras alegações) ou 'justificativa'", "Give 'base' (other claims) or 'justificativa'"),
                     );
                 }
                 n @ ("incerta" | "hipotetica")
@@ -3422,8 +3428,8 @@ pub mod deep {
                 {
                     return invalid(
                         &ca,
-                        format!("alegação {n} sem lacuna: {id}"),
-                        "Diga o que falta saber em 'lacuna' ou explique em 'justificativa'",
+                        crate::lf!("alegação {n} sem lacuna: {id}", "claim {n} without a gap: {id}"),
+                        crate::locale::l("Diga o que falta saber em 'lacuna' ou explique em 'justificativa'", "Say what is still unknown in 'lacuna' or explain in 'justificativa'"),
                     );
                 }
                 _ => {}
@@ -3469,8 +3475,8 @@ pub mod deep {
             if !questions.contains(s(cov, "pergunta")) {
                 return fail(
                     key(&cc, "pergunta"),
-                    format!("pergunta inexistente: {}", s(cov, "pergunta")),
-                    "Use o id de uma pergunta do pedido",
+                    crate::lf!("pergunta inexistente: {}", "question does not exist: {}", s(cov, "pergunta")),
+                    crate::locale::l("Use o id de uma pergunta do pedido", "Use the id of a question of the request"),
                     BAD_REFERENCE,
                 );
             }
@@ -3495,8 +3501,8 @@ pub mod deep {
         if kinds.iter().collect::<HashSet<_>>().len() != kinds.len() {
             return fail(
                 key(&key(c, "revisao"), "verificacoes"),
-                "verificação repetida",
-                "Uma entrada por tipo de verificação",
+                crate::locale::l("verificação repetida", "repeated verification"),
+                crate::locale::l("Uma entrada por tipo de verificação", "One entry per verification type"),
                 DUPLICATE,
             );
         }
@@ -3509,8 +3515,8 @@ pub mod deep {
             Some("pagina") if v.is_object() => page_schema()(v, c, ctx),
             _ => invalid(
                 key(c, "papel"),
-                "papel inválido",
-                "Use 'indice' ou 'pagina'",
+                crate::locale::l("papel inválido", "invalid role"),
+                crate::locale::l("Use 'indice' ou 'pagina'", "Use 'indice' or 'pagina'"),
             ),
         }
     }
@@ -3764,19 +3770,19 @@ mod editorial {
             ctx.editorial(
                 c,
                 "EDITORIAL_VERIFICADO_SEM_SUSTENTACAO",
-                "procedência 'verificado' sem fonte nem nó citado no canvas",
-                "Acrescente a fonte em 'fontes' ou o nó em 'nos' que sustenta o item, ou use 'inferido' ou 'hipotetico'",
+                crate::locale::l("procedência 'verificado' sem fonte nem nó citado no canvas", "'verificado' provenance without a source or node cited in the canvas"),
+                crate::locale::l("Acrescente a fonte em 'fontes' ou o nó em 'nos' que sustenta o item, ou use 'inferido' ou 'hipotetico'", "Add the source in 'fontes' or the node in 'nos' that backs the item, or use 'inferido' or 'hipotetico'"),
             );
         }
         if unsupported.len() > VERIFIED_WARNINGS {
             ctx.editorial(
                 &unsupported[VERIFIED_WARNINGS],
                 "EDITORIAL_VERIFICADO_SEM_SUSTENTACAO",
-                format!(
-                    "mais {} itens 'verificado' sem fonte nem nó citado (avisos omitidos)",
+                crate::lf!(
+                    "mais {} itens 'verificado' sem fonte nem nó citado (avisos omitidos)", "{} more 'verificado' items without a source or cited node (warnings omitted)",
                     unsupported.len() - VERIFIED_WARNINGS
                 ),
-                "Acrescente fontes ou nós ao canvas, ou troque a procedência",
+                crate::locale::l("Acrescente fontes ou nós ao canvas, ou troque a procedência", "Add sources or nodes to the canvas, or change the provenance"),
             );
         }
     }
@@ -3827,8 +3833,8 @@ mod editorial {
                 ctx.editorial(
                     &path,
                     "EDITORIAL_DATA_RELATIVA",
-                    format!("data relativa no texto: {}", found.iter().map(|a| format!("'{a}'")).collect::<Vec<_>>().join(", ")),
-                    "Documentos duram mais que o dia em que foram escritos: use a data (AAAA-MM-DD) ou o marco (versão, commit)",
+                    crate::lf!("data relativa no texto: {}", "relative date in the text: {}", found.iter().map(|a| format!("'{a}'")).collect::<Vec<_>>().join(", ")),
+                    crate::locale::l("Documentos duram mais que o dia em que foram escritos: use a data (AAAA-MM-DD) ou o marco (versão, commit)", "Documents outlast the day they were written: use the date (YYYY-MM-DD) or the milestone (version, commit)"),
                 );
             }
         }
@@ -3869,8 +3875,8 @@ mod editorial {
                 ctx.editorial(
                     &key(&idx("semantica.termos", i), "texto"),
                     "EDITORIAL_TERMO_AUSENTE",
-                    format!("termo de leitura ausente do texto: '{}'", s(t, "texto")),
-                    "Use a expressão como aparece no texto do documento (o destaque é literal) ou remova o termo",
+                    crate::lf!("termo de leitura ausente do texto: '{}'", "reading term missing from the text: '{}'", s(t, "texto")),
+                    crate::locale::l("Use a expressão como aparece no texto do documento (o destaque é literal) ou remova o termo", "Use the expression as it appears in the document text (the highlight is literal) or remove the term"),
                 );
             }
         }
@@ -4008,8 +4014,8 @@ mod editorial {
                 ctx.editorial(
                     &idx("secoes", i),
                     "EDITORIAL_SECAO_SEM_ANCORA",
-                    format!("seção '{}' sem nó, fonte nem recorte do grafo", s(sec, "id")),
-                    "Inclua um bloco 'grafo' ou um cartão/diagrama com 'no', um trecho de código com 'arquivo' ou cite no texto uma fonte (nome do arquivo) ou um nó do canvas",
+                    crate::lf!("seção '{}' sem nó, fonte nem recorte do grafo", "section '{}' without a node, source or graph cut", s(sec, "id")),
+                    crate::locale::l("Inclua um bloco 'grafo' ou um cartão/diagrama com 'no', um trecho de código com 'arquivo' ou cite no texto uma fonte (nome do arquivo) ou um nó do canvas", "Include a 'grafo' block or a card/diagram with 'no', a code excerpt with 'arquivo', or cite a source (file name) or a canvas node in the text"),
                 );
             }
         }
@@ -4035,8 +4041,8 @@ mod editorial {
             ctx.editorial(
                 &c,
                 "EDITORIAL_METRICA_SEM_UNIDADE",
-                format!("métrica '{label}' sem unidade no valor nem contexto"),
-                "Escreva a unidade no valor (ex.: '312 s', '97%') ou explique em 'contexto' o que foi medido",
+                crate::lf!("métrica '{label}' sem unidade no valor nem contexto", "metric '{label}' without a unit in the value or context"),
+                crate::locale::l("Escreva a unidade no valor (ex.: '312 s', '97%') ou explique em 'contexto' o que foi medido", "Write the unit in the value (e.g. '312 s', '97%') or explain in 'contexto' what was measured"),
             );
         }
     }
@@ -4104,8 +4110,8 @@ mod editorial {
                 {
                     findings.push((
                         path.clone(),
-                        format!("link para nó inexistente: {n}"),
-                        "Corrija o id do nó (baak_search) ou remova o link".into(),
+                        crate::lf!("link para nó inexistente: {n}", "link to a node that does not exist: {n}"),
+                        crate::locale::l("Corrija o id do nó (baak_search) ou remova o link", "Fix the node id (baak_search) or remove the link").into(),
                     ));
                 }
                 if let (Some(t), Some(cs)) = (target, &ctx.o.canvases)
@@ -4114,8 +4120,8 @@ mod editorial {
                 {
                     findings.push((
                         path.clone(),
-                        format!("link para canvas inexistente: {t}"),
-                        "Confira o id com 'canvas_list' ou remova o link".into(),
+                        crate::lf!("link para canvas inexistente: {t}", "link to a canvas that does not exist: {t}"),
+                        crate::locale::l("Confira o id com 'canvas_list' ou remova o link", "Check the id with 'canvas_list' or remove the link").into(),
                     ));
                     continue;
                 }
@@ -4139,8 +4145,8 @@ mod editorial {
                         let suffix = target.map(|t| format!(" (canvas {t})")).unwrap_or_default();
                         findings.push((
                             path.clone(),
-                            format!("link para seção inexistente: {sec}{suffix}"),
-                            format!("Seções disponíveis: {shown}"),
+                            crate::lf!("link para seção inexistente: {sec}{suffix}", "link to a section that does not exist: {sec}{suffix}"),
+                            crate::lf!("Seções disponíveis: {shown}", "Available sections: {shown}"),
                         ));
                     }
                 }

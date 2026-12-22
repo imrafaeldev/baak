@@ -332,6 +332,7 @@ impl Schema {
                 push("search", "schema: 'search' must be an object".into());
             }
         }
+        errors.extend(crate::ontology::errors(self));
         errors.extend(crate::domains::repository_errors(self));
         errors.extend(crate::measurements::catalog_errors(self));
         errors

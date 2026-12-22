@@ -53,12 +53,12 @@ async fn journal(req: &Asset<'_>) -> Response {
         Err(_) => {
             return journal_error(
                 "DIARIO_PERIODO_INVALIDO",
-                format!(
-                    "período inválido em 'desde': '{}'",
+                baak_core::lf!(
+                    "período inválido em 'desde': '{}'", "invalid period in 'desde': '{}'",
                     first("desde").unwrap_or("").trim()
                 ),
                 "desde",
-                "Use uma duração (24h, 7d, 2w) ou uma data ISO (2026-11-20 ou 2026-11-20T09:00:00Z)",
+                baak_core::locale::l("Use uma duração (24h, 7d, 2w) ou uma data ISO (2026-11-20 ou 2026-11-20T09:00:00Z)", "Use a duration (24h, 7d, 2w) or an ISO date (2026-11-20 or 2026-11-20T09:00:00Z)"),
             );
         }
     };
@@ -67,21 +67,21 @@ async fn journal(req: &Asset<'_>) -> Response {
         Err(_) => {
             return journal_error(
                 "DIARIO_PERIODO_INVALIDO",
-                format!(
-                    "período inválido em 'ate': '{}'",
+                baak_core::lf!(
+                    "período inválido em 'ate': '{}'", "invalid period in 'ate': '{}'",
                     first("ate").unwrap_or("").trim()
                 ),
                 "ate",
-                "Use uma duração (24h, 7d, 2w) ou uma data ISO (2026-11-20 ou 2026-11-20T09:00:00Z)",
+                baak_core::locale::l("Use uma duração (24h, 7d, 2w) ou uma data ISO (2026-11-20 ou 2026-11-20T09:00:00Z)", "Use a duration (24h, 7d, 2w) or an ISO date (2026-11-20 or 2026-11-20T09:00:00Z)"),
             );
         }
     };
     if since.zip(until).is_some_and(|(a, b)| a >= b) {
         return journal_error(
             "DIARIO_PERIODO_INVALIDO",
-            "'desde' deve ser anterior a 'ate'".into(),
+            baak_core::locale::l("'desde' deve ser anterior a 'ate'", "'desde' must be before 'ate'").into(),
             "desde",
-            "Troque os limites do período",
+            baak_core::locale::l("Troque os limites do período", "Swap the bounds of the period"),
         );
     }
     let filters = legacy_view::JournalFilters {
@@ -177,5 +177,18 @@ async fn journal(req: &Asset<'_>) -> Response {
     let mut body = legacy_view::journal(&entries, &graph, ids, &canvases, &filters);
     body["periodo"] =
         json!({"desde":since.map(baak_core::time::format), "ate":until.map(baak_core::time::format)});
+    // grafo-conhecimento/confianca#mudancas-no-periodo: `objeto` keeps only its events and adds the comparison
+    if let Some(object) = first("objeto").map(str::trim).filter(|o| !o.is_empty()) {
+        match baak.timeline(project, object, since, until).await {
+            Ok(timeline) => body["linhaDoTempo"] = timeline,
+            Err(e) => return ApiError(e).into_response(),
+        }
+        if let Some(events) = body["eventos"].as_array_mut() {
+            events.retain(|ev| {
+                let id = ev["id"].as_str().unwrap_or_default();
+                id == object || id.split('|').enumerate().any(|(i, part)| i != 1 && part == object)
+            });
+        }
+    }
     no_store_json(body)
 }

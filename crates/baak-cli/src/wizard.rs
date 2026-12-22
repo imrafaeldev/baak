@@ -43,13 +43,13 @@ pub async fn bootstrap(
     web: std::path::PathBuf,
 ) -> Result<()> {
     if !addr.ip().is_loopback() {
-        bail!("a configuração inicial exige um endereço loopback; use --addr 127.0.0.1:7420");
+        bail!(crate::help_locale::tr("a configuração inicial exige um endereço loopback; use --addr 127.0.0.1:7420", "the initial setup needs a loopback address; use --addr 127.0.0.1:7420"));
     }
     if addr.port() == 0 {
-        bail!("a configuração inicial exige uma porta fixa para retomar a aplicação");
+        bail!(crate::help_locale::tr("a configuração inicial exige uma porta fixa para retomar a aplicação", "the initial setup needs a fixed port to resume the application"));
     }
     if !web.join("index.html").is_file() {
-        bail!("interface web não encontrada; execute npm --prefix apps/web ci e npm --prefix apps/web run build");
+        bail!(crate::help_locale::tr("interface web não encontrada; execute npm --prefix apps/web ci e npm --prefix apps/web run build", "web interface not found; run npm --prefix apps/web ci and npm --prefix apps/web run build"));
     }
     let directory = std::env::current_dir()?;
     let project = project.unwrap_or_else(|| directory.file_name().unwrap_or_default().to_string_lossy().into_owned());
@@ -59,7 +59,7 @@ pub async fn bootstrap(
     options.port = addr.port();
     options.bootstrap_web = Some(web);
     let panel = baak_server::config_panel::bind(std::sync::Arc::new(adapters), options).await?;
-    eprintln!("baak: configuração inicial em http://{}:{}", addr.ip(), panel.port());
+    eprintln!("baak: {} http://{}:{}", crate::help_locale::tr("configuração inicial em", "initial setup at"), addr.ip(), panel.port());
     panel.run(false, std::sync::Arc::new(tokio::sync::Notify::new())).await?;
     Ok(())
 }
@@ -208,7 +208,7 @@ pub async fn run(existing_url: Option<&str>) -> Result<()> {
             for warning in warnings {
                 eprintln!(
                     "{harness}: {}",
-                    warning.as_str().unwrap_or("aviso de validação")
+                    warning.as_str().unwrap_or(crate::help_locale::tr("aviso de validação", "validation warning"))
                 );
             }
         }

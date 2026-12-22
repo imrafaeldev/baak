@@ -67,7 +67,7 @@ export function findBlock(doc: CanvasDoc | undefined, id: string): B | undefined
 /** Altura do PNG para um conteúdo de `height` px; erro acionável acima do limite do navegador. */
 export function pngHeight(height: number): number {
   const px = Math.ceil(height) * PNG_SCALE;
-  if (px > PNG_MAX_HEIGHT) throw new Error(`a imagem teria ${px} px de altura (máximo ${PNG_MAX_HEIGHT}); exporte uma seção por vez`);
+  if (px > PNG_MAX_HEIGHT) throw new Error(T.reader.exportar.tooTall(px, PNG_MAX_HEIGHT));
   return px;
 }
 
@@ -194,7 +194,7 @@ export function resolveTarget(env: ExportEnv, opts: { scope?: ExportScope; secti
   const doc = env.doc;
   if (scope === "bloco") {
     const b = findBlock(doc, opts.block ?? "");
-    if (!b) throw new Error(`bloco não encontrado: ${opts.block}`);
+    if (!b) throw new Error(T.reader.exportar.blockMissing(String(opts.block)));
     return { scope, block: b.id, part: b.titulo || b.id };
   }
   if (scope === "secao" && (doc.secoes ?? []).length) {
@@ -230,7 +230,7 @@ function footer(env: ExportEnv): HTMLElement {
   const p = document.createElement("p");
   p.className = "exportado-rodape";
   const when = new Date().toISOString().replace("T", " ").replace(/:\d\d\.\d+Z$/, "Z");
-  p.textContent = `Exportado do baak em ${when} · canvas ${env.doc.id} · revisão ${env.doc.revisao}`;
+  p.textContent = T.reader.exportar.footer(when, String(env.doc.id), Number(env.doc.revisao));
   return p;
 }
 
@@ -255,7 +255,7 @@ export function buildHtml(env: ExportEnv, format: ExportFormat, t: ExportTarget)
   const title = env.doc.titulo + (t.part ? ` — ${t.part}` : "");
   return (
     "<!doctype html>\n" +
-    `<html lang="pt-BR" data-tema="${esc(env.theme)}">\n<head>\n<meta charset="utf-8">\n` +
+    `<html lang="${document.documentElement.lang || "pt-BR"}" data-tema="${esc(env.theme)}">\n<head>\n<meta charset="utf-8">\n` +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="baak">\n' +
     `<title>${esc(title)}</title>\n<style>\n${css.replace(/<\/style/gi, "<\\/style")}\n</style>\n</head>\n` +
     `<body${env.noHighlights ? ' class="sem-destaques"' : ""}>\n${main.outerHTML}\n</body>\n</html>\n`
@@ -315,7 +315,7 @@ async function buildPng(env: ExportEnv, t: ExportTarget): Promise<Blob> {
   c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
   return new Promise((ok, fail) => {
     try {
-      c.toBlob((b) => (b ? ok(b) : fail(new Error("o navegador não gerou o PNG"))), "image/png");
+      c.toBlob((b) => (b ? ok(b) : fail(new Error(T.reader.exportar.noPng))), "image/png");
     } catch (e) {
       fail(e);
     }
@@ -323,7 +323,7 @@ async function buildPng(env: ExportEnv, t: ExportTarget): Promise<Blob> {
 }
 
 async function buildMarkdown(env: ExportEnv, t: ExportTarget): Promise<string> {
-  if (t.scope === "bloco") throw new Error("o Markdown não é gerado por bloco; exporte a seção");
+  if (t.scope === "bloco") throw new Error(T.reader.exportar.markdownBlock);
   return api.canvasMarkdown(env.project, env.doc.id!, { section: t.scope === "secao" ? t.section : undefined, base: `${location.origin}/${encodeURIComponent(env.project)}` });
 }
 

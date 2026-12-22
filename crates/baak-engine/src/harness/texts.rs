@@ -23,8 +23,16 @@ pub struct Texts {
 }
 
 impl Texts {
-    /// The CLI skill texts, embedded in the binary.
+    /// The CLI skill texts, embedded in the binary, in the installation language.
     pub fn bundled() -> Self {
+        Self::bundled_in(super::setup::presentation_locale())
+    }
+
+    /// The CLI skill texts in `locale` (the English ones live in `assets/skill/en`).
+    pub fn bundled_in(locale: baak_core::locale::Locale) -> Self {
+        if locale == baak_core::locale::Locale::English {
+            return Self::english();
+        }
         let flows: [(&str, &str); 6] = [
             (
                 "config",
@@ -62,6 +70,26 @@ impl Texts {
         }
     }
 
+    fn english() -> Self {
+        let flows: [(&str, &str); 6] = [
+            ("config", include_str!("../../../baak-cli/assets/skill/en/fluxos/config.md")),
+            ("explore", include_str!("../../../baak-cli/assets/skill/en/fluxos/explore.md")),
+            ("propose", include_str!("../../../baak-cli/assets/skill/en/fluxos/propose.md")),
+            ("apply", include_str!("../../../baak-cli/assets/skill/en/fluxos/apply.md")),
+            ("verify", include_str!("../../../baak-cli/assets/skill/en/fluxos/verify.md")),
+            ("archive", include_str!("../../../baak-cli/assets/skill/en/fluxos/archive.md")),
+        ];
+        Self {
+            common: include_str!("../../../baak-cli/assets/skill/en/papeis/comum.md").into(),
+            executor: include_str!("../../../baak-cli/assets/skill/en/papeis/executor.md").into(),
+            orchestrator: include_str!("../../../baak-cli/assets/skill/en/papeis/orquestrador.md").into(),
+            flows: flows
+                .into_iter()
+                .map(|(name, text)| (name.to_string(), text.to_string()))
+                .collect(),
+        }
+    }
+
     /// Instructions of a role: its own text, then the shared contract.
     pub fn role_instructions(&self, role: &str) -> String {
         let own = if role == "orquestrador" {
@@ -86,8 +114,31 @@ mod tests {
     use super::Texts;
 
     #[test]
+    fn both_languages_carry_the_same_flows_and_names() {
+        use baak_core::locale::Locale;
+        let (pt, en) = (Texts::bundled_in(Locale::Portuguese), Texts::bundled_in(Locale::English));
+        assert_eq!(pt.flows.keys().collect::<Vec<_>>(), en.flows.keys().collect::<Vec<_>>());
+        for name in super::FLOWS {
+            let tools = |text: &str| -> Vec<String> {
+                let mut found: Vec<String> = text
+                    .split('`')
+                    .filter(|t| t.starts_with("baak_") || t.starts_with("canvas_"))
+                    .map(|t| t.split_whitespace().next().unwrap_or("").to_string())
+                    .collect();
+                found.sort();
+                found.dedup();
+                found
+            };
+            assert_eq!(tools(pt.flow(name)), tools(en.flow(name)), "tools of flow {name}");
+            assert_eq!(pt.flow(name).contains("{{harness}}"), en.flow(name).contains("{{harness}}"));
+        }
+        assert!(en.executor.contains("{{papel}}") && pt.executor.contains("{{papel}}"));
+        assert!(en.flow("apply").starts_with("# baak:apply — implement"));
+    }
+
+    #[test]
     fn bundled_texts_use_rust_mcp_names() {
-        let texts = Texts::bundled();
+        let texts = Texts::bundled_in(baak_core::locale::Locale::Portuguese);
         assert!(texts.flow("explore").contains("baak_context`"));
         assert!(texts.flow("apply").contains("baak_orchestrate_plan`"));
         assert!(texts.common.contains("baak_about_file`"));

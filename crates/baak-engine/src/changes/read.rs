@@ -61,7 +61,9 @@ fn done(c: &Value, contract: &Value) -> usize {
 /// A verification record of the current revision (an open Change; a concluded one no longer depends on it).
 fn has_verification(st: &Value) -> bool {
     s(st, "estado") == "em-implementacao"
-        && st.get("verificacao").is_some_and(|v| v.is_object() && v.get("hash") == st.get("hash"))
+        && st
+            .get("verificacao")
+            .is_some_and(|v| v.is_object() && v.get("hash") == st.get("hash"))
 }
 
 fn blocking(conflicts: &[Value]) -> usize {
@@ -88,7 +90,11 @@ impl Tx {
         for c in all {
             let (contract, st) = (&c["contrato"], &c["estado"]);
             // a filter with a legacy state name selects the state it became
-            if !states.is_empty() && !states.iter().any(|x| model::canonical_state(x) == s(st, "estado")) {
+            if !states.is_empty()
+                && !states
+                    .iter()
+                    .any(|x| model::canonical_state(x) == s(st, "estado"))
+            {
                 continue;
             }
             let caps: BTreeSet<&str> = arr(contract, "deltas")
@@ -106,6 +112,13 @@ impl Tx {
                 "importada": model::truthy(st.get("importada")),
                 "verificacaoDesatualizada": self.verification_outdated(c),
             });
+            let mut row = row;
+            if !self.listing {
+                row["projectTasks"] = json!(baak_core::tasks::tasks_linking_change(
+                    &self.graph,
+                    s(contract, "id")
+                ));
+            }
             out.push((
                 FINAL.contains(&s(st, "estado")),
                 s(st, "atualizadoEm").to_string(),
@@ -321,14 +334,16 @@ impl Tx {
                 "historica"
             }
             .into();
-            warning = Some(format!(
-                "Revisão {read} (histórica). A atual é a {current}; progresso e aprovação mostrados são os de hoje."
+            warning = Some(baak_core::lf!(
+                "Revisão {read} (histórica). A atual é a {current}; progresso e aprovação mostrados são os de hoje.",
+                "Revision {read} (historical). The current one is {current}; progress and approval shown are today's."
             ));
             json!({"contrato": contract, "canvas": canvas, "estado": st, "manifesto": c["manifesto"]})
         } else {
             if situation == "desatualizada" {
-                warning = Some(format!(
+                warning = Some(baak_core::lf!(
                     "O canvas publicado cita a revisão {}: está desatualizado e bloqueia a aprovação. Abaixo, a visão da revisão atual gerada na hora.",
+                    "The published canvas cites revision {}: it is outdated and blocks approval. Below, the view of the current revision generated now.",
                     c["canvas"]["mudanca"]["revisao"]
                 ));
             }
@@ -354,8 +369,11 @@ impl Tx {
             Some(d) if presentation::situation(Some(d), read, &hash) == "atual" => d.clone(),
             _ => {
                 warning = warning.or(Some(
-                    "Sem canvas publicado para esta revisão: visão gerada na hora (não vale para aprovação)."
-                        .into(),
+                    baak_core::locale::l(
+                        "Sem canvas publicado para esta revisão: visão gerada na hora (não vale para aprovação).",
+                        "No canvas published for this revision: view generated now (does not count for approval).",
+                    )
+                    .into(),
                 ));
                 presentation::generate(&hist["contrato"], read, &hash, &self.nodes, None)
             }
@@ -518,8 +536,15 @@ impl Baak {
             }
             None => None,
         };
-        self.changes_read(project, |tx| tx.read(opts, past.clone()))
-            .await
+        self.changes_read(project, |tx| {
+            let mut out = tx.read(opts, past.clone())?;
+            if out.is_object() {
+                out["projectTasks"] =
+                    json!(baak_core::tasks::tasks_linking_change(&tx.graph, &opts.id));
+            }
+            Ok(out)
+        })
+        .await
     }
 
     /// `/changes/<id>.json?revisao=`: the page of a Change (contract, resolved canvas, progress, history).
@@ -541,8 +566,13 @@ impl Baak {
             }
             None => None,
         };
-        self.changes_read(project, |tx| tx.view(cid, revision, past.clone()))
-            .await
+        let locale = crate::harness::setup::request_locale();
+        self.changes_read(project, |tx| {
+            let mut out = baak_core::locale::scoped(locale, || tx.view(cid, revision, past.clone()))?;
+            out["projectTasks"] = json!(baak_core::tasks::tasks_linking_change(&tx.graph, cid));
+            Ok(out)
+        })
+        .await
     }
 
     /// `/changes/<id>/diff.json?de=&para=`: semantic differences between two revisions (default previous → current).

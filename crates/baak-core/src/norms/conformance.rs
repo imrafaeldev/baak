@@ -555,11 +555,21 @@ pub fn sources_changed(root: &Path, ev: &Value) -> Option<String> {
             sources::SourceState::Unavailable => "indisponivel",
             _ => continue,
         };
-        return Some(format!(
-            "fonte {state}: {}:{}",
+        let place = format!(
+            "{}:{}",
             src.repo.as_deref().unwrap_or("workspace"),
             src.path.as_deref().unwrap_or("")
-        ));
+        );
+        return Some(if crate::locale::english() {
+            let state = match state {
+                "alterada" => "changed",
+                "removida" => "removed",
+                _ => "unavailable",
+            };
+            format!("source {state}: {place}")
+        } else {
+            format!("fonte {state}: {place}")
+        });
     }
     None
 }
@@ -609,7 +619,13 @@ pub fn matrix(root: &Path, contract: &Value, state: &Value) -> Value {
             if valid.iter().any(|e| s(e, "resultado") == "falhou") {
                 (
                     "falhou",
-                    Some("há resultado de verificação com falha".into()),
+                    Some(
+                        crate::locale::l(
+                            "há resultado de verificação com falha",
+                            "a verification result failed",
+                        )
+                        .into(),
+                    ),
                 )
             } else if let Some((_, why)) = stale.first() {
                 ("desatualizado", Some(why.clone()))
@@ -618,10 +634,19 @@ pub fn matrix(root: &Path, contract: &Value, state: &Value) -> Value {
             } else if all.iter().any(|e| s(e, "tipo") != "excecao") {
                 (
                     "desatualizado",
-                    Some("as evidências são de outra revisão".into()),
+                    Some(
+                        crate::locale::l(
+                            "as evidências são de outra revisão",
+                            "the evidence is from another revision",
+                        )
+                        .into(),
+                    ),
                 )
             } else {
-                ("nao-verificado", Some("sem evidência".into()))
+                (
+                    "nao-verificado",
+                    Some(crate::locale::l("sem evidência", "no evidence").into()),
+                )
             };
         let exception = current.iter().rev().find(|e| s(e, "tipo") == "excecao");
         let mut row = Map::new();
@@ -802,13 +827,13 @@ pub fn drift(
             ids.retain(|x| seen_ids.insert(x.clone()));
             for nid in ids {
                 let Some(node) = graph.nodes.iter().find(|n| n.id == nid) else {
-                    found.push(json!({"requisito": rr, "tipo": "divergencia", "contexto": format!("nó ligado removido: {nid}"), "acao": "Religue o requisito por uma Change ou restaure o nó"}));
+                    found.push(json!({"requisito": rr, "tipo": "divergencia", "contexto": crate::lf!("nó ligado removido: {nid}", "linked node removed: {nid}"), "acao": crate::locale::l("Religue o requisito por uma Change ou restaure o nó", "Relink the requirement through a Change or restore the node")}));
                     continue;
                 };
                 let st = lifecycle::effective_status(&node.cycle, now);
                 if matches!(st, Status::Suspect | Status::Obsolete) {
-                    found.push(json!({"requisito": rr, "tipo": "suspeita", "contexto": format!("nó ligado {nid} está {}", node.cycle.status.as_str()),
-                        "acao": "Confira a fonte do nó e revalide-o antes de confiar no requisito"}));
+                    found.push(json!({"requisito": rr, "tipo": "suspeita", "contexto": crate::lf!("nó ligado {nid} está {}", "linked node {nid} is {}", node.cycle.status.as_str()),
+                        "acao": crate::locale::l("Confira a fonte do nó e revalide-o antes de confiar no requisito", "Check the node's source and revalidate it before relying on the requirement")}));
                 }
                 srcs.extend(node.sources.iter().cloned());
             }
@@ -842,7 +867,7 @@ pub fn drift(
                     "tipo": if state == "indisponivel" { "suspeita" } else { "divergencia" },
                     "fonte": format!("{}:{}", f.repo.as_deref().unwrap_or("workspace"), f.path.as_deref().unwrap_or("")), "linhas": f.lines, "situacao": state,
                     "contexto": format!("fonte ligada ao requisito está {state}{by}"),
-                    "acao": "Compare o código com o requisito: se o comportamento mudou de propósito, abra uma Change; se não, corrija o código. A spec não é reescrita automaticamente",
+                    "acao": crate::locale::l("Compare o código com o requisito: se o comportamento mudou de propósito, abra uma Change; se não, corrija o código. A spec não é reescrita automaticamente", "Compare the code with the requirement: if the behavior changed on purpose, open a Change; if not, fix the code. The spec is never rewritten automatically"),
                 }));
             }
         }

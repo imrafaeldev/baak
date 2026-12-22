@@ -24,8 +24,8 @@ pub mod capabilities;
 pub mod config;
 mod diff;
 pub mod panel;
-pub mod setup;
 mod service;
+pub mod setup;
 pub mod texts;
 
 pub const HARNESSES: [&str; 3] = ["codex", "claude", "opencode"];
@@ -195,7 +195,7 @@ pub(crate) fn write_private(destination: &Path, text: &str) -> Result<()> {
     let io = |e: std::io::Error| {
         harness_error(
             "ESCRITA_FALHOU",
-            format!("não foi possível gravar {}: {e}", destination.display()),
+            baak_core::lf!("não foi possível gravar {}: {e}", "could not write {}: {e}", destination.display()),
             &destination.display().to_string(),
             "",
         )

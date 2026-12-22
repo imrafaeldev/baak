@@ -94,7 +94,7 @@ fn table_name(
             file: rel.into(),
             line,
             snippet: scanned.snippet(line, 120),
-            reason: "nome de tabela não literal".into(),
+            reason: baak_core::locale::l("nome de tabela não literal", "non-literal table name").into(),
         });
         return None;
     }

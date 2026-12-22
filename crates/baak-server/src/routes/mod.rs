@@ -18,8 +18,8 @@ mod canvas;
 pub(crate) mod data;
 mod graph;
 mod journal;
-mod sync;
 pub mod live;
+mod sync;
 mod viewer;
 
 pub struct ApiError(pub(crate) BaakError);
@@ -30,7 +30,10 @@ impl<T: serde::Serialize> IntoResponse for TimedJson<T> {
     fn into_response(self) -> Response {
         let start = std::time::Instant::now();
         let response = Json(self.0).into_response();
-        tracing::debug!(json_encode_us = start.elapsed().as_micros() as u64, "json encoded");
+        tracing::debug!(
+            json_encode_us = start.elapsed().as_micros() as u64,
+            "json encoded"
+        );
         response
     }
 }
@@ -59,7 +62,9 @@ impl IntoResponse for ApiError {
             }
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        (status, Json(json!({ "error": self.0 }))).into_response()
+        let mut body = json!({ "error": self.0 });
+        baak_core::messages::localize(&mut body);
+        (status, Json(body)).into_response()
     }
 }
 
@@ -122,8 +127,10 @@ mod tests {
         let actual = TimedJson(value).into_response();
         assert_eq!(actual.status(), expected.status());
         assert_eq!(actual.headers(), expected.headers());
-        assert_eq!(to_bytes(actual.into_body(), usize::MAX).await.unwrap(),
-            to_bytes(expected.into_body(), usize::MAX).await.unwrap());
+        assert_eq!(
+            to_bytes(actual.into_body(), usize::MAX).await.unwrap(),
+            to_bytes(expected.into_body(), usize::MAX).await.unwrap()
+        );
 
         struct Fails;
         impl serde::Serialize for Fails {
@@ -131,6 +138,9 @@ mod tests {
                 Err(serde::ser::Error::custom("failed"))
             }
         }
-        assert_eq!(TimedJson(Fails).into_response().status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            TimedJson(Fails).into_response().status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 }

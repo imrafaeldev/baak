@@ -22,18 +22,18 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use axum::middleware::{Next, from_fn};
 use axum::extract::Request;
+use axum::middleware::{Next, from_fn};
 use axum::response::Response;
 use axum::{Extension, Router};
 use baak_engine::Baak;
 use tower_http::services::{ServeDir, ServeFile};
 use tracing::Instrument;
 
-pub mod config_panel;
 mod auth;
-mod read_cache;
+pub mod config_panel;
 mod legacy_view;
+mod read_cache;
 mod routes;
 mod security;
 
@@ -58,8 +58,15 @@ pub async fn canvas_indexes(
     baak: &Baak,
     project: &str,
 ) -> Result<(Vec<serde_json::Value>, Vec<serde_json::Value>), baak_core::BaakError> {
-    let graph = routes::projected_graph(baak, project).await.map_err(|e| e.0)?;
-    let docs: Vec<serde_json::Value> = baak.canvases(project).await?.into_iter().map(|(_, doc)| doc).collect();
+    let graph = routes::projected_graph(baak, project)
+        .await
+        .map_err(|e| e.0)?;
+    let docs: Vec<serde_json::Value> = baak
+        .canvases(project)
+        .await?
+        .into_iter()
+        .map(|(_, doc)| doc)
+        .collect();
     Ok(legacy_view::canvas_indexes(&docs, &graph))
 }
 
@@ -99,7 +106,10 @@ fn router_with_source_access(
 ) -> Router {
     let cache = read_cache::ReadCache::new(baak.clone());
     let app = routes::api::router()
-        .layer(axum::middleware::from_fn_with_state(cache, read_cache::serve))
+        .layer(axum::middleware::from_fn_with_state(
+            cache,
+            read_cache::serve,
+        ))
         .layer(tower_http::compression::CompressionLayer::new());
     let app = match snapshot_dir {
         Some(dir) => app.merge(routes::live::router()).layer(Extension(dir)),
@@ -112,12 +122,42 @@ fn router_with_source_access(
         None => app,
     };
     app.layer(Extension(source_access))
+        .layer(from_fn(request_locale))
         .layer(from_fn(trace_response))
         .layer(security::cors())
-        .layer(from_fn(move |request, next| auth::guard(auth.clone(), request, next)))
+        .layer(from_fn(move |request, next| {
+            auth::guard(auth.clone(), request, next)
+        }))
         .layer(from_fn(move |request, next| {
             security::check_host(policy.clone(), request, next)
         }))
+}
+
+/// Serves the request in the locale it asks for (`X-Baak-Locale`, else `?lang=`): generated presentation text follows it.
+async fn request_locale(request: axum::extract::Request, next: Next) -> axum::response::Response {
+    let header = request
+        .headers()
+        .get("x-baak-locale")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let query = request.uri().query().and_then(|q| {
+        q.split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(k, _)| *k == "lang")
+            .map(|(_, v)| v.to_owned())
+    });
+    let mut response = match header.or(query) {
+        Some(asked) => {
+            let locale = baak_core::locale::Locale::resolve(Some(&asked), None, None);
+            baak_engine::harness::setup::with_request_locale(locale, next.run(request)).await
+        }
+        None => next.run(request).await,
+    };
+    response.headers_mut().append(
+        axum::http::header::VARY,
+        axum::http::HeaderValue::from_static("x-baak-locale"),
+    );
+    response
 }
 
 /// Binds and serves until the process ends; returns the bound address through `on_bound`.

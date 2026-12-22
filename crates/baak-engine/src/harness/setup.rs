@@ -36,6 +36,52 @@ pub struct SetupStore {
     config: ConfigStore,
 }
 
+/// Locale for texts a terminal or MCP process writes for people: `BAAK_LANG`, then the installation
+/// preference, then pt-BR. Identifiers, JSON keys and codes never depend on it.
+pub fn presentation_locale() -> baak_core::locale::Locale {
+    let environment = std::env::var("BAAK_LANG").ok();
+    let installation = || {
+        SetupStore::new(HarnessEnv::from_process())
+            .read()
+            .ok()
+            .flatten()
+            .and_then(|setup| setup.language)
+    };
+    match environment {
+        Some(language) => baak_core::locale::Locale::resolve(None, Some(&language), None),
+        None => baak_core::locale::Locale::resolve(None, None, installation().as_deref()),
+    }
+}
+
+tokio::task_local! {
+    /// Locale asked by the current HTTP request (`X-Baak-Locale`), set by the server around each request.
+    static REQUEST_LOCALE: baak_core::locale::Locale;
+}
+
+/// Runs `f` with `locale` as the locale of the request being served.
+pub async fn with_request_locale<F: std::future::Future>(
+    locale: baak_core::locale::Locale,
+    f: F,
+) -> F::Output {
+    REQUEST_LOCALE.scope(locale, f).await
+}
+
+/// Makes the generated text of this process follow the installation language and, while a request is served,
+/// the language that request asked for (see `with_request_locale`).
+pub fn install_locale() -> baak_core::locale::Locale {
+    let locale = presentation_locale();
+    baak_core::locale::set_default(locale);
+    baak_core::locale::set_resolver(|| REQUEST_LOCALE.try_with(|locale| *locale).ok());
+    locale
+}
+
+/// Locale of the request being served, else the installation presentation locale.
+pub fn request_locale() -> baak_core::locale::Locale {
+    REQUEST_LOCALE
+        .try_with(|locale| *locale)
+        .unwrap_or_else(|_| presentation_locale())
+}
+
 impl SetupStore {
     pub fn new(env: HarnessEnv) -> Self {
         Self {
@@ -56,9 +102,9 @@ impl SetupStore {
         {
             return Err(harness_error(
                 "SETUP_RECUSADO",
-                "não é permitido salvar credenciais no diretório de um repositório",
+                baak_core::locale::l("não é permitido salvar credenciais no diretório de um repositório", "saving credentials in a repository directory is not allowed"),
                 "BAAK_CONFIG_DIR",
-                "use um diretório privado fora do repositório",
+                baak_core::locale::l("use um diretório privado fora do repositório", "use a private directory outside the repository"),
             ));
         }
         Ok(())
@@ -74,7 +120,7 @@ impl SetupStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(harness_error(
                 "SETUP_INDISPONIVEL",
-                "não foi possível ler a configuração anterior",
+                baak_core::locale::l("não foi possível ler a configuração anterior", "could not read the previous configuration"),
                 "",
                 "",
             )),
@@ -90,7 +136,7 @@ impl SetupStore {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
                 Err(_) => Err(harness_error(
                     "SETUP_INDISPONIVEL",
-                    "não foi possível restaurar a configuração",
+                    baak_core::locale::l("não foi possível restaurar a configuração", "could not restore the configuration"),
                     "",
                     "",
                 )),
@@ -103,14 +149,14 @@ impl SetupStore {
             return Ok(());
         };
         let journal: Journal = serde_json::from_str(&text).map_err(|_| {
-            harness_error("SETUP_INVALIDO", "registro de recuperação inválido", "", "")
+            harness_error("SETUP_INVALIDO", baak_core::locale::l("registro de recuperação inválido", "invalid recovery record"), "", "")
         })?;
         Self::restore(&self.config.path(), &journal.config)?;
         Self::restore(&self.path(), &journal.setup)?;
         std::fs::remove_file(self.journal_path()).map_err(|_| {
             harness_error(
                 "SETUP_INDISPONIVEL",
-                "não foi possível finalizar a recuperação",
+                baak_core::locale::l("não foi possível finalizar a recuperação", "could not finish the recovery"),
                 "",
                 "",
             )
@@ -173,7 +219,7 @@ impl SetupStore {
         if current_setup != expected_setup || data.revision != expected_profiles {
             return Err(harness_error(
                 "CONFIG_CONFLITANTE",
-                "a configuração mudou",
+                baak_core::locale::l("a configuração mudou", "the configuration changed"),
                 "revisao",
                 "recarregue e revise novamente",
             ));
@@ -218,7 +264,7 @@ impl SetupStore {
         }
         setup.revision = current_setup
             .checked_add(1)
-            .ok_or_else(|| harness_error("CONFIG_INVALIDA", "revisão esgotada", "revisao", ""))?;
+            .ok_or_else(|| harness_error("CONFIG_INVALIDA", baak_core::locale::l("revisão esgotada", "revision exhausted"), "revisao", ""))?;
         let journal = Journal {
             config: Self::snapshot(&self.config.path())?,
             setup: Self::snapshot(&self.path())?,
@@ -234,7 +280,7 @@ impl SetupStore {
             std::fs::remove_file(self.journal_path()).map_err(|_| {
                 harness_error(
                     "SETUP_INDISPONIVEL",
-                    "não foi possível concluir a configuração",
+                    baak_core::locale::l("não foi possível concluir a configuração", "could not finish the configuration"),
                     "",
                     "",
                 )
@@ -287,7 +333,7 @@ impl SetupStore {
                     "PERFIL_NAO_APLICADO",
                     format!("aplique o perfil de {harness} no harness antes de concluir"),
                     "perfis",
-                    "complete os cinco papéis e use preview e aplicar",
+                    baak_core::locale::l("complete os cinco papéis e use preview e aplicar", "complete the five roles and use preview and apply"),
                 ));
             }
         }
@@ -298,7 +344,7 @@ impl SetupStore {
         {
             return Err(harness_error(
                 "CONFIG_CONFLITANTE",
-                "a configuração mudou",
+                baak_core::locale::l("a configuração mudou", "the configuration changed"),
                 "revisao",
                 "recarregue e revise novamente",
             ));
@@ -325,12 +371,12 @@ impl SetupStore {
     fn read_locked(&self) -> Result<Option<Setup>> {
         match std::fs::read(self.path()) {
             Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|_| {
-                harness_error("SETUP_INVALIDO", "configuração inicial inválida", "", "")
+                harness_error("SETUP_INVALIDO", baak_core::locale::l("configuração inicial inválida", "invalid initial configuration"), "", "")
             }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err(harness_error(
                 "SETUP_INDISPONIVEL",
-                "não foi possível ler a configuração inicial",
+                baak_core::locale::l("não foi possível ler a configuração inicial", "could not read the initial configuration"),
                 "",
                 "",
             )),
@@ -346,7 +392,7 @@ impl SetupStore {
         if current != revision {
             return Err(harness_error(
                 "CONFIG_CONFLITANTE",
-                "a configuração inicial mudou",
+                baak_core::locale::l("a configuração inicial mudou", "the initial configuration changed"),
                 "revisao",
                 "recarregue antes de confirmar",
             ));
@@ -361,9 +407,9 @@ impl SetupStore {
         }
         setup.revision = current
             .checked_add(1)
-            .ok_or_else(|| harness_error("CONFIG_INVALIDA", "revisão esgotada", "revisao", ""))?;
+            .ok_or_else(|| harness_error("CONFIG_INVALIDA", baak_core::locale::l("revisão esgotada", "revision exhausted"), "revisao", ""))?;
         let text = serde_json::to_string(&setup)
-            .map_err(|_| harness_error("CONFIG_INVALIDA", "configuração inválida", "", ""))?;
+            .map_err(|_| harness_error("CONFIG_INVALIDA", baak_core::locale::l("configuração inválida", "invalid configuration"), "", ""))?;
         write_private(&self.path(), &text)?;
         Ok(setup.revision)
     }

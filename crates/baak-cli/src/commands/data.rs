@@ -47,7 +47,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 vec![(name, dir.clone())]
             } else {
                 if project.is_some() {
-                    bail!("--project só vale para o diretório de um projeto");
+                    bail!(crate::help_locale::tr("--project só vale para o diretório de um projeto", "--project only applies to a project directory"));
                 }
                 let mut list: Vec<_> = std::fs::read_dir(&dir)
                     .with_context(|| format!("reading {}", dir.display()))?
@@ -60,7 +60,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 list
             };
             if targets.is_empty() {
-                bail!("no legacy project found in {}", dir.display());
+                bail!(crate::trf!("nenhum projeto legado encontrado em {}", "no legacy project found in {}", dir.display()));
             }
             let mut reports = Vec::new();
             for (name, path) in targets {

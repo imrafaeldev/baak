@@ -33,7 +33,7 @@ function resolveCommands(project: string, n: ChangeNext): string[] {
   const out: string[] = [];
   for (const b of n.blockers) {
     if (b.code === "CENARIO_SEM_EVIDENCIA")
-      for (const ref of b.items) out.push(`baak change evidence ${q(n.id)} ${tail} --scenario ${q(ref)} --run -- '<comando do teste>'`);
+      for (const ref of b.items) out.push(`baak change evidence ${q(n.id)} ${tail} --scenario ${q(ref)} --run -- '${T.changeNext.testCommand}'`);
     if (b.code === "TAREFA_PENDENTE") for (const t of b.items) out.push(`baak change task ${q(n.id)} ${q(t)} concluida ${tail}`);
     if (b.code === "CHANGE_INCOMPLETA" || b.code === "TAREFA_SEM_CLASSIFICACAO") out.push(`baak change validate ${q(n.id)} --project ${q(project)}`);
     if (b.code === "CONFLITO_BLOQUEANTE") out.push(`baak change conflicts ${q(n.id)} --project ${q(project)}`);

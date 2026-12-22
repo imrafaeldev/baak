@@ -6,7 +6,10 @@ use baak_core::BaakError;
 use baak_engine::response;
 use serde_json::{Value, json};
 
-use super::{AuthorArgs, Ctx, ReadArgs, WriteArgs, extend, failed, print, put, read_json, read_object, split_list};
+use super::{
+    AuthorArgs, Ctx, ReadArgs, WriteArgs, extend, failed, print, put, read_json, read_object,
+    split_list,
+};
 
 #[derive(Subcommand)]
 pub enum Cmd {
@@ -214,10 +217,20 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             let doc = read_json(&a.from_json)?;
             let sources: Vec<Value> = a.sources.iter().map(|s| json!(s)).collect();
             let w = baak
-                .canvas_create_with(p, &doc, a.id.as_deref(), &meta, meta.secret_confirmed, &sources, &split_list(&a.nodes))
+                .canvas_create_with(
+                    p,
+                    &doc,
+                    a.id.as_deref(),
+                    &meta,
+                    meta.secret_confirmed,
+                    &sources,
+                    &split_list(&a.nodes),
+                )
                 .await?;
             let id = w.canvas["id"].as_str().unwrap_or_default().to_string();
-            print(json!({"id": id, "revision": w.canvas["revisao"], "warnings": w.warnings, "url": canvas_url(p, &id)}))?
+            print(
+                json!({"id": id, "revision": w.canvas["revisao"], "warnings": w.warnings, "url": canvas_url(p, &id)}),
+            )?
         }
         CanvasCommand::Update(a) => {
             let meta = ctx.meta(&a.write)?;
@@ -226,9 +239,19 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 None => json!({}),
             };
             let w = baak
-                .canvas_update(p, &a.id, &patch, Some(a.revision), a.review, &meta, meta.secret_confirmed)
+                .canvas_update(
+                    p,
+                    &a.id,
+                    &patch,
+                    Some(a.revision),
+                    a.review,
+                    &meta,
+                    meta.secret_confirmed,
+                )
                 .await?;
-            print(json!({"id": a.id, "revision": w.canvas["revisao"], "changed": w.changed, "warnings": w.warnings}))?
+            print(
+                json!({"id": a.id, "revision": w.canvas["revisao"], "changed": w.changed, "warnings": w.warnings}),
+            )?
         }
         CanvasCommand::Show(a) => print(
             baak.read_canvas(
@@ -252,14 +275,28 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             let (index, _) = baak_server::canvas_indexes(baak, p).await?;
             let items: Vec<Value> = index
                 .into_iter()
-                .filter(|c| c["id"].as_str().is_some_and(|id| wanted.iter().any(|w| w == id)))
+                .filter(|c| {
+                    c["id"]
+                        .as_str()
+                        .is_some_and(|id| wanted.iter().any(|w| w == id))
+                })
                 .collect();
-            print(response::read_list(items, &a.read.options()?, baak.revision(p).await?)?)?
+            print(response::read_list(
+                items,
+                &a.read.options()?,
+                baak.revision(p).await?,
+            )?)?
         }
         CanvasCommand::Texts => print(baak_server::canvas_indexes(baak, p).await?.1)?,
         CanvasCommand::Diff { id, from, to } => print(baak.canvas_diff(p, &id, from, to).await?)?,
-        CanvasCommand::Search { terms, limit } => print(baak.canvas_search(p, &terms.join(" "), limit).await?)?,
-        CanvasCommand::Remove { id, revision, author } => {
+        CanvasCommand::Search { terms, limit } => {
+            print(baak.canvas_search(p, &terms.join(" "), limit).await?)?
+        }
+        CanvasCommand::Remove {
+            id,
+            revision,
+            author,
+        } => {
             let meta = ctx.author_meta(&author)?;
             let doc = baak.canvas_remove(p, &id, Some(revision), &meta).await?;
             print(json!({"removed": doc["id"], "revision": doc["revisao"]}))?
@@ -267,10 +304,14 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
         CanvasCommand::Validate(a) => {
             if let Some(path) = &a.from_json {
                 let doc = read_json(path)?;
-                let warnings = baak.canvas_validate(p, &doc, a.strict, a.id.as_deref(), a.secret_confirmed).await?;
+                let warnings = baak
+                    .canvas_validate(p, &doc, a.strict, a.id.as_deref(), a.secret_confirmed)
+                    .await?;
                 return print(json!({"valid": true, "warnings": warnings}));
             }
-            let results = baak.canvas_validate_stored(p, a.id.as_deref(), a.strict).await?;
+            let results = baak
+                .canvas_validate_stored(p, a.id.as_deref(), a.strict)
+                .await?;
             let invalid = results.iter().any(|r| r["valid"] == json!(false));
             print(results)?;
             if invalid {
@@ -279,7 +320,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
         }
         CanvasCommand::Generate(a) => {
             let mut o = match &a.from_json {
-                Some(path) => read_object(path, "os parâmetros")?,
+                Some(path) => read_object(path, baak_core::locale::l("os parâmetros", "the parameters"))?,
                 None => Default::default(),
             };
             let generator = match a.generator.as_str() {
@@ -312,11 +353,17 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             let nodes = split_list(&a.nodes);
             if generator == "relacoes" {
                 if nodes.len() > 1 {
-                    return Err(BaakError::invalid("'relations' aceita um único --node").at("node").into());
+                    return Err(BaakError::invalid("'relations' aceita um único --node")
+                        .at("node")
+                        .into());
                 }
                 put(&mut o, "node", nodes.into_iter().next());
             } else {
-                extend(&mut o, "nodes", nodes.into_iter().map(Value::from).collect());
+                extend(
+                    &mut o,
+                    "nodes",
+                    nodes.into_iter().map(Value::from).collect(),
+                );
             }
             if a.cards {
                 o.insert("cards".into(), json!(true));
@@ -324,9 +371,29 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             print(baak.canvas_generate(p, &Value::Object(o)).await?)?
         }
         CanvasCommand::Deep { id } => print(baak.canvas_deep(p, &id).await?)?,
-        CanvasCommand::Export { id, format, section, base_url } => {
-            let out = baak.canvas_export(p, &id, &format, section.as_deref(), base_url.as_deref()).await?;
-            println!("{}", out["markdown"].as_str().unwrap_or_default().trim_end_matches('\n'));
+        CanvasCommand::Export {
+            id,
+            format,
+            section,
+            base_url,
+        } => {
+            let out = baak
+                .canvas_export(
+                    p,
+                    &id,
+                    &format,
+                    section.as_deref(),
+                    base_url.as_deref(),
+                    baak_engine::harness::setup::presentation_locale(),
+                )
+                .await?;
+            println!(
+                "{}",
+                out["markdown"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .trim_end_matches('\n')
+            );
         }
         CanvasCommand::Verify { dry_run, author } => {
             let by = ctx.author_meta(&author).ok().and_then(|m| m.by);

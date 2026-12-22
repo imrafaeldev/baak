@@ -137,6 +137,7 @@ fn part_of(g: &mut Graph, ctx: &Ctx, from: &str, description: String, report: &m
             proximity: Some(0.3),
             sources: Vec::new(),
             note: None,
+            validity: None,
         },
         ctx,
     )?;

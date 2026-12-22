@@ -164,7 +164,39 @@ pub struct UpdateNodeArgs {
     #[arg(long, alias = "de-json")]
     from_json: Option<String>,
     #[command(flatten)]
+    validity: ValidityArgs,
+    /// Drops the recorded validity (needs --note).
+    #[arg(long = "clear-validity", alias = "sem-validade")]
+    clear_validity: bool,
+    #[command(flatten)]
     write: WriteArgs,
+}
+
+/// When the statement holds (grafo-conhecimento/confianca#validade); needs --note.
+#[derive(Args, Default)]
+pub struct ValidityArgs {
+    /// ISO date from which the statement holds.
+    #[arg(long = "valid-since", alias = "vale-desde")]
+    valid_since: Option<String>,
+    /// ISO date until which the statement held.
+    #[arg(long = "valid-until", alias = "vale-ate")]
+    valid_until: Option<String>,
+    /// Condition under which the statement holds.
+    #[arg(long = "valid-condition", alias = "vale-se")]
+    valid_condition: Option<String>,
+}
+
+impl ValidityArgs {
+    fn json(self) -> Option<Value> {
+        if self.valid_since.is_none() && self.valid_until.is_none() && self.valid_condition.is_none() {
+            return None;
+        }
+        let mut o = serde_json::Map::new();
+        put(&mut o, "since", self.valid_since);
+        put(&mut o, "until", self.valid_until);
+        put(&mut o, "condition", self.valid_condition);
+        Some(Value::Object(o))
+    }
 }
 
 #[derive(Args)]
@@ -181,6 +213,8 @@ pub struct LinkArgs {
     proximity: Option<f64>,
     #[arg(long = "source", alias = "fonte")]
     sources: Vec<String>,
+    #[command(flatten)]
+    validity: ValidityArgs,
     #[command(flatten)]
     write: WriteArgs,
 }
@@ -252,7 +286,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
         Cmd::AddNode(a) => {
             let meta = ctx.meta(&a.write)?;
             let mut o = match &a.from_json {
-                Some(path) => read_object(path, "o nó")?,
+                Some(path) => read_object(path, baak_core::locale::l("o nó", "the node"))?,
                 None => Default::default(),
             };
             put(&mut o, "type", a.kind);
@@ -287,6 +321,10 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             if a.no_domain {
                 o.insert("removeDomain".into(), json!(true));
             }
+            put(&mut o, "validity", a.validity.json());
+            if a.clear_validity {
+                o.insert("removeValidity".into(), json!(true));
+            }
             extend(&mut o, "tags", split_list(&a.tag).into_iter().map(Value::from).collect());
             extend(&mut o, "removeTags", split_list(&a.remove_tag).into_iter().map(Value::from).collect());
             extend(&mut o, "aliases", a.alias_of.into_iter().map(Value::from).collect());
@@ -306,6 +344,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             o.insert("description".into(), json!(a.description));
             put(&mut o, "proximity", a.proximity);
             put(&mut o, "note", meta.note.clone());
+            put(&mut o, "validity", a.validity.json());
             extend(&mut o, "sources", sources_json(&a.sources)?);
             let edge: NewEdge = typed(o)?;
             print(baak.link(p, edge, &meta).await?)?

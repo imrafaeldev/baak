@@ -23,6 +23,14 @@ pub enum Cmd {
     /// Nodes and edges within a few hops of a node.
     #[command(alias = "vizinhos")]
     Neighbors(NeighborsArgs),
+    /// Who cites a node, canvas, Change, capability or capability#requirement (canvases, requirements, Changes, work items, evidence).
+    #[command(alias = "referencias")]
+    References {
+        id: String,
+        /// node, canvas, change, capability or requirement, when the id matches more than one.
+        #[arg(long, alias = "tipo")]
+        kind: Option<String>,
+    },
     /// Briefing to start a task in one call: nodes, relations, attention and gaps.
     #[command(alias = "contexto")]
     Context(ContextArgs),
@@ -84,7 +92,7 @@ pub struct SearchArgs {
     status: Vec<String>,
     #[arg(long, alias = "incluir-obsoletos")]
     include_obsolete: bool,
-    /// node or canvas (repeatable): restricts the kind of result.
+    /// node, canvas, task (Work item), change, requirement or evidence (repeatable): restricts the kind of result; without it, nodes and canvases.
     #[arg(long = "nature", alias = "natureza")]
     natures: Vec<String>,
     /// Only items written by these agents.
@@ -111,6 +119,9 @@ pub struct NeighborsArgs {
     min_proximity: f64,
     #[arg(long, alias = "incluir-obsoletos")]
     include_obsolete: bool,
+    /// Explain the recorded paths up to this node instead (up to 3 hops, 5 paths).
+    #[arg(long, alias = "ate")]
+    to: Option<String>,
     #[command(flatten)]
     read: ReadArgs,
 }
@@ -125,7 +136,7 @@ pub struct ContextArgs {
     /// File you will touch: `repo/path` or a path (repeatable).
     #[arg(long = "file", alias = "arquivo")]
     files: Vec<String>,
-    /// Task id: the nodes tagged task-<id> join the briefing.
+    /// Task id: the nodes tagged task-<id> join the briefing, plus `work` (linked Changes, next step and blockers, knowledge to review, recent sessions).
     #[arg(long, alias = "tarefa")]
     task: Option<String>,
     /// Restrict to a domain or tag, optionally narrowed by /tag.
@@ -246,10 +257,16 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
     let p = p.as_str();
     match cmd {
         Cmd::Search(a) => {
-            let mode = a.mode.parse::<SearchMode>().map_err(|e| BaakError::invalid(e).at("mode"))?;
+            let mode = a
+                .mode
+                .parse::<SearchMode>()
+                .map_err(|e| BaakError::invalid(e).at("mode"))?;
             let natures = split_list(&a.natures)
                 .iter()
-                .map(|n| n.parse::<SearchNature>().map_err(|e| BaakError::invalid(e).at("nature")))
+                .map(|n| {
+                    n.parse::<SearchNature>()
+                        .map_err(|e| BaakError::invalid(e).at("nature"))
+                })
                 .collect::<Result<Vec<_>, _>>()?;
             let options = SearchOptions {
                 types: split_list(&a.types),
@@ -264,9 +281,21 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 task: a.task,
                 ..Default::default()
             };
-            print(baak.read_search(p, &a.terms.join(" "), options, &a.read.options()?).await?)?
+            print(
+                baak.read_search(p, &a.terms.join(" "), options, &a.read.options()?)
+                    .await?,
+            )?
         }
-        Cmd::Show { id, read } => print(baak.read_item(p, &id, &read.options()?, session().as_deref()).await?)?,
+        Cmd::Show { id, read } => print(
+            baak.read_item(p, &id, &read.options()?, session().as_deref())
+                .await?,
+        )?,
+        Cmd::References { id, kind } => print(baak.references(p, &id, kind.as_deref()).await?)?,
+        Cmd::Neighbors(a) if a.to.is_some() => {
+            // visualizador/selecao#caminho-entre-dois: the same Baak::paths as GET /paths and baak_neighbors with `to`
+            let hops = (a.depth > 1).then_some(a.depth);
+            print(baak.paths(p, &a.id, a.to.as_deref().unwrap_or_default(), hops).await?)?
+        }
         Cmd::Neighbors(a) => {
             let options = NeighborOptions {
                 depth: a.depth.clamp(1, 3),
@@ -274,7 +303,10 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 min_proximity: a.min_proximity,
                 include_obsolete: a.include_obsolete,
             };
-            print(baak.read_neighbors(p, &a.id, &options, &a.read.options()?).await?)?
+            print(
+                baak.read_neighbors(p, &a.id, &options, &a.read.options()?)
+                    .await?,
+            )?
         }
         Cmd::Context(a) => {
             let mut query = a.terms.join(" ");
@@ -282,14 +314,27 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 query = format!("{query} {q}").trim().to_string();
             }
             let mut options = baak_engine::ContextOptions {
-                group: a.group, if_none_match: a.if_none_match, also: a.also,
-                adaptive: a.adaptive, delta: a.previous.is_some(),
+                group: a.group,
+                if_none_match: a.if_none_match,
+                also: a.also,
+                adaptive: a.adaptive,
+                delta: a.previous.is_some(),
             };
             if let Some(path) = a.previous {
                 let previous = serde_json::from_reader(std::fs::File::open(path)?)?;
                 options.if_none_match = Some(baak.remember_context(p, &previous)?);
             }
-            print(baak.read_context_with(p, &query, &split_list(&a.files), a.task.as_deref(), a.budget, &options).await?)?
+            print(
+                baak.read_context_with(
+                    p,
+                    &query,
+                    &split_list(&a.files),
+                    a.task.as_deref(),
+                    a.budget,
+                    &options,
+                )
+                .await?,
+            )?
         }
         Cmd::Pending(a) => {
             let options = PendingOptions {
@@ -323,11 +368,14 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             print(baak.rate_item(p, &a.id, rating, &a.reason, &meta).await?)?
         }
         Cmd::Session { id } => {
-            let id = id.filter(|s| !s.trim().is_empty()).or_else(session).ok_or_else(|| {
-                BaakError::invalid("informe o id da sessão: não há uma em $BAAK_SESSION")
-                    .at("id")
-                    .hint("passe o id ou defina BAAK_SESSION")
-            })?;
+            let id = id
+                .filter(|s| !s.trim().is_empty())
+                .or_else(session)
+                .ok_or_else(|| {
+                    BaakError::invalid("informe o id da sessão: não há uma em $BAAK_SESSION")
+                        .at("id")
+                        .hint("passe o id ou defina BAAK_SESSION")
+                })?;
             print(baak.session_audit(p, &id).await?)?
         }
         Cmd::Changes(a) => {

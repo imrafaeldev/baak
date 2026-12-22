@@ -11,6 +11,7 @@
 import { privateSession } from "./snapshots";
 import { noteResponse } from "./offline";
 import { T } from "./i18n";
+import { browserLocale } from "./i18n/locale";
 
 export type Status = "active" | "expired" | "suspect" | "obsolete";
 
@@ -29,7 +30,7 @@ export interface Source {
 
 export interface HistoryEntry {
   at: string;
-  result: "unchanged" | "changed" | "invalid" | "created" | "distinct" | string;
+  result: "unchanged" | "changed" | "invalid" | "created" | "distinct" | "bounded" | string;
   by?: string;
   session?: string;
   note?: string;
@@ -102,6 +103,8 @@ export interface Node {
   measurements?: Measurement[];
   cycle: Cycle;
   provenance: Provenance;
+  /** grafo-conhecimento/confianca#validade */
+  validade?: Validity;
 }
 
 export interface Edge {
@@ -115,6 +118,8 @@ export interface Edge {
   extracted?: boolean;
   cycle: Cycle;
   provenance: Provenance;
+  /** grafo-conhecimento/confianca#validade */
+  validade?: Validity;
 }
 
 export interface Task {
@@ -124,6 +129,8 @@ export interface Task {
   openedBy?: string;
   session?: string;
   closedAt?: string;
+  /** Specs linked to the work item (nodes and canvases are linked by tag) */
+  specs?: string[];
 }
 
 export interface Graph {
@@ -144,6 +151,20 @@ export interface Domain {
   description?: string;
 }
 
+/** Contrato de um tipo de relação (grafo-conhecimento/ontologia#catalogo-de-verbos). */
+export interface RelationSpec {
+  id: string;
+  /** id da leitura inversa (`consumes` → `consumed-by`); ausente num tipo próprio sem inversa declarada */
+  inverse?: string;
+  /** tipos de nó esperados na origem e no destino; vazio aceita qualquer um */
+  from: string[];
+  to: string[];
+  symmetric: boolean;
+  propagates: boolean;
+  direction?: "source" | "target" | "both";
+  origin: "default" | "schema" | "unknown";
+}
+
 export interface Schema {
   nodeTypes: string[];
   relationTypes: string[];
@@ -151,7 +172,13 @@ export interface Schema {
   maxSummary?: number;
   /** Catálogo de métricas (campo `metrics` do schema). */
   metrics?: Metric[];
+  /** Catálogo de verbos resolvido pelo motor; ausente em servidores anteriores. */
+  relations?: RelationSpec[];
 }
+
+/** A inversa de `type` no catálogo do schema, quando ele o traz. */
+export const inverseOf = (schema: Pick<Schema, "relations"> | undefined, type: string): string | undefined =>
+  schema?.relations?.find((r) => r.id === type)?.inverse;
 
 /**
  * Trilha de leitura de um projeto no resumo de projetos (`trilhas` do `resumo_projetos` do viewer: título, domínio,
@@ -209,9 +236,18 @@ export interface SearchSection {
 }
 
 /** Resultado da busca unificada (`baak_engine::SearchHit`): nó ou canvas, com trecho (termos entre «») e seções. */
+/** Naturezas da busca: nós e canvases (padrão do MCP) e as de governança (busca/transversal), pedidas pelo visualizador. */
+export type SearchNature = "node" | "canvas" | "task" | "change" | "requirement" | "evidence";
+export const GOVERNANCE_NATURES: SearchNature[] = ["task", "change", "requirement", "evidence"];
+export const ALL_NATURES: SearchNature[] = ["node", "canvas", ...GOVERNANCE_NATURES];
+
 export interface SearchHit {
   id: string;
-  nature: "node" | "canvas";
+  nature: SearchNature;
+  /** Trabalhos de um resultado de governança (os da Change, para requisitos e evidências) */
+  work?: string[];
+  /** Change de um requisito em delta ou de uma evidência */
+  change?: string;
   /** tipo do nó; `canvas` para canvases */
   type: string;
   title: string;
@@ -234,14 +270,30 @@ export interface SearchHit {
   nodes?: string[];
   sections?: SearchSection[];
   /** `both` (léxico e semântico) ou `semantic` (só semântico) quando a camada semântica entrou */
-  reason?: "both" | "semantic" | string;
+  /** "identifier": a consulta é o próprio ID (governança) */
+  reason?: "both" | "semantic" | "identifier" | string;
   similarity?: number;
   associatedTerms?: string[];
 }
 
 /** Envelope da busca com `mode=auto` ou `hybrid` (no modo léxico a rota devolve só a lista). */
+/** Destaque de um ID exato de Trabalho ou Change: o que pertence a ele, agrupado e contado. */
+export interface WorkFeatured {
+  nature: "task" | "change";
+  id: string;
+  title: string;
+  state?: string | null;
+  work?: string[];
+  counts: Record<WorkGroup, number>;
+  groups: Record<WorkGroup, { id: string; title?: string | null; state?: string | null; link?: string; nature?: SearchNature }[]>;
+}
+export type WorkGroup = "changes" | "requirements" | "canvases" | "decisions" | "evidence";
+
 export interface SearchReport {
   facets?: Record<string, Record<string, number>>;
+  workFeatured?: WorkFeatured;
+  /** naturezas pedidas que a busca offline não cobre (sem cópia local) */
+  unavailableNatures?: SearchNature[];
   domains?: Domain[];
   featuredNode?: Node;
   neighbors?: { edge: Pick<Edge, "id" | "type">; node: Pick<Node, "id" | "title">; out: boolean }[];
@@ -301,7 +353,59 @@ export interface JournalRange {
     itens: { id: string; natureza: string; operacoes: string[]; eventos: number; ultimo: string; removido: boolean }[];
   };
   periodo: { desde: string | null; ate: string | null };
+  /** Com `objeto`: a comparação da vizinhança dele no período (`Baak::timeline`, igual ao MCP `baak_journal`). */
+  linhaDoTempo?: Timeline;
 }
+
+/** Uma relação do objeto no período: primeira e última operação, quem e quando (grafo-conhecimento/confianca#mudancas-no-periodo). */
+export interface TimelineEvent {
+  at: string;
+  operation: string;
+  by?: string | null;
+  task?: string | null;
+}
+
+/** Uma relação do objeto no período: a outra ponta, o sentido, o último registro e as operações (grafo-conhecimento/confianca#mudancas-no-periodo). */
+export interface TimelineEdge {
+  edge: string;
+  type: string;
+  outgoing: boolean;
+  other: string;
+  otherTitle?: string | null;
+  at: string;
+  by?: string | null;
+  events: TimelineEvent[];
+}
+
+export interface Timeline {
+  id: string;
+  title?: string | null;
+  since?: string | null;
+  until?: string | null;
+  revision: number;
+  added: TimelineEdge[];
+  changed: TimelineEdge[];
+  removed: TimelineEdge[];
+  events: TimelineEvent[];
+  coverageStart?: string | null;
+  /** Trecho que o diário não cobre: não é "sem mudanças". */
+  unrecorded?: { since: string | null; until: string } | null;
+}
+
+/** Período em que uma afirmação vale (`extra.validade`), gravado por baak_update_node e baak_link. */
+export interface Validity {
+  desde?: string;
+  ate?: string;
+  condicao?: string;
+}
+
+/** Leitura de um item pelo motor (`/items/{id}`): o que é calculado na leitura e nunca gravado. */
+export type ItemDetails = (Node | Edge) & {
+  effectiveStatus?: string;
+  recordedAs?: "declared" | "extracted";
+  validityReading?: "ended" | "bounded" | "unknown";
+  suggestion?: { type: string; confidence: number; inverse: boolean; recordedAs: "suggested" };
+};
 
 export interface JournalFilters {
   since?: string;
@@ -311,6 +415,8 @@ export interface JournalFilters {
   by?: string;
   nature?: string;
   operation?: string;
+  /** Um nó: só os eventos dele e das relações dele, e a comparação em `linhaDoTempo`. */
+  object?: string;
 }
 
 export interface Neighborhood {
@@ -409,6 +515,7 @@ export interface TaskCounts {
   edges: number;
   canvases: number;
   specs: number;
+  changes?: number;
   pending: number;
   byType: Record<string, number>;
 }
@@ -451,6 +558,21 @@ export interface TaskSpec {
   project?: string;
 }
 
+/** Change vinculada a um Trabalho (`extra.changes` do registro), como o relatório a resume. */
+export interface TaskChange {
+  id: string;
+  exists: boolean;
+  title: string;
+  goal?: string;
+  state?: ChangeState;
+  revision?: number;
+  tasks?: { total: number; completed: number };
+  phase?: { id: string; nome?: string; name?: string } | null;
+  blockingConflicts?: number;
+  updatedAt?: string | null;
+  project?: string;
+}
+
 export interface TaskReport {
   task: string;
   tag: string;
@@ -458,7 +580,7 @@ export interface TaskReport {
   authors: string[];
   counts: TaskCounts;
   excerpt: { nodes: TaskItem[]; edges: TaskItem[] };
-  record: { state: "open" | "closed" | string; syntheses?: string[]; specs?: string[]; openedAt?: string; openedBy?: string; closedAt?: string } | null;
+  record: { state: "open" | "closed" | string; syntheses?: string[]; specs?: string[]; changes?: string[]; openedAt?: string; openedBy?: string; closedAt?: string } | null;
   project?: string | null;
   projects: string[];
   decisions: TaskItem[];
@@ -466,6 +588,7 @@ export interface TaskReport {
   knowledge: TaskItem[];
   canvases: TaskItem[];
   specs: TaskSpec[];
+  changes: TaskChange[];
   pending: TaskItem[];
   obsolete: TaskItem[];
 }
@@ -495,7 +618,112 @@ function taskReport(r: RawTaskReport): TaskReport {
     authors: rest.authors ?? [],
     excerpt: rest.excerpt ?? { nodes: [], edges: [] },
     projects: rest.projects ?? [],
+    changes: (rest.changes ?? []).map((c) => ({ ...c, state: c.state ? changeState(c.state) : undefined })),
   };
+}
+
+/** `GET /tasks/{id}/scope` (`Baak::work_scope`): o que pertence ao Trabalho, para as telas focarem nele. */
+export interface WorkScope {
+  id: string;
+  nodes: string[];
+  canvases: string[];
+  capabilities: string[];
+  requirements: string[];
+  changes: string[];
+}
+
+/** Um item que uma Change concluída deixou para revisar (`estado.revisao`), ainda aberto. */
+export interface ChangeReviewItem {
+  tipo: "no" | "canvas" | "requisito" | "evidencia";
+  id: string;
+  titulo: string;
+  motivo: "fonte" | "cita";
+  arquivo?: string;
+  nos?: string[];
+  /** evidência: a Change aberta que a registrou */
+  change?: string;
+  cenario?: string;
+}
+
+/** `GET /change-reviews` (`Baak::change_reviews`): por Change concluída, o que ainda falta revisar. */
+export interface ChangeReview {
+  change: string;
+  title: string | null;
+  em: string;
+  items: ChangeReviewItem[];
+  closed: number;
+}
+
+// ------------------------------------------------------------------ referências reversas (`/references`; engine `references.rs`)
+
+export type ReferenceKind = "node" | "canvas" | "change" | "capability" | "requirement";
+export type ReferenceGroup = "canvases" | "requirements" | "changes" | "tasks" | "evidence";
+
+/** Um objeto que cita o alvo; `via` é o campo que cria a referência (ex.: `canvas.nos`, `delta.requisito`, `tarefa.changes`). */
+export interface ReferenceItem {
+  kind: "canvas" | "requirement" | "change" | "task" | "evidence";
+  id: string;
+  title: string | null;
+  state?: string | null;
+  via: string;
+  capability?: string;
+  deltas?: string[];
+  /** evidência: a Change que a registrou */
+  change?: string;
+  type?: string;
+  revision?: number;
+  /** evidência: onde foi avaliada, a revisão atual da Change e se a prova vale para ela (agentes/delegacao#resultado-na-origem) */
+  environment?: string | null;
+  changeRevision?: number;
+  current?: boolean;
+}
+
+/** Um passo de um caminho: verbo, sentido (a favor ou contra a aresta) e a leitura do catálogo nesse sentido. */
+export interface PathStep {
+  edge: string;
+  type: string;
+  from: string;
+  to: string;
+  toTitle?: string | null;
+  along: boolean;
+  reading?: string | null;
+}
+
+/** `GET /paths` = `baak_neighbors` com `to` = `baak neighbors --to` (visualizador/selecao#caminho-entre-dois). */
+export interface PathsResult {
+  from: { id: string; title?: string | null; type?: string | null };
+  to: { id: string; title?: string | null; type?: string | null };
+  maxHops: number;
+  revision: number;
+  paths: { hops: number; steps: PathStep[] }[];
+  connect: { type: string; inverse?: string | null; exists: boolean }[];
+  gaps: { code: string; message: string }[];
+}
+
+/** Pacote de pergunta da seleção (`GET /handoff` = `baak_context` com `selection`). */
+export interface HandoffPackage {
+  project: string;
+  selection: string[];
+  revision: number;
+  consultedAt: string;
+  since?: string | null;
+  question?: string | null;
+  objects: { id: string; title: string; type: string; summary: string; status: string; validityReading: string; link: string }[];
+  path: { from: string; to: string; maxHops: number; best: { hops: number; steps: PathStep[] } | null } | null;
+  sources: { item: string; index: number; kind: string; source: string; state: string }[];
+  changedSince: { id: string; operations: string[]; at: string; by?: string | null }[] | null;
+  gaps: { code: string; message: string; item?: string }[];
+  link: string;
+  prompt: string;
+}
+
+/** Resposta de `GET /references?id=&kind=`, igual a `baak_references` e `baak references`. */
+export interface References extends Record<ReferenceGroup, ReferenceItem[]> {
+  project: string;
+  target: { id: string; kind: ReferenceKind; title: string | null };
+  counts: Record<ReferenceGroup, number>;
+  total: number;
+  gaps: { kind: string; id: string; reason: string }[];
 }
 
 // ------------------------------------------------------------------ Changes e specs (`/changes`, `/specs`; engine `changes/read.rs`)
@@ -583,6 +811,8 @@ export interface ChangeView {
   verificationOutdated: boolean;
   blocking: number;
   history: ChangeHistoryEntry[];
+  /** Trabalhos (tarefas de projeto) que vinculam esta Change, por ID. */
+  projectTasks: string[];
 }
 
 /**
@@ -893,6 +1123,7 @@ export function changeView(raw: unknown): ChangeView {
     verificationOutdated: Boolean(pick(r, "verificationOutdated", "verificacaoDesatualizada")),
     blocking: num(pick(r, "blocking", "bloqueios")),
     history: arr(pick(r, "history", "historico")).map(historyEntry),
+    projectTasks: arr(r.projectTasks).map((x) => str(x)).filter(Boolean),
   };
 }
 
@@ -1320,6 +1551,7 @@ async function send(path: string, params: Params | undefined, init: RequestInit)
   try {
     const headers = new Headers(init?.headers);
     if (privateSession()) headers.set("x-baak-private","1");
+    if (!headers.has("x-baak-locale")) headers.set("x-baak-locale", browserLocale());
     response = await fetch(target, { credentials: "same-origin", cache: privateSession() ? "no-store" : "default", ...init, headers });
   } catch {
     throw new ApiError(T.errors.offline, 0, "OFFLINE", T.errors.offlineHint, "offline", target);
@@ -1506,6 +1738,13 @@ export const api = {
   graphPage: (project: string, offset = 0, signal?: AbortSignal, preview = false) =>
     json<GraphPage>(`${p(project)}/graph/page`, { offset, preview: preview || undefined }, undefined, signal),
   node: (project: string, id: string) => json<Node>(`${p(project)}/nodes/${enc(id)}`),
+  /** Caminhos registrados entre dois nós, com os verbos que podem ligá-los (mesmo motor do MCP e da CLI). */
+  paths: (project: string, from: string, to: string, max?: number) => json<PathsResult>(`${p(project)}/paths`, { from, to, max }),
+  /** Pacote de pergunta para agente a partir da seleção (igual ao `baak_context` com `selection`). */
+  handoff: (project: string, selection: string[], question?: string, since?: string) =>
+    json<HandoffPackage>(`${p(project)}/handoff`, { sel: selection.join(","), pergunta: question || undefined, desde: since }),
+  /** Nó ou relação com natureza, leitura da validade e sugestão de tipo calculadas na leitura. */
+  item: (project: string, id: string) => json<ItemDetails>(`${p(project)}/items/${enc(id)}`),
   neighbors: (project: string, id: string, depth = 1) => json<Neighborhood>(`${p(project)}/nodes/${enc(id)}/neighbors`, { depth }),
   search: (project: string, q: string, limit = 30, f: SearchFilters = {}) => json<SearchHit[]>(`${p(project)}/search`, searchQuery(q, limit, f)),
   /** Busca unificada com envelope (total, termos ausentes, resultado parcial): `mode=auto`, no limite de 200 da rota. */
@@ -1527,6 +1766,9 @@ export const api = {
     return taskReport("data" in r ? r.data : r);
   },
   taskMarkdown: (project: string, id: string, base?: string) => text(`${p(project)}/tasks/${enc(id)}.md`, { base }),
+  pendingChanges: (project: string) => json<ChangeReview[]>(`${p(project)}/change-reviews`),
+  taskScope: (project: string, id: string) => json<WorkScope>(`${p(project)}/tasks/${enc(id)}/scope`),
+  references: (project: string, id: string, kind?: ReferenceKind) => json<References>(`${p(project)}/references`, { id, kind }),
   changes: async (project: string) => (await json<unknown[]>(`${p(project)}/changes`)).map(changeEntry),
   change: async (project: string, id: string, revision?: number) => changeView(await json<unknown>(`${p(project)}/changes/${enc(id)}`, { revision })),
   changeNext: (project: string, id: string) => json<ChangeNext>(`${p(project)}/changes/${enc(id)}/next`),
@@ -1534,7 +1776,7 @@ export const api = {
   specs: async (project: string) => specIndex(await json<unknown>(`${p(project)}/specs`)),
   spec: async (project: string, capability: string) => specView(await json<unknown>(`${p(project)}/specs/${capability.split("/").map(enc).join("/")}`)),
   canvasMarkdown: (project: string, id: string, opts: { section?: string; base?: string } = {}) =>
-    text(`${p(project)}/canvas/${enc(id)}.md`, opts),
+    text(`${p(project)}/canvas/${enc(id)}.md`, { ...opts, lang: browserLocale() }),
   source: async (project: string, item: string, index: number) => {
     const r = await json<Record<string, unknown>>(`${p(project)}/source`, { item, index });
     // nomes do Python (`fonte.json`) aceitos enquanto a rota não fixa os campos em inglês
@@ -1569,6 +1811,7 @@ export const api = {
       por: f.by,
       natureza: f.nature,
       operacao: f.operation,
+      objeto: f.object,
     }),
 
   // painel de configuração (servidor do `baak config panel`, com token da sessão)

@@ -503,8 +503,12 @@ function usable(idx: GraphIndex, e: Edge, includeObsolete: boolean): boolean {
   const b = idx.nodes.get(e.to);
   if (!a || !b) return false;
   if (!includeObsolete && (idx.status.get(a.id) === "obsolete" || idx.status.get(b.id) === "obsolete")) return false;
+  // grafo-conhecimento/confianca#validade: o que valia até uma data passada fica fora do impacto atual, como no motor
+  if (ended(e.validade) || ended(a.validade) || ended(b.validade)) return false;
   return e.from !== e.to;
 }
+
+const ended = (v?: { ate?: string }) => !!v?.ate && +new Date(v.ate) <= Date.now();
 
 export type Direction = "impactados" | "dependencias";
 

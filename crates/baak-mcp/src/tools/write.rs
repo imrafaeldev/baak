@@ -19,13 +19,13 @@ pub fn tools() -> Vec<Value> {
         tool(
             "baak_update_node",
             "Updates a node. Content changes count as a 'changed' review and make dependents suspect; domain/aliases alone do not.",
-            write_props(json!({"id": {"type": "string"}, "title": {"type": "string"}, "summary": {"type": "string"}, "details": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}, "removeTags": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": source}, "removeSources": {"type": "array", "items": source}, "domain": {"type": "string"}, "removeDomain": {"type": "boolean"}, "aliases": {"type": "array", "items": {"type": "string"}}, "removeAliases": {"type": "array", "items": {"type": "string"}}, "distinctFrom": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"}})),
+            write_props(json!({"id": {"type": "string"}, "title": {"type": "string"}, "summary": {"type": "string"}, "details": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}, "removeTags": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": source}, "removeSources": {"type": "array", "items": source}, "domain": {"type": "string"}, "removeDomain": {"type": "boolean"}, "aliases": {"type": "array", "items": {"type": "string"}}, "removeAliases": {"type": "array", "items": {"type": "string"}}, "distinctFrom": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"}, "validity": {"type": "object", "description": "when it holds: {since?, until?, condition?} (ISO dates); needs note", "properties": {"since": {"type": "string"}, "until": {"type": "string"}, "condition": {"type": "string"}}, "additionalProperties": false}, "removeValidity": {"type": "boolean"}})),
             &["id"],
         ),
         tool(
             "baak_link",
             "Creates or updates an edge from → to. 'description' must say why and how they relate.",
-            write_props(json!({"from": {"type": "string"}, "type": {"type": "string"}, "to": {"type": "string"}, "description": {"type": "string"}, "proximity": {"type": "number", "minimum": 0, "maximum": 1}, "sources": {"type": "array", "items": source}, "note": {"type": "string"}})),
+            write_props(json!({"from": {"type": "string"}, "type": {"type": "string"}, "to": {"type": "string"}, "description": {"type": "string"}, "proximity": {"type": "number", "minimum": 0, "maximum": 1}, "sources": {"type": "array", "items": source}, "note": {"type": "string"}, "validity": {"type": "object", "description": "when it holds: {since?, until?, condition?} (ISO dates); needs note", "properties": {"since": {"type": "string"}, "until": {"type": "string"}, "condition": {"type": "string"}}, "additionalProperties": false}})),
             &["from", "type", "to", "description"],
         ),
         tool(

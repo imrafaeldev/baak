@@ -4,6 +4,8 @@ import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common"
 import { fetchReviewable, ReviewHandoff, type Reviewable } from "../components/ReviewHandoff";
 import { Async, Empty, List, ScreenHeader, TabPanel, Tabs } from "../components/ui";
 import { invalidate, useApi, useQuery } from "../data";
+import { WorkFocusNotice } from "../components/WorkBar";
+import { useWorkFocus } from "../workScope";
 import { ago, clock, day, localZone, natureLabel, operationLabel, statusLabel, T, when } from "../i18n";
 import { href, nodeHref, setParams, useUrlNumber, useUrlParam } from "../router";
 
@@ -162,8 +164,13 @@ export function JournalView({ project }: { project: string }) {
   const truncated = (entries.data?.length ?? 0) > limit;
   const ops = useMemo(() => [...new Set(loaded.map((e) => e.operation))].sort(), [loaded]);
   const tasks = useMemo(() => [...new Set(loaded.map((e) => e.task).filter(Boolean) as string[])].sort(), [loaded]);
+  // foco no Trabalho ativo: sem tarefa escolhida no filtro, o Diário mostra só as entradas do Trabalho
+  const focus = useWorkFocus(project);
+  const focusTask = focus?.scope && !focus.all && !task ? focus.work : "";
+  const byTask = task || focusTask;
+  const ofWork = focusTask ? loaded.filter((e) => e.task === focusTask).length : loaded.length;
   const filtered = !!(operation || task);
-  const shown = loaded.filter((e) => (!operation || e.operation === operation) && (!task || e.task === task));
+  const shown = loaded.filter((e) => (!operation || e.operation === operation) && (!byTask || e.task === byTask));
   const J = T.journal;
   return (
     <div className="pagina">
@@ -177,6 +184,7 @@ export function JournalView({ project }: { project: string }) {
         }
       />
       <p className="muted">{J.review}</p>
+      {focus && !task && entries.data && <WorkFocusNotice focus={focus} screen="diario" kept={ofWork} left={loaded.length - ofWork} />}
       <div className="filtros-linha">
         <label>
           {T.journal.period}{" "}

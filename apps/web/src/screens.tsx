@@ -71,7 +71,7 @@ function frugal() {
 
 /**
  * Pré-carga do Grafo e do Canvas (PERF-01) sem pesar na entrada: a entrada fria nunca pede os pedaços. Eles vêm
- * 1. por intenção: ponteiro, foco ou toque num link para o Grafo/Canvas ou no grupo Explorar (`data-preload`),
+ * 1. por intenção: ponteiro, foco ou toque num link para o Grafo/Canvas ou no grupo Conhecimento (`data-preload`),
  *    mesmo com economia de dados, porque a pessoa está a um clique de abrir;
  * 2. por ociosidade: depois do `load`, sem resposta da API a caminho (a tela atual primeiro) e com o navegador ocioso
  *    (`requestIdleCallback`, ou um intervalo onde não houver). Nunca com economia de dados ou em 2G.
@@ -181,11 +181,28 @@ export interface NavGroup {
   mobileExtra?: string[];
 }
 
-/** Menu do projeto, na ordem da barra: ids de tela (links) e grupos. */
+/**
+ * Menu do projeto por intenção (visualizador/navegacao#menu-por-intencao), na ordem da barra: o que estou fazendo
+ * (Trabalho), o que já sei (Conhecimento), o que vale (Requisitos) e o que aconteceu (Atividade). A ordem segue a
+ * jornada medida em `tests/governanca.mjs` (retomar → saber → conferir → acompanhar). Buscar fica de fora dos grupos,
+ * global como a barra do Trabalho ativo. Um grupo de uma tela só vira link direto com o nome do grupo. As rotas não
+ * mudam: só o caminho até elas.
+ */
 export const PROJECT_MENU: (string | NavGroup)[] = [
   "home",
-  { id: "nav-explore", label: T.nav.explore, icon: "rede", screens: ["graph", "canvas"], mobileLink: "graph" },
+  { id: "nav-work", label: T.nav.work, icon: "confere", screens: ["tasks", "changes", "roadmap"] },
+  { id: "nav-knowledge", label: T.nav.knowledge, icon: "rede", screens: ["graph", "canvas"] },
+  { id: "nav-requirements", label: T.nav.requirements, icon: "camadas", screens: ["specs"] },
+  { id: "nav-activity", label: T.nav.activity, icon: "relogio", screens: ["pending", "journal"] },
   "search",
-  { id: "nav-work", label: T.nav.work, icon: "confere", screens: ["tasks", "changes", "specs", "roadmap"] },
-  { id: "nav-more", label: T.nav.more, icon: "reticencias", screens: ["pending", "journal"], mobileExtra: ["canvas"] },
 ];
+
+/** O grupo do menu onde a tela fica (para links antigos: a tela abre e o grupo aparece selecionado). */
+export function menuGroupOf(view: string): string | undefined {
+  for (const entry of PROJECT_MENU) {
+    if (typeof entry === "string") {
+      if (entry === view) return entry;
+    } else if (entry.screens.includes(view)) return entry.id;
+  }
+  return undefined;
+}

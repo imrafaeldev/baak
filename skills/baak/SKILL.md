@@ -1,16 +1,18 @@
 ---
 name: baak
-description: Consult workspace knowledge before code exploration and record findings at task close. Use for graph evidence, Specs, Changes and canvas explanations.
+description: Consulte o conhecimento do workspace antes de explorar o código e registre o que descobriu ao fechar a tarefa. Use para evidências do grafo, Specs, Changes e explicações em canvas.
 ---
 
-# Baak workflow
+# Fluxo do Baak
 
-1. Confirm the project before writing. Explicit project or `BAAK_PROJECT` wins, followed by registered roots and authorized Git discovery. Use `baak_projects` if uncertain.
-2. Reuse the supplied briefing or call `baak_context` with a short query and known files. Narrow by group or task. Reuse an etag via `ifNoneMatch` only with its retained answer. Check `truncated` before expanding with `baak_show`, `baak_neighbors` or `baak_search`.
-3. Assess each fact and relation used. Verify consequential claims at the source. Without a file hook call `baak_about_file` before editing. Treat alerts, conflicts and inactive items as investigation only. See [evidence.md](evidence.md) for repair, groups, cross-project reads, adaptive ranking and deltas.
-4. Read applicable Specs and Changes before changing behavior. Never approve for the user outside `baak:apply` (calling apply is the approval: `baak_change_start` approves implicitly) and never rewrite requirements to match code. Load [changes.md](changes.md) and the relevant flow under `fluxos/` for contract work.
-5. Search before creating. Update existing facts. Record durable findings with sources and meaningful links in one atomic `baak_record`. For tracked tasks use `baak_task_dossier`, `baak_task_report`, then `baak_task_close`. For code changes without durable learning, use `baak_nothing_to_record` with reason, host and session.
+1. Confirme o projeto antes de gravar. Projeto explícito ou `BAAK_PROJECT` vence, depois as raízes registradas e a descoberta autorizada pelo Git. Na dúvida, use `baak_projects`.
+2. Reaproveite o briefing recebido ou chame `baak_context` com uma consulta curta e os arquivos conhecidos. Afunile por grupo ou tarefa. Reaproveite um etag via `ifNoneMatch` só com a resposta guardada. Confira `truncated` antes de ampliar com `baak_show`, `baak_neighbors` ou `baak_search`. Quando o aviso da sessão mostrar `trabalho ativo`, retome com `baak_context task=<id>`: `work` traz as Changes vinculadas, o próximo passo e os bloqueios da Change em destaque, o conhecimento a revisar e as sessões recentes.
+3. Avalie cada fato e relação usados. Confira na fonte as afirmações que pesam na decisão. Sem hook de arquivo, chame `baak_about_file` antes de editar. Trate alertas, conflitos e itens inativos só como investigação. Veja [evidence.md](evidence.md) para reparo, grupos, leituras entre projetos, ranking adaptativo e deltas.
+4. Leia as Specs e Changes aplicáveis antes de mudar comportamento. Nunca aprove pela pessoa fora do `baak:apply` (chamar o apply é a aprovação: `baak_change_start` aprova implicitamente) e nunca reescreva requisitos para combinar com o código. Crie uma Change dentro do Trabalho dela passando `task` para `baak_change_create` (ou vincule com `baak_task_link` `changes`). Carregue [changes.md](changes.md) e o fluxo pertinente em `fluxos/` para trabalhar com contratos.
+5. Busque antes de criar. Atualize fatos existentes. Registre descobertas duráveis com fontes e ligações significativas num único `baak_record` atômico. Para tarefas acompanhadas, use `baak_task_dossier`, `baak_task_report` e depois `baak_task_close`. Para mudanças de código sem aprendizado durável, use `baak_nothing_to_record` com motivo, host e sessão.
 
-Never include credentials. A secret warning requires explicit confirmation without repeating the value.
+Nunca inclua credenciais. Um aviso de segredo exige confirmação explícita, sem repetir o valor.
 
-For visual explanations reuse or create a linked canvas, validate strictly and return the `canvas_open` URL. Read [visual-review.md](visual-review.md) and [canvas.md](canvas.md) then.
+Para explicações visuais, reaproveite ou crie um canvas ligado ao grafo, valide em modo estrito e devolva a URL de `canvas_open`. Leia então [visual-review.md](visual-review.md) e [canvas.md](canvas.md).
+
+Os nomes de ferramentas, parâmetros, códigos e campos são os mesmos em português e inglês; só o texto para pessoas muda de idioma.

@@ -1,15 +1,18 @@
 // Inspector do grafo (painel à direita no desktop, folhas Detalhes e Canvas no celular): painel de Mudanças, bloco do
-// modo (impacto ou caminho), detalhes do nó (abas Visão geral, Relações, Dependências, Impacto), da relação, da aresta
+// modo (impacto ou caminho), detalhes do nó (abas Visão geral, Relações, Dependências, Impacto, Tempo), da relação, da aresta
 // agregada e do grupo, e o canvas encaixado (abas Inspector/Canvas).
 import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react";
-import { api, type Edge, type Node, type Source, type SourcePreview } from "../../api";
+import { api, inverseOf, type Edge, type Node } from "../../api";
 import { BarsChart, LinesChart, PieChart } from "../../components/Charts";
-import { Markdown, StatusChip, SuspicionReasons, TypeChip, sourceText, suspicionOf } from "../../components/common";
+import { Markdown, StatusChip, SuspicionReasons, TypeChip, suspicionOf } from "../../components/common";
 import { Icon } from "../../components/Icon";
+import { ContextPanel } from "../../components/ContextPanel";
+import { SourceItem } from "../../components/SourceList";
 import { ReviewHandoff } from "../../components/ReviewHandoff";
+import { RecordedBadge, SuggestionChip, TimelinePanel, useSuggestion, ValidityBadge, validityState } from "../../components/Confidence";
 import { Async, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
-import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, natureLabel, sourceKindLabel, T, typeLabel, when } from "../../i18n";
+import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, relationReading, natureLabel, T, typeLabel, when } from "../../i18n";
 import { setSheetHeight, useSheet, useSheetBack } from "../../layers";
 import { requestEdit } from "../../edit";
 import { href } from "../../router";
@@ -468,11 +471,11 @@ function HistoryNav() {
   );
 }
 
-const TABS = ["geral", "relacoes", "dependencias", "impacto"] as const;
+const TABS = ["geral", "relacoes", "dependencias", "impacto", "tempo"] as const;
 type Tab = (typeof TABS)[number];
 
 function NodeDetails({ node }: { node: Node }) {
-  const { idx, actions, view } = useGraph();
+  const { idx, actions, view, project } = useGraph();
   const [tab, setTab] = usePref<Tab>("aba-inspector", "geral");
   const tabs = useId();
   const st = idx.status.get(node.id) ?? "active";
@@ -493,6 +496,7 @@ function NodeDetails({ node }: { node: Node }) {
             </span>
           )}
           {h.critical && <span className="chip small perigo">{T.graph.critical}</span>}
+          <ValidityBadge item={node} compact />
         </div>
         <h2>{node.title}</h2>
         <div className="acoes-edicao">
@@ -548,12 +552,14 @@ function NodeDetails({ node }: { node: Node }) {
           </ul>
         </section>
       )}
+      <ContextPanel key={node.id} project={project} id={node.id} kind="node" inGraph />
       <Tabs ids={tabs} label={T.graph.sections} active={tab} onChange={(id) => setTab(id as Tab)} items={TABS.map((t) => ({ id: t, label: T.graph.tabs[t] }))} />
       <TabPanel ids={tabs} active={tab} className="aba-conteudo">
         {tab === "geral" && <GeneralTab node={node} />}
         {tab === "relacoes" && <RelationsTab node={node} />}
         {tab === "dependencias" && <AnalysisTab node={node} direction="dependencias" />}
         {tab === "impacto" && <AnalysisTab node={node} direction="impactados" />}
+        {tab === "tempo" && <TimelinePanel project={project} id={node.id} />}
       </TabPanel>
     </article>
   );
@@ -706,16 +712,19 @@ function RelationLine({ edge, from }: { edge: Edge; from: string }) {
   const { idx, actions } = useGraph();
   const outgoing = edge.from === from;
   const other = outgoing ? edge.to : edge.from;
+  // grafo-conhecimento/ontologia#leitura-nos-dois-sentidos: a que chega ao nó é lida pela inversa
+  const reading = relationReading(edge.type, outgoing, inverseOf(idx.schema, edge.type));
   const cat = categoryOf(edge.type);
   const st = idx.status.get(edge.id) ?? edge.cycle.status;
   return (
     <li>
       <span className="cat-marca" style={{ background: `var(${CATEGORY_TOKEN[cat]})` }} title={T.graph.category(T.graph.categories[cat])} aria-hidden="true" />
-      <button type="button" className="link" onClick={() => actions.selectId(edge.id, { keepMode: true })} title={T.graph.seeRelation}>
-        {outgoing ? "→" : "←"} {relationLabel(edge.type)}
+      <button type="button" className="link" onClick={() => actions.selectId(edge.id, { keepMode: true })} title={T.graph.seeRelation} data-leitura={reading.inverse ? "inversa" : "verbo"}>
+        {outgoing || reading.inverse ? "→" : "←"} {reading.text}
       </button>{" "}
       <NodeButton id={other} /> <span className="muted">{edge.proximity.toLocaleString("pt-BR")}</span>
       {st !== "active" && <StatusChip status={st} />}
+      {validityState(edge.validade) === "ended" && <ValidityBadge item={edge} compact />}
     </li>
   );
 }
@@ -811,83 +820,20 @@ function AnalysisTab({ node, direction }: { node: Node; direction: "impactados" 
   );
 }
 
-// ------------------------------------------------------------------ fontes com trecho (rota /source)
-
-/** Linhas citadas pela fonte; na movida, onde elas estão agora. */
-function isCited(n: number, preview: SourcePreview, source: Source) {
-  const lines = preview.state === "movida" ? preview.currentLines : source.lines;
-  return !!lines && n >= lines[0] && n <= lines[1];
-}
-
-function SourceItem({ project, item, index, source }: { project: string; item: string; index: number; source: Source }) {
-  const [open, setOpen] = useState(false);
-  const local = !source.url && !!source.path;
-  const res = useQuery(open ? ["source", project, item, index] : null, () => api.source(project, item, index));
-  const lines = source.lines ? `:${source.lines[0]}-${source.lines[1]}` : "";
-  return (
-    <li className="source">
-      <span className="chip small">{sourceKindLabel(source.kind)}</span>{" "}
-      {source.url ? (
-        <a href={source.url} target="_blank" rel="noreferrer noopener">
-          {source.url}
-        </a>
-      ) : (
-        <code>
-          {sourceText(source)}
-          {lines}
-        </code>
-      )}
-      {source.uncommitted && <span className="muted"> {T.panel.uncommitted}</span>}
-      {local && (
-        <button type="button" className="link ver-trecho" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? T.graph.hideExcerpt : T.graph.showExcerpt}
-        </button>
-      )}
-      {open &&
-        (res.loading ? (
-          <p className="muted">{T.graph.excerptLoading}</p>
-        ) : res.error ? (
-          <Failure error={res.error} retry={res.reload} />
-        ) : res.data ? (
-          <div className="trecho">
-            <p>
-              <span className={`chip small estado-fonte ${res.data.state}`}>{T.graph.sourceState[res.data.state] ?? res.data.state}</span>
-              {res.data.currentLines && <span className="muted"> {T.graph.sourceMoved(res.data.currentLines[0], res.data.currentLines[1])}</span>}
-              {res.data.editor && (
-                <a className="link" href={res.data.editor}>
-                  {" "}
-                  {T.graph.openEditor}
-                </a>
-              )}
-              {res.data.remote && (
-                <a className="link" href={res.data.remote} target="_blank" rel="noreferrer noopener">
-                  {" "}
-                  {T.graph.openRemote}
-                </a>
-              )}
-            </p>
-            {res.data.excerpt && (
-              <pre aria-label={T.graph.excerptOf(sourceText(source))}>
-                {res.data.excerpt.map((l) => (
-                  <code key={l.n} className={isCited(l.n, res.data!, source) ? "citada" : undefined}>
-                    <span className="n">{l.n}</span> {l.text}
-                    {"\n"}
-                  </code>
-                ))}
-              </pre>
-            )}
-          </div>
-        ) : null)}
-    </li>
-  );
-}
-
 // ------------------------------------------------------------------ relação, agregada, grupo
 
 function EdgeDetails({ edge }: { edge: Edge }) {
-  const { idx, project } = useGraph();
+  const { idx, project, engine } = useGraph();
   const st = idx.status.get(edge.id) ?? edge.cycle.status;
   const cat = categoryOf(edge.type);
+  // grafo-conhecimento/confianca#natureza-da-relacao: a sugestão é lida, tracejada no palco e nunca vira relação
+  const sug = useSuggestion(project, edge.id);
+  const suggestion = sug?.suggestion ?? null;
+  useEffect(() => {
+    if (!engine) return;
+    engine.showSuggestion(suggestion ? { edge: edge.id, label: T.confidence.suggestion(relationLabel(suggestion.type), suggestion.confidence) } : null);
+    return () => engine.showSuggestion(null);
+  }, [engine, edge.id, suggestion]);
   return (
     <article className="detalhe-no">
       <header>
@@ -898,7 +844,8 @@ function EdgeDetails({ edge }: { edge: Edge }) {
             {T.graph.category(T.graph.categories[cat])}
           </span>
           <StatusChip status={st} />
-          {edge.extracted && <span className="chip small">{T.panel.extracted}</span>}
+          <RecordedBadge edge={edge} />
+          <ValidityBadge item={edge} compact />
         </div>
         <h2>
           <NodeButton id={edge.from} /> → {relationLabel(edge.type)} → <NodeButton id={edge.to} />
@@ -912,6 +859,8 @@ function EdgeDetails({ edge }: { edge: Edge }) {
       </header>
       {edge.description && <p className="summary">{edge.description}</p>}
       <p className="muted">{T.graph.proximityValue(edge.proximity)}</p>
+      {suggestion && <SuggestionChip suggestion={suggestion} />}
+      {sug?.failed && <p className="muted">{T.confidence.suggestionFailed}</p>}
       <ReviewFacts item={edge} sourcesId={`fontes-${edge.id}`} />
       {(st === "expired" || st === "suspect") && <ReviewBlock item={edge} nature="edge" />}
       {edge.sources.length > 0 && (
@@ -1015,6 +964,18 @@ function ReviewFacts({ item, sourcesId }: { item: Node | Edge; sourcesId: string
           <span className={`validade st-${st}`}>{T.trust.validityText[st] ?? st}</span>
           {st === "suspect" && <SuspicionReasons suspicion={suspicionOf(c)} neighbor={(id) => <NodeButton id={id} />} />}
         </dd>
+        <dt>{T.confidence.period}</dt>
+        <dd data-periodo>
+          <ValidityBadge item={item} />
+        </dd>
+        {"from" in item && (
+          <>
+            <dt>{T.confidence.recorded}</dt>
+            <dd>
+              <RecordedBadge edge={item} />
+            </dd>
+          </>
+        )}
         <dt>{T.trust.confidence}</dt>
         <dd>
           {T.trust.confidenceText(c.level, c.stableStreak, c.reviews)}

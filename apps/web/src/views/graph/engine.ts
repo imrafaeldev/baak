@@ -514,6 +514,22 @@ export class GraphEngine {
         },
       },
       { selector: "edge.temporaria", style: { opacity: 0, events: "no" } },
+      // grafo-conhecimento/confianca#natureza-da-relacao: a sugestão de tipo é desenhada à parte, tracejada e rotulada
+      {
+        selector: "edge.sugestao",
+        style: {
+          "line-style": "dashed",
+          "line-dash-pattern": [6, 4],
+          "line-color": T.text2,
+          "target-arrow-color": T.text2,
+          "target-arrow-shape": "triangle",
+          width: 1.5,
+          opacity: 0.9,
+          label: "data(label)",
+          "z-index": 11,
+          events: "no",
+        },
+      },
       { selector: "edge.rot-tipo", style: { label: "data(typeLabel)" } },
       {
         selector: "edge.agregada",
@@ -607,6 +623,8 @@ export class GraphEngine {
         style: { "outline-width": 2.5, "outline-color": T.est.canvas, "outline-style": "dashed", "outline-offset": 6, "outline-opacity": 1 },
       },
       { selector: "node.canvas-no.forcado", style: { "outline-style": "dotted" } },
+      // foco no Trabalho ativo: um halo discreto, para não competir com a seleção nem com o canvas aberto
+      { selector: "node.trabalho-no", style: { "underlay-color": T.violet, "underlay-opacity": 0.22, "underlay-padding": 7 } },
       {
         selector: "node.risco-lente.forcado, node.risco-lente.canvas-no",
         style: { "underlay-color": "data(riskColor)", "underlay-opacity": 0.35, "underlay-padding": 7 },
@@ -828,6 +846,7 @@ export class GraphEngine {
         }
       });
     });
+    this.drawSuggestion();
   }
 
   // -------------------------------------------------------------- layout
@@ -1290,6 +1309,28 @@ export class GraphEngine {
     return { first, densest };
   }
 
+  // -------------------------------------------------------------- sugestão de tipo
+
+  private suggestion: { edge: string; label: string } | null = null;
+
+  /** Mostra (ou tira, com `null`) a sugestão de tipo da relação selecionada; ela não é um elemento do grafo. */
+  showSuggestion(s: { edge: string; label: string } | null) {
+    this.suggestion = s;
+    this.drawSuggestion();
+  }
+
+  private drawSuggestion() {
+    const cy = this.cy;
+    cy.remove(cy.edges(".sugestao"));
+    const s = this.suggestion;
+    const edge = s ? cy.getElementById(s.edge) : cy.collection();
+    const box = cy.container();
+    // legível fora do canvas (testes e diagnóstico): qual sugestão está desenhada
+    if (box) box.dataset.sugestao = s && edge.length ? s.label : "";
+    if (!s || !edge.length || !edge.isEdge()) return;
+    cy.add({ group: "edges", data: { id: `__sug__:${s.edge}`, source: edge.source().id(), target: edge.target().id(), label: s.label }, classes: "sugestao" });
+  }
+
   // -------------------------------------------------------------- classes de estado
 
   private diffClass(name: string, ids: Set<string>) {
@@ -1311,6 +1352,12 @@ export class GraphEngine {
       const fade = keep ? cy.elements().filter((e) => !keep.has(e.id()) && !(e.isNode() && (e as NodeSingular).isParent())) : cy.collection();
       cy.elements(".esmaecido").not(fade).removeClass("esmaecido");
       fade.not(".esmaecido").addClass("esmaecido");
+      // contagens legíveis fora do canvas (testes e diagnóstico): nós esmaecidos e destacados pelo Trabalho
+      const box = cy.container();
+      if (box) {
+        box.dataset.esmaecidos = String(cy.nodes(".esmaecido").length);
+        box.dataset.trabalho = String(cy.nodes(".trabalho-no").length);
+      }
       cy.elements(":selected").forEach((e) => {
         if (e.id() !== selected) e.unselect();
       });
@@ -1376,6 +1423,7 @@ export class GraphEngine {
       n.hasClass("impacto-direto") ||
       n.hasClass("hover") ||
       n.hasClass("canvas-no") ||
+      n.hasClass("trabalho-no") ||
       n.hasClass("forcado") ||
       ((n.hasClass("viz-saida") || n.hasClass("viz-entrada")) && z >= 0.5) ||
       (n.hasClass("impacto-transitivo") && z >= 0.7);

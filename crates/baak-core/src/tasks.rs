@@ -826,6 +826,9 @@ pub struct LinkRequest {
     pub canvases: Vec<String>,
     #[serde(default)]
     pub specs: Vec<String>,
+    /// Changes of the same project that carry out this task's work (kept in the record's `extra.changes`).
+    #[serde(default)]
+    pub changes: Vec<String>,
     #[serde(default)]
     pub remove: Option<Box<LinkRequest>>,
 }
@@ -841,6 +844,8 @@ pub struct LinkPlan {
     pub remove_canvases: Vec<String>,
     pub add_specs: Vec<String>,
     pub remove_specs: Vec<String>,
+    pub add_changes: Vec<String>,
+    pub remove_changes: Vec<String>,
     /// Requested items already in the wanted state.
     pub unchanged: Vec<String>,
 }
@@ -852,6 +857,7 @@ pub fn plan_link(
     task: &str,
     req: &LinkRequest,
     known_specs: Option<&[String]>,
+    known_changes: &[String],
 ) -> std::result::Result<LinkPlan, Vec<BaakError>> {
     let (tid, tag) = task_id(task).map_err(|e| vec![e])?;
     let mut errors = Vec::new();
@@ -954,10 +960,101 @@ pub fn plan_link(
             }
         }
     }
+    let current_changes = linked_changes(graph, &tid);
+    for (field, list, adding) in [
+        ("changes", &req.changes, true),
+        ("remove.changes", &remove.changes, false),
+    ] {
+        for (i, id) in list.iter().enumerate() {
+            let at = format!("{field}[{i}]");
+            if !seen.insert(("m", id.clone())) {
+                errors.push(BaakError::invalid(format!("{id} appears twice")).at(at));
+                continue;
+            }
+            if adding && !known_changes.contains(id) {
+                errors.push(
+                    BaakError::not_found(format!("unknown Change: {id}"))
+                        .at(at)
+                        .hint("list them with baak_change_list"),
+                );
+                continue;
+            }
+            let has = current_changes.contains(id);
+            match (adding, has) {
+                (true, false) => plan.add_changes.push(id.clone()),
+                (false, true) => plan.remove_changes.push(id.clone()),
+                _ => plan.unchanged.push(id.clone()),
+            }
+        }
+    }
     if errors.is_empty() {
         Ok(plan)
     } else {
         Err(errors)
+    }
+}
+
+/// Changes linked to a task record (`extra.changes`), in link order.
+pub fn linked_changes(graph: &Graph, task: &str) -> Vec<String> {
+    graph
+        .tasks
+        .get(task)
+        .map(|t| str_list(t.extra.get("changes")))
+        .unwrap_or_default()
+}
+
+/// Task records that link the Change `change`, sorted by id.
+pub fn tasks_linking_change(graph: &Graph, change: &str) -> Vec<String> {
+    graph
+        .tasks
+        .iter()
+        .filter(|(_, t)| str_list(t.extra.get("changes")).iter().any(|c| c == change))
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+fn str_list(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Adds `change` to the record of `task` (opening the record when missing); `false` when already linked.
+pub fn link_change(
+    graph: &mut Graph,
+    task: &str,
+    change: &str,
+    actor: &Actor,
+    now: Timestamp,
+) -> Result<bool> {
+    let (tid, _) = task_id(task)?;
+    let t = graph
+        .tasks
+        .entry(tid.clone())
+        .or_insert_with(|| new_record(&tid, actor, now));
+    let mut changes = str_list(t.extra.get("changes"));
+    if changes.iter().any(|c| c == change) {
+        return Ok(false);
+    }
+    changes.push(change.to_string());
+    t.extra.insert("changes".into(), json!(changes));
+    Ok(true)
+}
+
+fn new_record(id: &str, actor: &Actor, now: Timestamp) -> Task {
+    Task {
+        id: id.to_string(),
+        state: TaskState::Open,
+        opened_at: now,
+        opened_by: actor.by.clone(),
+        session: actor.session.clone(),
+        syntheses: Vec::new(),
+        extra: Default::default(),
     }
 }
 
@@ -977,20 +1074,28 @@ pub fn apply_link(graph: &mut Graph, plan: &LinkPlan, ctx: &Ctx) {
     let touched = !plan.add_nodes.is_empty()
         || !plan.add_canvases.is_empty()
         || !plan.add_specs.is_empty()
-        || !plan.remove_specs.is_empty();
+        || !plan.remove_specs.is_empty()
+        || !plan.add_changes.is_empty()
+        || !plan.remove_changes.is_empty();
     if touched {
         let t = graph
             .tasks
             .entry(plan.task.clone())
-            .or_insert_with(|| Task {
-                id: plan.task.clone(),
-                state: TaskState::Open,
-                opened_at: ctx.now,
-                opened_by: ctx.actor.by.clone(),
-                session: ctx.actor.session.clone(),
-                syntheses: Vec::new(),
-                extra: Default::default(),
-            });
+            .or_insert_with(|| new_record(&plan.task, &ctx.actor, ctx.now));
+        if !plan.add_changes.is_empty() || !plan.remove_changes.is_empty() {
+            let mut changes = str_list(t.extra.get("changes"));
+            changes.retain(|c| !plan.remove_changes.contains(c));
+            for c in &plan.add_changes {
+                if !changes.contains(c) {
+                    changes.push(c.clone());
+                }
+            }
+            if changes.is_empty() {
+                t.extra.remove("changes");
+            } else {
+                t.extra.insert("changes".into(), json!(changes));
+            }
+        }
         if !plan.add_specs.is_empty() || !plan.remove_specs.is_empty() {
             let mut specs: Vec<String> = t
                 .extra

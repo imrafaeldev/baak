@@ -47,7 +47,7 @@ export async function checkJournal(browser, origin, project, baak, db) {
     await button("Nova edição").click();
     for (const [entity, id, label, effect] of [
       ["canvases", "canvas-de-teste", "Remover Canvas", "suas revisões serão removidos"],
-      ["tasks", "offline-test", "Fechar tarefa", "mantendo seu dossiê"],
+      ["tasks", "offline-test", "Fechar Trabalho", "mantendo seu dossiê"],
       ["changes", "change-de-teste", "Cancelar Change", "mantendo seu histórico"],
     ]) {
       await editor.getByLabel("Entidade").selectOption(entity);
@@ -72,11 +72,16 @@ export async function checkJournal(browser, origin, project, baak, db) {
     await button("Fechar").click();
     seed(["canvas", "remove", "canvas-de-teste", "--revision", "1"]);
     await page.route((url) => url.pathname === `/api/projects/${project}/journal`, async (route) => {
-      const response = await route.fetch();
-      const entries = await response.json();
-      const at = new Date().toISOString();
-      entries.push({ at, operation: "create", id: "entrada-sem-destino", nature: "metric" });
-      await route.fulfill({ response, json: entries });
+      // a late refresh can still be in flight when the context closes: its disposed response is not a failure
+      try {
+        const response = await route.fetch();
+        const entries = await response.json();
+        const at = new Date().toISOString();
+        entries.push({ at, operation: "create", id: "entrada-sem-destino", nature: "metric" });
+        await route.fulfill({ response, json: entries });
+      } catch (error) {
+        if (!/disposed|closed/i.test(String(error))) throw error;
+      }
     });
     await page.reload();
     await page.getByText("entrada-sem-destino", { exact: true }).waitFor();
@@ -84,6 +89,7 @@ export async function checkJournal(browser, origin, project, baak, db) {
     const removal = page.locator(".diario li").filter({ has: page.locator(".op-remove") });
     assert.equal(await removal.getByText("canvas-de-teste", { exact: true }).count(), 1);
     assert.equal(await removal.getByRole("link").count(), 0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     console.log("OK • destinos do Diário, retorno, eventos sem link e cancelamento sem enfileirar");
   } finally {
     await context.close();

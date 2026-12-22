@@ -20,17 +20,30 @@ use sha2::{Digest, Sha256};
 use crate::{Baak, Result};
 
 pub const ATTENTION_LIMIT: usize = 5;
-pub const REMINDER: &str = "baak flow: query before exploring (baak_context), confirm at the source whatever is expired or suspect, and record at the end (baak_record); nothing of value? declare baak_nothing_to_record.";
+/// The flow reminder that closes every briefing, in the language of the process.
+pub fn reminder() -> &'static str {
+    baak_core::locale::l(
+        "fluxo do baak: consulte antes de explorar (baak_context), confirme na fonte o que estiver vencido ou suspeito e registre ao final (baak_record); nada de valor? declare baak_nothing_to_record.",
+        "baak flow: query before exploring (baak_context), confirm at the source whatever is expired or suspect, and record at the end (baak_record); nothing of value? declare baak_nothing_to_record.",
+    )
+}
 const ABOUT_MAX_SOURCES: usize = 20;
 const ABOUT_SEEN_MAX: usize = 500;
 
 pub fn stop_reason(host: &str, session: &str) -> String {
-    format!(
+    baak_core::lf!(
+        "Esta sessão mudou arquivos e ainda não gravou nada no baak. Registre o conhecimento não trivial (com fontes e ligado a nós existentes, baak_record) ou declare o fim com baak_nothing_to_record (motivo obrigatório, host={host}, session={session}) e pare.",
         "This session changed files and has not written anything to the baak yet. Record the non-trivial knowledge (with sources and linked to existing nodes, baak_record) or declare the end with baak_nothing_to_record (reason required, host={host}, session={session}) and stop."
     )
 }
 
-pub const COMPACT: &str = "When summarizing, keep the baak ids cited (nodes, edges, canvases) and what is still to be recorded at the end of the task (baak_record, or baak_nothing_to_record if nothing of value).";
+/// What a compaction must keep, in the language of the process.
+pub fn compact() -> &'static str {
+    baak_core::locale::l(
+        "Ao resumir, mantenha os ids do baak citados (nós, arestas, canvases) e o que ainda falta registrar ao final da tarefa (baak_record, ou baak_nothing_to_record se não houver nada de valor).",
+        "When summarizing, keep the baak ids cited (nodes, edges, canvases) and what is still to be recorded at the end of the task (baak_record, or baak_nothing_to_record if nothing of value).",
+    )
+}
 
 pub fn hooks_enabled() -> bool {
     std::env::var("BAAK_HOOKS").map(|v| v != "0").unwrap_or(true)
@@ -188,11 +201,7 @@ fn repo_of_cwd(root: &Path, cwd: &Path) -> Option<String> {
     match parts.as_slice() {
         [] => None,
         [first, second, ..] if first == "shop-projects" => Some(second.clone()),
-        [first, ..]
-            if ["data", "docs", "knowledge", "scripts"].contains(&first.as_str()) =>
-        {
-            None
-        }
+        [first, ..] if ["data", "docs", "knowledge", "scripts"].contains(&first.as_str()) => None,
         [first, ..] => Some(first.clone()),
     }
 }
@@ -210,7 +219,7 @@ impl Baak {
     /// At most 15 lines: project, other projects, recent tasks, attention for the repository and the flow reminder.
     pub async fn briefing(&self, cwd: &Path, now: Timestamp) -> Result<String> {
         let project = self.project_for_dir(cwd).await?;
-        let mut lines = vec![format!("baak — project {project}")];
+        let mut lines = vec![baak_core::lf!("baak — projeto {project}", "baak — project {project}")];
         let others: Vec<String> = self
             .projects()
             .await?
@@ -219,7 +228,8 @@ impl Baak {
             .filter(|n| *n != project)
             .collect();
         if !others.is_empty() {
-            lines.push(format!(
+            lines.push(baak_core::lf!(
+                "outros projetos: {} (passe 'project' às ferramentas do baak)",
                 "other projects: {} (pass 'project' to the baak tools)",
                 others.join(", ")
             ));
@@ -242,7 +252,8 @@ impl Baak {
                 }
             }
             if !tasks.is_empty() {
-                lines.push(format!("tasks with activity (7 d): {}", tasks.join(", ")));
+                lines.push(baak_core::lf!("tarefas com atividade (7 d): {}", "tasks with activity (7 d): {}", tasks.join(", ")));
+                lines.extend(self.work_notice(&project, &tasks[0]).await?);
             }
             if let Ok(root) = self.root(&project).await
                 && let Some(repo) = repo_of_cwd(&root, cwd)
@@ -263,13 +274,84 @@ impl Baak {
                     }
                 }
                 if !ids.is_empty() {
-                    lines.push(format!("attention — {} expired/suspect items with sources in {repo}; confirm at the source:", ids.len()));
+                    lines.push(baak_core::lf!("atenção — {} itens vencidos/suspeitos com fontes em {repo}; confirme na fonte:", "attention — {} expired/suspect items with sources in {repo}; confirm at the source:", ids.len()));
                     lines.extend(ids.iter().take(ATTENTION_LIMIT).map(|i| format!("  - {i}")));
                 }
             }
         }
-        lines.push(REMINDER.to_string());
+        lines.push(reminder().to_string());
         Ok(lines.join("\n"))
+    }
+
+    /// Up to three lines about the Work item with the most recent activity: its Change in progress (or the latest
+    /// proposal), the next step with what blocks or is pending, and the viewer address with the Work item active.
+    /// Nothing when the task has no record and no Change (the notice stays as before).
+    async fn work_notice(&self, project: &str, task: &str) -> Result<Vec<String>> {
+        let Ok((id, _)) = baak_core::tasks::task_id(task) else {
+            return Ok(vec![]);
+        };
+        let (g, _) = self.graph(project).await?;
+        let Some(work) = self.work_state(project, &g, &id).await? else {
+            return Ok(vec![]);
+        };
+        let base = std::env::var("BAAK_APP_URL")
+            .ok()
+            .filter(|b| !b.trim().is_empty());
+        let base = base
+            .as_deref()
+            .unwrap_or(crate::viewer::DEFAULT_BASE)
+            .trim_end_matches('/');
+        let url = format!("{base}/{}", work["url"].as_str().unwrap_or_default());
+        let f = &work["featured"];
+        if f.is_null() {
+            return Ok(vec![baak_core::lf!("trabalho ativo: {id} — nenhuma Change aberta · {url}", "active work: {id} — no open Change · {url}")]);
+        }
+        let str_of = |v: &Value| v.as_str().unwrap_or_default().to_string();
+        let tasks = &f["tasks"];
+        let next = &f["next"];
+        let codes = |k: &str| -> Vec<String> {
+            next[k]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|b| str_of(&b["code"]))
+                .collect()
+        };
+        let blockers = codes("blockers");
+        let notes: Vec<String> = codes("notes")
+            .into_iter()
+            .filter(|c| c != "APROVACAO_AUSENTE")
+            .collect();
+        let step = if !blockers.is_empty() {
+            baak_core::lf!(
+                "{} bloqueado por {}",
+                "{} blocked by {}",
+                str_of(&next["action"]),
+                blockers.join(", ")
+            )
+        } else if !notes.is_empty() {
+            baak_core::lf!(
+                "{} (pendente: {})",
+                "{} (pending: {})",
+                str_of(&next["action"]),
+                notes.join(", ")
+            )
+        } else {
+            baak_core::lf!("{} (pronto)", "{} (ready)", str_of(&next["action"]))
+        };
+        Ok(vec![
+            baak_core::lf!(
+                "trabalho ativo: {id} — Change {} \"{}\" ({}, {}/{} tarefas)",
+                "active work: {id} — Change {} \"{}\" ({}, {}/{} tasks)",
+                str_of(&f["id"]),
+                str_of(&f["title"]),
+                str_of(&f["state"]),
+                tasks["completed"],
+                tasks["total"]
+            ),
+            baak_core::lf!("próximo: {step} · baak_context task={id} para o estado completo", "next: {step} · baak_context task={id} for the full state"),
+            baak_core::lf!("visualizador: {url}", "viewer: {url}"),
+        ])
     }
 
     /// Start (or compaction, which keeps the session state): records the start and returns the briefing.
@@ -374,7 +456,7 @@ impl Baak {
                         .await?
                         .as_deref(),
                 ),
-                "compact" => format(host, "compact", Some(COMPACT)),
+                "compact" => format(host, "compact", Some(compact())),
                 _ => neutral(host),
             })
         }
@@ -404,12 +486,10 @@ impl Baak {
         let (g, _) = self.evidence_graph(project).await?;
         let now = time::now();
         let matches = |s: &Source| -> bool {
-            s.is_local()
-                && s.path.is_some()
-                && {
-                    let path = sources::resolve(&root, s);
-                    path.canonicalize().unwrap_or(path) == abs
-                }
+            s.is_local() && s.path.is_some() && {
+                let path = sources::resolve(&root, s);
+                path.canonicalize().unwrap_or(path) == abs
+            }
         };
         let priority = |s: &Source| -> u8 {
             match (lines, s.lines) {
@@ -431,12 +511,14 @@ impl Baak {
                 return;
             }
             let p = hits.iter().map(|s| priority(s)).min().unwrap_or(0);
-            let confirm = status != "active" || hits.len() > ABOUT_MAX_SOURCES || hits.iter().take(ABOUT_MAX_SOURCES).any(|s| {
-                matches!(
-                    sources::verify(&root, s),
-                    SourceState::Changed | SourceState::Removed | SourceState::Unavailable
-                )
-            });
+            let confirm = status != "active"
+                || hits.len() > ABOUT_MAX_SOURCES
+                || hits.iter().take(ABOUT_MAX_SOURCES).any(|s| {
+                    matches!(
+                        sources::verify(&root, s),
+                        SourceState::Changed | SourceState::Removed | SourceState::Unavailable
+                    )
+                });
             let mut v = json!({"id": id, "nature": nature, "title": title, "status": status, "confirm": confirm});
             if let Some(sm) = summary {
                 v["summary"] = json!(sm);
@@ -514,16 +596,16 @@ impl Baak {
             if std::fs::write(&tmp, serde_json::to_string(&seen).unwrap_or_default()).is_ok() {
                 let _ = std::fs::rename(&tmp, &seen_path);
             }
-            let mut lines = vec![format!("baak about {path}:")];
+            let mut lines = vec![baak_core::lf!("baak sobre {path}:", "baak about {path}:")];
             for it in items.iter().take(10) {
                 if it["confirm"] == true {
-                    lines.push(format!("- {} [quarantined, verify source]", it["id"].as_str().unwrap_or_default()));
+                    lines.push(baak_core::lf!("- {} [em quarentena, confira a fonte]", "- {} [quarantined, verify source]", it["id"].as_str().unwrap_or_default()));
                     continue;
                 }
                 let text = it.get("summary").and_then(Value::as_str).filter(|s| !s.is_empty()).or_else(|| it["title"].as_str()).unwrap_or_default();
                 lines.push(format!("- {} [{}]: {text}", it["id"].as_str().unwrap_or_default(), it["status"].as_str().unwrap_or_default()));
             }
-            lines.push("See baak_about_file for sources and lines.".into());
+            lines.push(baak_core::locale::l("Veja baak_about_file para fontes e linhas.", "See baak_about_file for sources and lines.").into());
             let event = v.get("hook_event_name").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| if tool == "Read" { "PostToolUse".into() } else { "PreToolUse".into() });
             Ok(Some(json!({"hookSpecificOutput": {"hookEventName": event, "additionalContext": lines.join("\n")}}).to_string()))
         }
@@ -544,4 +626,138 @@ impl Baak {
 /// Repositories cited by a set of sources (for diagnostics).
 pub fn repos(sources: &[Source]) -> BTreeSet<String> {
     baak_core::sources::repos(sources)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reminder;
+    use crate::changes::ChangeInput;
+    use crate::{Baak, WriteMeta};
+    use serde_json::json;
+
+    fn input(id: &str) -> ChangeInput {
+        ChangeInput {
+            contract: json!({"esquema":1,"id":id,"titulo":format!("Change {id}"),"objetivo":"a","escopo":["x"],"naoObjetivos":["y"],
+            "design":"d","decisoes":[],"deltas":[{"id":"d1","capacidade":format!("teste/{id}"),"operacao":"adicionar","requisito":"req",
+            "nome":"Req","conteudo":{"enunciado":"O sistema DEVE testar.","cenarios":[{"id":"c1","nome":"c1","obrigatorio":true,
+            "passos":["WHEN algo","THEN outra coisa"]}],"nos":[],"fontes":[],"depende":[]}}],
+            "tarefas":[{"id":"t1","titulo":"T","obrigatoria":true,"depende":[],"cenarios":[format!("teste/{id}#req#c1")],"escopo":["x"],"criterios":["y"]}]}),
+            canvas: None,
+            classifications: json!({"t1":{"nivel":"simples","justificativa":"teste"}}),
+            note: None,
+        }
+    }
+
+    async fn baak_with(projects: &[(&str, &std::path::Path)]) -> Baak {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        for (name, root) in projects {
+            store
+                .create_project(name, Some(root.to_str().unwrap()), &Default::default())
+                .await
+                .unwrap();
+        }
+        Baak::new(store)
+    }
+
+    fn dir(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("baak-hooks-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// agentes/retomada#aviso-de-sessao#aviso: the Work item with the latest activity, its Change in progress, the
+    /// next step and the viewer address, in at most three lines after the task list.
+    #[tokio::test]
+    async fn session_notice_points_to_the_work() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let root = dir("aviso");
+        let baak = baak_with(&[("p", &root)]).await;
+        let meta = WriteMeta {
+            by: Some("agente".into()),
+            task: Some("trab".into()),
+            session: Some("s1".into()),
+            ..Default::default()
+        };
+        baak.changes_write("p", &meta, false, |tx| tx.create(&input("um"), false))
+            .await
+            .unwrap();
+        baak.changes_write("p", &meta, false, |tx| tx.create(&input("dois"), false))
+            .await
+            .unwrap();
+        baak.changes_write("p", &meta, false, |tx| tx.start("dois", Some(1)))
+            .await
+            .unwrap();
+        let text = baak.briefing(&root, baak_core::time::now()).await.unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let at = lines
+            .iter()
+            .position(|l| l.starts_with("tasks with activity"))
+            .expect(&text);
+        assert_eq!(lines[at], "tasks with activity (7 d): trab");
+        let work: Vec<&str> = lines[at + 1..]
+            .iter()
+            .take_while(|l| **l != reminder())
+            .copied()
+            .collect();
+        assert!(work.len() <= 3, "{work:?}");
+        assert_eq!(
+            work[0],
+            "active work: trab — Change dois \"Change dois\" (em-implementacao, 0/1 tasks)"
+        );
+        assert!(
+            work[1].starts_with("next: archive (pending: TAREFA_PENDENTE"),
+            "{}",
+            work[1]
+        );
+        assert!(work[1].ends_with("baak_context task=trab for the full state"));
+        assert!(
+            work[2].starts_with("viewer: http") && work[2].ends_with("/#/p/p/tasks/trab?w=trab"),
+            "{}",
+            work[2]
+        );
+        assert!(lines.len() <= 15);
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    /// agentes/retomada#aviso-de-sessao#vazio: without recent activity the notice is the same as before.
+    #[tokio::test]
+    async fn session_notice_without_work_is_unchanged() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let root = dir("vazio");
+        let baak = baak_with(&[("q", &root)]).await;
+        let text = baak.briefing(&root, baak_core::time::now()).await.unwrap();
+        assert_eq!(text, format!("baak — project q\n{}", reminder()));
+        // activity under a task without Change (a node written under it opens the Work item record)
+        let meta = WriteMeta {
+            by: Some("agente".into()),
+            task: Some("solta".into()),
+            ..Default::default()
+        };
+        baak.add_node(
+            "q",
+            baak_core::ops::NewNode {
+                kind: "concept".into(),
+                title: "Solta".into(),
+                summary: "nó escrito sob a tarefa".into(),
+                sources: vec![baak_core::sources::parse_short("conversation:test").unwrap()],
+                ..Default::default()
+            },
+            &meta,
+        )
+        .await
+        .unwrap();
+        // with activity but no Change, one line: the Work item and its address, no next step to invent
+        let text = baak.briefing(&root, baak_core::time::now()).await.unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[1], "tasks with activity (7 d): solta");
+        assert!(
+            lines[2].starts_with("active work: solta — no open Change · http")
+                && lines[2].ends_with("/#/p/q/tasks/solta?w=solta"),
+            "{text}"
+        );
+        assert_eq!(lines[3], reminder());
+        std::fs::remove_dir_all(root).ok();
+    }
 }

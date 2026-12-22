@@ -31,6 +31,63 @@ const TEXTS: [(&str, &str); 4] = [
     ),
 ];
 
+/// The same prompts in English (`crates/baak-cli/assets/skill/en`), served when the process language is English.
+const TEXTS_EN: [(&str, &str); 4] = [
+    (
+        "baak-comecar",
+        include_str!("../../baak-cli/assets/skill/en/prompts/baak-comecar.md"),
+    ),
+    (
+        "baak-registrar",
+        include_str!("../../baak-cli/assets/skill/en/prompts/baak-registrar.md"),
+    ),
+    (
+        "baak-explicar",
+        include_str!("../../baak-cli/assets/skill/en/prompts/baak-explicar.md"),
+    ),
+    (
+        "baak-revisar-canvas",
+        include_str!("../../baak-cli/assets/skill/en/prompts/baak-revisar-canvas.md"),
+    ),
+];
+
+/// Flow prompt name → (English description, English instruction text).
+const FLOWS_EN: [(&str, &str, &str); 5] = [
+    (
+        "baak-explore",
+        "Investigates and discusses without editing code or specs",
+        include_str!("../../baak-cli/assets/skill/en/fluxos/explore.md"),
+    ),
+    (
+        "baak-propose",
+        "Creates a Change in TOON + Canvas with classified tasks",
+        include_str!("../../baak-cli/assets/skill/en/fluxos/propose.md"),
+    ),
+    (
+        "baak-apply",
+        "Implements the Change, delegating by level",
+        include_str!("../../baak-cli/assets/skill/en/fluxos/apply.md"),
+    ),
+    (
+        "baak-verify",
+        "Verifies the Change through evidence",
+        include_str!("../../baak-cli/assets/skill/en/fluxos/verify.md"),
+    ),
+    (
+        "baak-archive",
+        "Concludes the Change and consolidates it into the specs",
+        include_str!("../../baak-cli/assets/skill/en/fluxos/archive.md"),
+    ),
+];
+
+fn texts() -> &'static [(&'static str, &'static str); 4] {
+    if baak_core::locale::english() { &TEXTS_EN } else { &TEXTS }
+}
+
+fn flows() -> &'static [(&'static str, &'static str, &'static str); 5] {
+    if baak_core::locale::english() { &FLOWS_EN } else { &FLOWS }
+}
+
 /// Flow prompt name → (description, instruction text with `{{harness}}`).
 const FLOWS: [(&str, &str, &str); 5] = [
     (
@@ -69,19 +126,21 @@ fn argument(name: &str, description: &str, required: bool) -> Value {
 }
 
 pub(crate) fn list() -> Value {
+    use baak_core::locale::l;
+    // names and argument names are the contract: only the descriptions change language
     let mut prompts = vec![
-        json!({"name": "baak-comecar", "description": "Monta o contexto da tarefa pelo baak antes de tocar no código",
-               "arguments": [argument("descricao", "a tarefa em uma frase", true), argument("tarefa", "id da tarefa em andamento", false)]}),
-        json!({"name": "baak-registrar", "description": "Grava o que a tarefa descobriu num lote atômico",
-               "arguments": [argument("tarefa", "id da tarefa", true)]}),
-        json!({"name": "baak-explicar", "description": "Explica o assunto como canvas, ligado aos nós",
-               "arguments": [argument("assunto", "o que explicar", true), argument("nos", "ids de nós citados, separados por vírgula", false)]}),
-        json!({"name": "baak-revisar-canvas", "description": "Confere se o canvas continua dizendo a verdade",
-               "arguments": [argument("id", "id do canvas", true)]}),
+        json!({"name": "baak-comecar", "description": l("Monta o contexto da tarefa pelo baak antes de tocar no código", "Builds the task context from baak before touching the code"),
+               "arguments": [argument("descricao", l("a tarefa em uma frase", "the task in one sentence"), true), argument("tarefa", l("id da tarefa em andamento", "id of the task in progress"), false)]}),
+        json!({"name": "baak-registrar", "description": l("Grava o que a tarefa descobriu num lote atômico", "Records what the task found in one atomic batch"),
+               "arguments": [argument("tarefa", l("id da tarefa", "task id"), true)]}),
+        json!({"name": "baak-explicar", "description": l("Explica o assunto como canvas, ligado aos nós", "Explains the subject as a canvas linked to the nodes"),
+               "arguments": [argument("assunto", l("o que explicar", "what to explain"), true), argument("nos", l("ids de nós citados, separados por vírgula", "ids of the cited nodes, comma separated"), false)]}),
+        json!({"name": "baak-revisar-canvas", "description": l("Confere se o canvas continua dizendo a verdade", "Checks whether the canvas still tells the truth"),
+               "arguments": [argument("id", l("id do canvas", "canvas id"), true)]}),
     ];
-    for (name, description, _) in FLOWS {
+    for (name, description, _) in flows() {
         prompts.push(json!({"name": name, "description": description,
-            "arguments": [argument("pedido", "o que fazer, ou o id da Change", false), argument("harness", "claude, codex ou opencode", false)]}));
+            "arguments": [argument("pedido", l("o que fazer, ou o id da Change", "what to do, or the Change id"), false), argument("harness", l("claude, codex ou opencode", "claude, codex or opencode"), false)]}));
     }
     json!({"prompts": prompts})
 }
@@ -117,7 +176,7 @@ fn message(prompt: &str, text: &str, extra: &str, attached: Vec<Value>) -> Value
             .into_iter()
             .map(|r| json!({"role": "user", "content": r})),
     );
-    json!({"description": format!("Fluxo do baak: {prompt}"), "messages": messages})
+    json!({"description": baak_core::lf!("Fluxo do baak: {prompt}", "baak flow: {prompt}"), "messages": messages})
 }
 
 fn resource(uri: &str, mime: &str, text: String) -> Value {
@@ -153,12 +212,13 @@ pub(crate) async fn get(
     name: &str,
     args: &Value,
 ) -> Result<Value, BaakError> {
-    if let Some((_, _, text)) = FLOWS.iter().find(|(n, _, _)| *n == name) {
-        let harness =
-            text_arg(args, "harness", "harness").unwrap_or_else(|| "o harness em uso".into());
+    if let Some((_, _, text)) = flows().iter().find(|(n, _, _)| *n == name) {
+        let harness = text_arg(args, "harness", "harness").unwrap_or_else(|| {
+            baak_core::locale::l("o harness em uso", "the harness in use").into()
+        });
         let request = text_arg(args, "pedido", "request");
         let extra = request
-            .map(|r| format!("Pedido do usuário: {r}"))
+            .map(|r| baak_core::lf!("Pedido do usuário: {r}", "User request: {r}"))
             .unwrap_or_default();
         return Ok(message(
             name,
@@ -167,7 +227,7 @@ pub(crate) async fn get(
             vec![],
         ));
     }
-    let Some((_, text)) = TEXTS.iter().find(|(n, _)| *n == name) else {
+    let Some((_, text)) = texts().iter().find(|(n, _)| *n == name) else {
         let offered: Vec<&str> = TEXTS
             .iter()
             .map(|(n, _)| *n)
@@ -203,7 +263,7 @@ pub(crate) async fn get(
             Ok(message(
                 name,
                 text,
-                &format!("Itens já gravados na tarefa {task}: {count}."),
+                &baak_core::lf!("Itens já gravados na tarefa {task}: {count}.", "Items already recorded in task {task}: {count}."),
                 attached,
             ))
         }
@@ -232,7 +292,7 @@ pub(crate) async fn get(
             Ok(message(
                 name,
                 text,
-                &format!("Canvases que já citam o assunto: {}.", canvases.len()),
+                &baak_core::lf!("Canvases que já citam o assunto: {}.", "Canvases that already cite the subject: {}.", canvases.len()),
                 attached,
             ))
         }
@@ -244,9 +304,9 @@ pub(crate) async fn get(
                 .as_array()
                 .map(|a| a.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
-            let mut extra = format!("Estado: {}.", doc["estado"].as_str().unwrap_or("atual"));
+            let mut extra = baak_core::lf!("Estado: {}.", "State: {}.", doc["estado"].as_str().unwrap_or("atual"));
             if !divergences.is_empty() {
-                extra.push_str(&format!(" Divergências: {}.", divergences.join("; ")));
+                extra.push_str(&baak_core::lf!(" Divergências: {}.", " Divergences: {}.", divergences.join("; ")));
             }
             Ok(message(name, text, &extra, attached))
         }

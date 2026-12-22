@@ -206,8 +206,10 @@ impl Baak {
             .map_err(store_error)?;
         let mut out = json!({"id": id, "rating": rating, "reason": reason});
         if rating == "misleading" {
-            out["guidance"] = json!(format!(
-                "Confira a fonte e revalide com baak_revalidate (id {id}, result changed)"
+            out["guidance"] = json!(baak_core::lf!(
+                "Confira a fonte e revalide com baak_revalidate (id {}, result changed)",
+                "Check the source and revalidate with baak_revalidate (id {}, result changed)",
+                id
             ));
         }
         Ok(out)

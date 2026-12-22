@@ -10,6 +10,8 @@ import { useApi } from "../../data";
 import { requestEdit } from "../../edit";
 import { T } from "../../i18n";
 import { href, useUrlParam } from "../../router";
+import { WorkFocusNotice } from "../../components/WorkBar";
+import { useWorkFocus } from "../../workScope";
 
 const G = T.reader.gallery;
 
@@ -61,6 +63,8 @@ export function CanvasGallery({ project }: { project: string }) {
   const [no, setNo] = useUrlParam("no");
   const [tag, setTag] = useUrlParam("tag");
   const filter = useMemo(() => ({ q, no, tag }), [q, no, tag]);
+  // foco no Trabalho ativo: só os Canvas do Trabalho (marcados por ele), com quantos ficaram fora e o "Ver tudo"
+  const focus = useWorkFocus(project);
   return (
     <div className="pagina galeria leitor">
       <ScreenHeader
@@ -74,7 +78,9 @@ export function CanvasGallery({ project }: { project: string }) {
         }
       />
       <Async of={index} loading={T.canvas.loading}>
-        {(all) => {
+        {(everything) => {
+          const focused = !!focus?.scope && !focus.all;
+          const all = focused ? everything.filter((r) => focus.canvases.has(r.id)) : everything;
           const found = all.filter((r) => matches(r, filter));
           const tags = [...new Set(all.flatMap((r) => r.tags ?? []))].sort();
           const chips = [
@@ -84,6 +90,7 @@ export function CanvasGallery({ project }: { project: string }) {
           const sorted = [...found].sort((a, b) => String(b.atualizadoEm ?? "").localeCompare(String(a.atualizadoEm ?? "")));
           return (
             <>
+              {focus && <WorkFocusNotice focus={focus} screen="canvas" kept={all.length} left={everything.length - all.length} />}
               <div className="galeria-topo">
                 <div className="busca">
                   <label htmlFor="busca-canvas">{G.searchLabel}</label>
@@ -124,14 +131,14 @@ export function CanvasGallery({ project }: { project: string }) {
                 {sorted.map((r) => (
                   <Card key={r.id} project={project} r={r} />
                 ))}
-                {!all.length && (
+                {!everything.length && (
                   <li className="vazio">
                     {G.emptyNone}
-                    <code>baak canvas criar --de-json doc.json</code>
+                    <code>baak canvas create --from-json doc.json</code>
                     {G.emptyNoneAfter}
                   </li>
                 )}
-                {all.length > 0 && !found.length && <li className="vazio">{G.emptyFiltered}</li>}
+                {everything.length > 0 && !found.length && <li className="vazio">{G.emptyFiltered}</li>}
               </ul>
             </>
           );

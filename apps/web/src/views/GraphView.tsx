@@ -14,6 +14,7 @@ import { statusLabel, T, typeLabel } from "../i18n";
 import { closeSheet, isMobile, openSheet, useMedia, useMobile } from "../layers";
 import { currentRoute, href, navigate, setParams, useRoute } from "../router";
 import { useTheme } from "../theme";
+import { useWorkFocus } from "../workScope";
 import { buildCommands, type CommandContext, isEditable } from "./graph/commands";
 import { type ChangeMark, type ChangesInfo, createStore, GraphContext, type GraphCtx, type ScreenActions, type SearchInfo } from "./graph/context";
 import { GraphEngine, type HoverInfo } from "./graph/engine";
@@ -33,6 +34,7 @@ import {
   clearFilters,
   DEFAULT_PANELS,
   type EdgeStyle,
+  edgeStyleOf,
   type GraphState,
   type Panels,
   parseState,
@@ -246,7 +248,8 @@ function GraphScreen({
     sideCollapsed: layoutFocused || (compact ? compactPanel !== "side" : desktopPanels.sideCollapsed),
     inspectorCollapsed: layoutFocused || (compact ? compactPanel !== "inspector" : desktopPanels.inspectorCollapsed),
   };
-  const [edgeStyle, setEdgeStyle] = usePref<EdgeStyle>("tracado", "automatico");
+  const [storedEdgeStyle, setEdgeStyle] = usePref<EdgeStyle>("tracado", "automatico");
+  const edgeStyle = edgeStyleOf(storedEdgeStyle);
   const [reducedMotion, setReducedMotion] = usePref<boolean>("movimento-reduzido", prefersReducedMotion());
   const [minimap, setMinimap] = usePref<boolean>("minimapa", true);
 
@@ -383,7 +386,7 @@ function GraphScreen({
         hover: (h) => handlers.current.hover(h),
         pinned: (id) => handlers.current.pinned(id),
       },
-      { edgeStyle: readPref("tracado", "automatico"), reducedMotion: readPref("movimento-reduzido", prefersReducedMotion()), mobile: isMobile() },
+      { edgeStyle: edgeStyleOf(readPref("tracado", "automatico")), reducedMotion: readPref("movimento-reduzido", prefersReducedMotion()), mobile: isMobile() },
       totalNodes.current,
     );
     setEngine(e);
@@ -425,6 +428,17 @@ function GraphScreen({
   // classes de estado (seleção, vizinhança, modo, busca, canvas, mudanças)
   const canvasIds = useMemo(() => new Set(openCanvasEntry ? canvasNodes(openCanvasEntry) : []), [openCanvasEntry, canvasNodes]);
   const searchIds = useMemo(() => new Set(search.hits.map((h) => h.id)), [search.hits]);
+  // foco no Trabalho ativo (visualizador/foco-no-trabalho): os nós do Trabalho e das Changes vinculadas ganham halo; sem
+  // outra análise em curso, o resto esmaece (o contexto vizinho continua à vista). "Ver tudo" (`tudo=1`) desliga.
+  const workFocus = useWorkFocus(project);
+  const workIds = useMemo(() => {
+    if (!workFocus?.scope || workFocus.all) return null;
+    return new Set(view.ids.filter((id) => workFocus.nodes.has(id)));
+  }, [workFocus, view]);
+  const work = useMemo(
+    () => (workFocus ? { focus: workFocus, kept: workIds?.size ?? 0, left: workIds ? view.ids.length - workIds.size : 0 } : null),
+    [workFocus, workIds, view],
+  );
   useEffect(() => {
     if (!engine) return;
     const cls: Record<string, Set<string>> = {
@@ -442,6 +456,7 @@ function GraphScreen({
       "mud-alterado": new Set(),
       "mud-revalidado": new Set(),
       "mud-fora": new Set(),
+      "trabalho-no": new Set(workIds ?? []),
     };
     if (changes?.marks.size) {
       const marked = view.ids.filter((id) => changes.marks.has(id));
@@ -499,10 +514,14 @@ function GraphScreen({
         }
       }
     }
+    if (!keep && workIds?.size) {
+      keep = new Set(workIds);
+      for (const e of view.edges) if (workIds.has(e.source) && workIds.has(e.target)) keep.add(e.id);
+    }
     engine.applyClasses(cls, keep, state.sel);
     if (pathResult?.kind) engine.pulsePath(pathResult.steps.map((s) => s.edge.id));
     else engine.pulsePath([]);
-  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx]);
+  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds]);
 
   // câmera depois da seleção (centralizar e pulso do foco), pedida pela ação que selecionou
   // links com `sel=` abrem já com a câmera no nó
@@ -1161,6 +1180,7 @@ function GraphScreen({
     minimap,
     history: { canBack: hist.current.i > 0, canForward: hist.current.i < hist.current.stack.length - 1 },
     forcedOutside,
+    work,
     returnPoint: returnRef.current,
   };
 

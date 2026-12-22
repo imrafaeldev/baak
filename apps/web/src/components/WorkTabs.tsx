@@ -1,4 +1,4 @@
-// Abas do grupo Trabalho (IA-03): Tarefas, Changes, Specs vigentes e Roadmap são quatro leituras da mesma entrega.
+// Abas do grupo Trabalho (IA-03): Trabalhos, Changes, Specs vigentes e Roadmap são quatro leituras da mesma entrega.
 // A mesma faixa aparece nos quatro índices e nos detalhes de Change e Spec, com os ids e endereços de sempre.
 import { T } from "../i18n";
 import { href } from "../router";

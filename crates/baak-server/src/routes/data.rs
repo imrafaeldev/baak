@@ -2,11 +2,11 @@
 
 use std::collections::HashMap;
 
+use axum::Router;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use chrono::Duration;
 use baak_core::{BaakError, Status};
 use baak_engine::Baak;
@@ -24,6 +24,7 @@ pub(crate) fn router() -> Router<Baak> {
         .route("/api/projects/{p}/roadmap", get(roadmap))
         .route("/api/projects/{p}/tasks", get(tasks))
         .route("/api/projects/{p}/tasks/{id}", get(task))
+        .route("/api/projects/{p}/tasks/{id}/scope", get(task_scope))
         .route("/api/projects/{p}/changes", get(changes))
         .route("/api/projects/{p}/changes/{id}", get(change))
         .route("/api/projects/{p}/changes/{id}/diff", get(change_diff))
@@ -58,15 +59,25 @@ pub(crate) async fn project_summaries(baak: &Baak) -> Result<Vec<Value>, BaakErr
         summary["nodes"] = json!(stats.nodes);
         summary["edges"] = json!(stats.edges);
         summary["canvases"] = json!(canvases.len());
-        summary["overdue"] =
-            json!(pending.iter().filter(|item| item.status == Status::Expired).count());
-        summary["suspect"] =
-            json!(pending.iter().filter(|item| item.status == Status::Suspect).count());
+        summary["overdue"] = json!(
+            pending
+                .iter()
+                .filter(|item| item.status == Status::Expired)
+                .count()
+        );
+        summary["suspect"] = json!(
+            pending
+                .iter()
+                .filter(|item| item.status == Status::Suspect)
+                .count()
+        );
         summary["openChanges"] = json!(
             changes
                 .iter()
                 .filter(|change| !matches!(
-                    change["state"].as_str().or_else(|| change["estado"].as_str()),
+                    change["state"]
+                        .as_str()
+                        .or_else(|| change["estado"].as_str()),
                     Some("concluida" | "arquivada" | "cancelada" | "archived" | "cancelled")
                 ))
                 .count()
@@ -115,9 +126,9 @@ async fn roadmap(
     Path(project): Path<String>,
     Query(query): Query<QueryMap>,
 ) -> ApiResult<Value> {
-    Ok(Json(
-        api_roadmap(roadmap_data(&baak, &project, include_cancelled(&query)?).await?),
-    ))
+    Ok(Json(api_roadmap(
+        roadmap_data(&baak, &project, include_cancelled(&query)?).await?,
+    )))
 }
 
 async fn tasks(State(baak): State<Baak>, Path(project): Path<String>) -> ApiResult<Vec<Value>> {
@@ -145,6 +156,14 @@ async fn task(
     Ok(no_store_json(api_task_report(report)))
 }
 
+/// What belongs to a work item (`Baak::work_scope`): the screens focus on it while it is active.
+async fn task_scope(
+    State(baak): State<Baak>,
+    Path((project, id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    Ok(no_store_json(baak.work_scope(&project, &id).await?))
+}
+
 async fn changes(
     State(baak): State<Baak>,
     Path(project): Path<String>,
@@ -164,10 +183,7 @@ async fn changes(
         })
         .unwrap_or_default();
     let (index, roadmap) = baak.changes_index_and_roadmap(&project, &states).await?;
-    let mut changes: Vec<Value> = index
-        .into_iter()
-        .map(api_english)
-        .collect();
+    let mut changes: Vec<Value> = index.into_iter().map(api_english).collect();
     let roadmap = api_roadmap(roadmap);
     let dependencies: HashMap<String, Value> = roadmap["phases"]
         .as_array()
@@ -190,8 +206,7 @@ async fn changes(
     }
     if let Some(phase) = query.get("phase").or_else(|| query.get("fase")) {
         changes.retain(|change| {
-            change["phase"].as_str() == Some(phase)
-                || change["phase"]["id"].as_str() == Some(phase)
+            change["phase"].as_str() == Some(phase) || change["phase"]["id"].as_str() == Some(phase)
         });
     }
     Ok(Json(changes))
@@ -300,19 +315,32 @@ async fn spec(
     Ok(Json(spec))
 }
 
+/// `lang` of the request (the interface locale of the page that exports), else the installation preference.
+fn export_locale(query: &QueryMap) -> baak_core::locale::Locale {
+    match query.get("lang") {
+        Some(language) => baak_core::locale::Locale::resolve(Some(language), None, None),
+        None => baak_engine::harness::setup::presentation_locale(),
+    }
+}
+
 async fn canvas_markdown(
     State(baak): State<Baak>,
     Path((project, raw_id)): Path<(String, String)>,
     Query(query): Query<QueryMap>,
 ) -> Result<Response, ApiError> {
-    let id = raw_id.strip_suffix(".md").ok_or_else(|| {
-        ApiError(BaakError::not_found(format!("canvas not found: {raw_id}")))
-    })?;
+    let id = raw_id
+        .strip_suffix(".md")
+        .ok_or_else(|| ApiError(BaakError::not_found(format!("canvas not found: {raw_id}"))))?;
     let section = canvas_section(&query);
     let base = query.get("base").map(String::as_str);
-    let exported = baak.canvas_export(&project, id, "md", section, base).await?;
+    let exported = baak
+        .canvas_export(&project, id, "md", section, base, export_locale(&query))
+        .await?;
     Ok(no_store_text(
-        exported["markdown"].as_str().unwrap_or_default().to_string(),
+        exported["markdown"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
         "text/markdown; charset=utf-8",
     ))
 }
@@ -342,11 +370,7 @@ async fn home_data(baak: &Baak, project: &str, days: u16) -> Result<Value, BaakE
     baak.home(project, days).await
 }
 
-async fn roadmap_data(
-    baak: &Baak,
-    project: &str,
-    include_cancelled: bool,
-) -> Result<Value, BaakError> {
+async fn roadmap_data(baak: &Baak, project: &str, include_cancelled: bool) -> Result<Value, BaakError> {
     baak.roadmap(project, include_cancelled).await
 }
 
@@ -370,9 +394,9 @@ async fn source_data(baak: &Baak, project: &str, query: &QueryMap) -> Result<Val
         .get("index")
         .or_else(|| query.get("indice"))
         .ok_or_else(|| BaakError::invalid("informe 'item' e o índice da fonte").at("index"))?;
-    let index = raw_index
-        .parse::<usize>()
-        .map_err(|_| BaakError::invalid(format!("índice de fonte inválido: {raw_index:?}")).at("index"))?;
+    let index = raw_index.parse::<usize>().map_err(|_| {
+        BaakError::invalid(format!("índice de fonte inválido: {raw_index:?}")).at("index")
+    })?;
     baak.source_preview(project, item, index).await
 }
 
@@ -668,7 +692,10 @@ async fn handle_path(asset: &Asset<'_>, query: &QueryMap) -> Option<Response> {
         if let Some(id) = raw_id.strip_suffix(".md") {
             return Some(match task_report_data(baak, project, id).await {
                 Ok(report) => no_store_text(
-                    baak_engine::task_report::markdown(&report, query.get("base").map(String::as_str)),
+                    baak_engine::task_report::markdown(
+                        &report,
+                        query.get("base").map(String::as_str),
+                    ),
                     "text/markdown; charset=utf-8",
                 ),
                 Err(error) => ApiError(error).into_response(),
@@ -748,10 +775,12 @@ async fn handle_path(asset: &Asset<'_>, query: &QueryMap) -> Option<Response> {
             Ok(value) => value.unwrap_or(false),
             Err(error) => return Some(error.into_response()),
         };
-        return Some(match baak.spec_view(project, capability, requirement, toon).await {
-            Ok(value) => no_store_json(value),
-            Err(error) => ApiError(error).into_response(),
-        });
+        return Some(
+            match baak.spec_view(project, capability, requirement, toon).await {
+                Ok(value) => no_store_json(value),
+                Err(error) => ApiError(error).into_response(),
+            },
+        );
     }
     if let Some(id) = path
         .strip_prefix("canvas/")
@@ -759,13 +788,18 @@ async fn handle_path(asset: &Asset<'_>, query: &QueryMap) -> Option<Response> {
     {
         let section = canvas_section(query);
         let base = query.get("base").map(String::as_str);
-        return Some(match baak.canvas_export(project, id, "md", section, base).await {
-            Ok(value) => no_store_text(
-                value["markdown"].as_str().unwrap_or_default().to_string(),
-                "text/markdown; charset=utf-8",
-            ),
-            Err(error) => ApiError(error).into_response(),
-        });
+        return Some(
+            match baak
+                .canvas_export(project, id, "md", section, base, export_locale(query))
+                .await
+            {
+                Ok(value) => no_store_text(
+                    value["markdown"].as_str().unwrap_or_default().to_string(),
+                    "text/markdown; charset=utf-8",
+                ),
+                Err(error) => ApiError(error).into_response(),
+            },
+        );
     }
     None
 }
@@ -856,10 +890,12 @@ fn legacy_source(mut value: Value) -> Value {
     if let Some(excerpt) = value.get_mut("excerpt").and_then(Value::as_array_mut) {
         out.insert(
             "trecho".into(),
-            json!(excerpt
-                .iter()
-                .map(|line| json!({"n": line["line"], "texto": line["text"]}))
-                .collect::<Vec<_>>()),
+            json!(
+                excerpt
+                    .iter()
+                    .map(|line| json!({"n": line["line"], "texto": line["text"]}))
+                    .collect::<Vec<_>>()
+            ),
         );
     }
     for (old, new) in [("remote", "remoto"), ("editor", "editor")] {
@@ -876,9 +912,12 @@ fn legacy_value_item(value: Value) -> Value {
 
 fn legacy_value(value: Value, parent: &str) -> Value {
     match value {
-        Value::Array(values) => {
-            Value::Array(values.into_iter().map(|value| legacy_value(value, parent)).collect())
-        }
+        Value::Array(values) => Value::Array(
+            values
+                .into_iter()
+                .map(|value| legacy_value(value, parent))
+                .collect(),
+        ),
         Value::Object(values) => {
             let mut output = Map::new();
             for (key, value) in values {
@@ -1027,5 +1066,3 @@ fn legacy_nature_values(value: Value) -> Value {
     }
     Value::Object(output)
 }
-
-

@@ -227,7 +227,12 @@ pub async fn serve(State(cache): State<ReadCache>, request: Request, next: Next)
         "graph" | "graph/page" => (version.0, 0),
         _ => version,
     };
-    let key = format!("{}:{dependency:?}:{bucket}", request.uri());
+    let locale = request
+        .headers()
+        .get("x-baak-locale")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let key = format!("{}:{dependency:?}:{bucket}:{locale}", request.uri());
     let stripe = Sha256::digest(key.as_bytes())[0] as usize % cache.fills.len();
     let _fill = cache.fills[stripe].lock().await;
     let validator = request

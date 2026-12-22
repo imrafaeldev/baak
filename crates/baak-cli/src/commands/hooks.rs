@@ -70,7 +70,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 print!("{}", baak.about_hook(&input, &cwd).await);
             } else {
                 let Some(path) = path else {
-                    bail!("give the file path (or --hook)")
+                    bail!(crate::help_locale::tr("informe o caminho do arquivo (ou --hook)", "give the file path (or --hook)"))
                 };
                 let project = ctx.project().await?;
                 let range = baak_core::sources::parse_optional_lines(lines.as_deref())?;

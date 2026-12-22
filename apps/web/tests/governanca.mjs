@@ -62,6 +62,92 @@ try {
   change("gov-aprovada", "Aprovada que aguarda", ["gov-base"], "aprovada");
   change("gov-livre", "Proposta livre", [], "proposta");
 
+  // Início: projetos próprios para a retomada (cada um só com o seu índice)
+  const seedIn = (proj, args, input) =>
+    execFileSync(baak, [...args, ...db, "--project", proj, "--by", "test"], { input: input && JSON.stringify(input), stdio: ["pipe", "pipe", "ignore"] });
+  const changeIn = (proj, id, titulo, until, dependencias = []) => {
+    seedIn(proj, ["change", "create", "--from", "-"], contract(id, titulo, dependencias));
+    if (until === "nova") return;
+    seedIn(proj, ["change", "classify", id, "t1", "--level", "simples", "--reason", "fixture", "--revision", "1"]);
+    if (until === "em-implementacao") seedIn(proj, ["change", "start", id, "--revision", "1"]);
+  };
+  for (const p of ["inicio", "propostas", "vazio", "muitas"]) execFileSync(baak, ["project", "create", p, ...db], { stdio: "ignore" });
+  changeIn("inicio", "ini-impl-antiga", "Implementação antiga", "em-implementacao");
+  await sleep(1100);
+  changeIn("inicio", "ini-bloqueada", "Proposta que aguarda", "proposta", ["ini-impl-antiga"]);
+  await sleep(1100);
+  changeIn("inicio", "ini-revisada", "Proposta revisada", "proposta");
+  seedIn("inicio", ["change", "revise", "ini-revisada", "--revision", "1", "--from", "-"], contract("ini-revisada", "Proposta revisada, r2"));
+  await sleep(1100);
+  changeIn("inicio", "ini-impl-nova", "Implementação recente", "em-implementacao");
+  changeIn("propostas", "pro-antiga", "Proposta antiga", "proposta");
+  await sleep(1100);
+  changeIn("propostas", "pro-nova", "Proposta nova", "proposta");
+  for (let n = 1; n <= 30; n++) changeIn("muitas", `mui-${String(n).padStart(2, "0")}`, `Change ${n}`, "nova");
+
+  // Trabalho ↔ Change: duas Changes criadas dentro do Trabalho trab-x (uma em implementação) e uma avulsa
+  execFileSync(baak, ["project", "create", "trabalho", ...db], { stdio: "ignore" });
+  const seedWork = (args, input, task) =>
+    execFileSync(baak, [...args, ...db, "--project", "trabalho", "--by", "test", ...(task ? ["--task", task] : [])], { input: input && JSON.stringify(input), stdio: ["pipe", "pipe", "ignore"] });
+  seedWork(["change", "create", "--from", "-"], contract("trab-um", "Primeira do Trabalho"), "trab-x");
+  seedWork(["change", "classify", "trab-um", "t1", "--level", "simples", "--reason", "fixture", "--revision", "1"]);
+  seedWork(["change", "start", "trab-um", "--revision", "1"]);
+  seedWork(["change", "create", "--from", "-"], contract("trab-dois", "Segunda do Trabalho"), "trab-x");
+  seedWork(["change", "create", "--from", "-"], contract("trab-avulsa", "Change avulsa"));
+  // busca transversal: uma evidência aprovada do cenário de trab-um
+  seedWork(["change", "evidence", "trab-um", "--revision", "1", "--scenario", "teste/trab-um#req#c1", "--kind", "teste", "--result", "aprovado",
+    "--environment", "local", "--command", "node apps/web/tests/governanca.mjs", "--commit", "0000000"]);
+  // Trabalho ativo: um segundo Trabalho (trab-y) e um canvas para navegar entre telas com o contexto
+  seedWork(["change", "create", "--from", "-"], contract("trab-tres", "Do outro Trabalho"), "trab-y");
+  seedWork(["add-node", "--type", "concept", "--id", "concept:alvo-trab", "--title", "Alvo do Trabalho", "--summary", "Nó citado pelo canvas.",
+    "--source", "conversation:trabalho-ativo", "--no-domain"]);
+  const guia = JSON.parse(seedWork(["canvas", "create", "--from-json", "-"], {
+    titulo: "Guia do Trabalho", versao: 1, nos: ["concept:alvo-trab"], fontes: ["conversa:trabalho-ativo"],
+    blocos: [{ id: "intro", tipo: "markdown", texto: "Corpo do guia." }],
+  }).toString()).id;
+  // painel contextual: o canvas pertence aos dois Trabalhos; uma spec consolidada (trab-base) para o requisito
+  seedWork(["task", "link", "trab-x", "--canvas", guia]);
+  seedWork(["task", "link", "trab-y", "--canvas", guia]);
+  seedWork(["change", "create", "--from", "-"], contract("trab-base", "Base consolidada"));
+  seedWork(["change", "start", "trab-base", "--revision", "1"]);
+  seedWork(["change", "archive", "trab-base", "--revision", "1"]);
+  // foco no Trabalho: um nó registrado em trab-x, um canvas e uma spec que não são dele, e a spec base vinculada a trab-x
+  seedWork(["add-node", "--type", "concept", "--id", "concept:do-trab-x", "--title", "Nó do Trabalho X", "--summary", "Registrado dentro do Trabalho.",
+    "--source", "conversation:foco", "--no-domain"], undefined, "trab-x");
+  seedWork(["canvas", "create", "--from-json", "-"], {
+    titulo: "Canvas avulso", versao: 1, nos: ["concept:do-trab-x"], fontes: ["conversa:foco"],
+    blocos: [{ id: "intro", tipo: "markdown", texto: "Fora do Trabalho." }],
+  });
+  seedWork(["change", "create", "--from", "-"], contract("trab-fora", "Spec fora do Trabalho"));
+  seedWork(["change", "start", "trab-fora", "--revision", "1"]);
+  seedWork(["change", "archive", "trab-fora", "--revision", "1"]);
+  seedWork(["task", "link", "trab-x", "--spec", "teste/trab-base"]);
+  // revisão após a Change: um nó cita apps/web/src/api.ts, um canvas e um requisito citam o nó; a Change que toca o
+  // arquivo é concluída depois (e uma que só toca arquivo sem citação, para a lista vazia)
+  execFileSync(baak, ["project", "create", "revisao", ...db], { stdio: "ignore" });
+  const seedRev = (args, input) => seedIn("revisao", args, input);
+  seedRev(["add-node", "--type", "concept", "--id", "concept:cliente-api", "--title", "Cliente da API", "--summary", "Lê as rotas do servidor.",
+    "--source", "code:apps:web/src/api.ts", "--no-domain"]);
+  const revCanvas = JSON.parse(seedRev(["canvas", "create", "--from-json", "-"], {
+    titulo: "Mapa do cliente", versao: 1, nos: ["concept:cliente-api"], fontes: ["conversa:revisao"],
+    blocos: [{ id: "intro", tipo: "markdown", texto: "O cliente da API." }],
+  }).toString()).id;
+  const touching = (id, titulo, escopo, nos = []) => {
+    const c = contract(id, titulo);
+    c.deltas[0].conteudo.nos = nos;
+    c.tarefas[0].escopo = escopo;
+    return c;
+  };
+  seedRev(["change", "create", "--from", "-"], touching("rev-base", "Requisito que cita o cliente", ["docs"], ["concept:cliente-api"]));
+  seedRev(["change", "start", "rev-base", "--revision", "1"]);
+  seedRev(["change", "archive", "rev-base", "--revision", "1"]);
+  seedRev(["change", "create", "--from", "-"], touching("rev-mudanca", "Muda o cliente", ["apps/web/src/api.ts"]));
+  seedRev(["change", "start", "rev-mudanca", "--revision", "1"]);
+  const revArchive = JSON.parse(seedRev(["change", "archive", "rev-mudanca", "--revision", "1"]).toString());
+  seedRev(["change", "create", "--from", "-"], touching("rev-solta", "Toca arquivo sem citação", ["src/nada/aqui.rs"]));
+  seedRev(["change", "start", "rev-solta", "--revision", "1"]);
+  const revEmpty = JSON.parse(seedRev(["change", "archive", "rev-solta", "--revision", "1"]).toString());
+
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
     env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
@@ -379,6 +465,874 @@ try {
     await editing.close();
   }
   done.push("Change com próximo passo por revisão em três estados: proposta inicia sem aprovação, só dependência bloqueia, em implementação conclui com avisos (tarefas, evidência, verificação), concluir sem verificação consolida, histórica só leitura e revisão concorrente não abre a confirmação");
+
+  // ------------------------------------------------------------------ Início: retomada do trabalho
+  {
+    const home = (p) => `${origin}/#/p/${p}/home`;
+    const fresh = async (opts = {}, init) => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", ...opts });
+      if (init) await ctx.addInitScript(init);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      return [ctx, pg];
+    };
+    /** Leituras de Changes feitas pela página: índice, next e detalhe por linha. */
+    const counter = (pg) => {
+      const calls = { index: 0, next: 0, detail: 0 };
+      pg.on("request", (r) => {
+        const path = new URL(r.url()).pathname;
+        if (/\/changes$/.test(path)) calls.index++;
+        else if (/\/changes\/[^/]+\/next$/.test(path)) calls.next++;
+        else if (/\/changes\/[^/]+$/.test(path)) calls.detail++;
+      });
+      return calls;
+    };
+    const card = (pg) => pg.locator(".in-retomar");
+    const featured = async (pg) => (await pg.locator(".in-destaque").getAttribute("data-id")) ?? "";
+    const situation = (pg) => pg.locator(".in-situacao:not([data-situacao=carregando])");
+
+    // sugerir + avisos + outras + custo: primeira visita, sem memória local
+    let [ctx, page] = await fresh();
+    let calls = counter(page);
+    await page.goto(home("inicio"));
+    await situation(page).waitFor();
+    assert.equal(await card(page).getAttribute("data-origem"), "progress");
+    assert.equal(await featured(page), "ini-impl-nova", "a implementação atualizada mais recentemente");
+    await card(page).getByRole("heading", { name: /Em andamento/ }).waitFor();
+    await card(page).getByText("Sugestão pela atividade do projeto. Escolha outra abaixo, se preferir.").waitFor();
+    await card(page).getByText("revisão 1").waitFor();
+    await card(page).getByText("0/1 tarefas").waitFor();
+    assert.equal(await situation(page).getAttribute("data-situacao"), "pending");
+    await situation(page).getByText("tarefas obrigatórias não concluídas").waitFor();
+    assert.equal(await situation(page).getByText(/Bloqueada/).count(), 0, "aviso não é bloqueio");
+    assert.equal(await situation(page).getByRole("link", { name: "Revisar pendências" }).getAttribute("href"), "#/p/inicio/changes/ini-impl-nova");
+    assert.equal(await card(page).getByRole("button").count(), 0, "o Início não executa transições");
+    const others = await page.locator(".in-outras li").evaluateAll((lis) => lis.map((li) => li.dataset.id));
+    assert.deepEqual(others, ["ini-revisada", "ini-bloqueada"], "até duas outras, por atualização, sem repetir o destaque");
+    assert.equal(await card(page).getByRole("link", { name: /Ver todas as Changes \(4 abertas\)/ }).getAttribute("href"), "#/p/inicio/changes");
+    assert.equal(await card(page).getByRole("link", { name: "Roadmap" }).getAttribute("href"), "#/p/inicio/roadmap");
+    assert.deepEqual(calls, { index: 1, next: 1, detail: 0 }, JSON.stringify(calls));
+    // ordem: retomada, depois busca e exploração, depois atividade
+    const order = await page.locator(".in-retomar, .in-comecar, .in-kpis").evaluateAll((els) => els.map((e) => e.className.split(" ").find((c) => c.startsWith("in-") && c !== "in-cartao")));
+    assert.deepEqual(order, ["in-retomar", "in-comecar", "in-kpis"], order.join());
+
+    // retomar + bloqueio: abrir a Change vigente, passar pelo grafo e voltar ao Início
+    await page.goto(`${origin}/#/p/inicio/changes/ini-bloqueada`);
+    await page.locator(".ch-proximo").getByText(/Contrato ini-bloqueada/).waitFor();
+    await page.goto(`${origin}/#/p/inicio/graph`);
+    await page.waitForTimeout(300);
+    await page.goto(home("inicio"));
+    await page.locator('.in-destaque[data-id="ini-bloqueada"]').waitFor();
+    assert.equal(await card(page).getAttribute("data-origem"), "visit");
+    await card(page).getByRole("heading", { name: /Continuar/ }).waitFor();
+    await situation(page).waitFor();
+    assert.equal(await situation(page).getAttribute("data-situacao"), "blocked");
+    await situation(page).getByText("Bloqueada: dependências ainda não concluídas").waitFor();
+    assert.equal(await situation(page).getByRole("link", { name: "Ver bloqueio" }).getAttribute("href"), "#/p/inicio/changes/ini-bloqueada");
+    await card(page).getByRole("link", { name: "Abrir a Change Proposta que aguarda" }).click();
+    await page.locator(".ch-proximo").getByText(/Contrato ini-bloqueada · revisão 1/).waitFor();
+    assert.ok(!page.url().includes("rev="), "abre a revisão atual");
+
+    // isolamento: leitura histórica não substitui a retomada; outro projeto usa só o seu índice
+    await page.goto(`${origin}/#/p/inicio/changes/ini-revisada?rev=1`);
+    await page.getByText(/Revisão histórica \(r1\)/).waitFor();
+    assert.equal(await page.evaluate(() => localStorage.getItem("baak.change:inicio")), "ini-bloqueada");
+    // livre: proposta sem pendências oferece a transição só como link
+    calls = counter(page);
+    await page.goto(home("propostas"));
+    await page.locator('.in-destaque[data-id="pro-nova"]').waitFor();
+    assert.equal(await card(page).getAttribute("data-origem"), "proposal");
+    await card(page).getByRole("heading", { name: /Proposta recente/ }).waitFor();
+    await situation(page).waitFor();
+    assert.equal(await situation(page).getAttribute("data-situacao"), "available");
+    await situation(page).getByText("Disponível: iniciar a implementação. A decisão é tomada na Change.").waitFor();
+    assert.equal(await situation(page).getByRole("link", { name: "Avaliar na Change" }).getAttribute("href"), "#/p/propostas/changes/pro-nova");
+    await page.goto(home("inicio"));
+    await page.locator('.in-destaque[data-id="ini-bloqueada"]').waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // vazio: sem Changes abertas, sem cartão de retomada; busca e exploração primeiro
+    [ctx, page] = await fresh();
+    await page.goto(home("vazio"));
+    await page.locator(".in-comecar").waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await card(page).count(), 0, "sem cartão vazio");
+    await page.locator(".in-comecar").getByRole("link", { name: /Buscar no projeto/ }).waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // armazenamento recusado: vale a sugestão, sem erro de página
+    [ctx, page] = await fresh({}, () => {
+      const deny = () => { throw new DOMException("bloqueado", "SecurityError"); };
+      Object.defineProperty(window, "localStorage", { get: deny });
+    });
+    await page.goto(`${origin}/#/p/inicio/changes/ini-bloqueada`);
+    await page.locator(".ch-proximo").getByText(/Contrato ini-bloqueada/).waitFor();
+    await page.goto(home("inicio"));
+    await page.locator('.in-destaque[data-id="ini-impl-nova"]').waitFor();
+    assert.equal(await card(page).getAttribute("data-origem"), "progress");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // falha: next indisponível, índice indisponível e resposta divergente não afirmam prontidão
+    [ctx, page] = await fresh();
+    let failNext = true;
+    await page.route("**/changes/*/next", (r) => (failNext ? r.abort() : r.continue()));
+    await page.goto(home("inicio"));
+    await situation(page).getByText("Não foi possível conferir a situação agora.").waitFor();
+    await page.locator(".in-comecar").waitFor();
+    failNext = false;
+    await situation(page).getByRole("button", { name: "Tentar de novo" }).click();
+    await page.locator('.in-situacao[data-situacao="pending"]').waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    [ctx, page] = await fresh();
+    await page.route("**/api/projects/inicio/changes", (r) => r.abort());
+    await page.goto(home("inicio"));
+    await page.getByText("Não foi possível carregar as Changes agora. A exploração continua disponível.").waitFor();
+    await page.locator(".in-comecar").waitFor();
+    assert.equal(await card(page).count(), 0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    [ctx, page] = await fresh();
+    await page.route("**/changes/*/next", async (r) => {
+      const res = await r.fetch();
+      const body = await res.json();
+      await r.fulfill({ response: res, json: { ...body, revision: body.revision + 1 } });
+    });
+    await page.goto(home("inicio"));
+    await page.locator('.in-situacao[data-situacao="diverged"]').getByText(/A Change mudou desde que a lista foi carregada/).waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // dados guardados (marcados pelo service worker): identificados, sem afirmar prontidão
+    [ctx, page] = await fresh();
+    await page.route("**/api/**", async (r) => {
+      const res = await r.fetch();
+      await r.fulfill({ response: res, headers: { ...res.headers(), "x-baak-cache": "1", "x-baak-salvo-em": new Date().toISOString() } });
+    });
+    await page.goto(home("propostas"));
+    await page.locator('.in-situacao[data-situacao="salva"]').getByText(/Dados guardados neste aparelho/).waitFor();
+    assert.equal(await page.getByText(/Disponível:/).count(), 0, "sem afirmar prontidão");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // resposta tardia de outro projeto é descartada
+    [ctx, page] = await fresh();
+    await page.route("**/api/projects/inicio/changes", async (r) => {
+      await sleep(1500);
+      await r.continue().catch(() => {});
+    });
+    await page.goto(home("inicio"));
+    await page.goto(home("propostas"));
+    await page.locator('.in-destaque[data-id="pro-nova"]').waitFor();
+    await page.waitForTimeout(1800);
+    assert.equal(await featured(page), "pro-nova");
+    assert.equal(await page.locator('.in-outras li[data-id^="ini-"]').count(), 0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // custo: 30 Changes, cache frio: uma leitura do índice, uma de next e nenhuma por linha
+    [ctx, page] = await fresh();
+    calls = counter(page);
+    await page.goto(home("muitas"));
+    await situation(page).waitFor();
+    await page.waitForTimeout(500);
+    assert.deepEqual(calls, { index: 1, next: 1, detail: 0 }, JSON.stringify(calls));
+    assert.equal(await page.locator(".in-outras li").count(), 2);
+    await card(page).getByRole("link", { name: /\(30 abertas\)/ }).waitFor();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+
+    // acesso: 390 px em pt-BR e en-US, sem rolagem horizontal, foco visível pelo teclado
+    for (const locale of ["pt-BR", "en-US"]) {
+      [ctx, page] = await fresh({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      await page.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      await page.goto(home("inicio"));
+      await situation(page).waitFor();
+      await card(page).getByRole("heading", { name: locale === "en-US" ? /Pick up your work/ : /Retomar o trabalho/ }).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `sem rolagem horizontal (${locale})`);
+      const open = card(page).locator(".in-destaque-acoes a");
+      let focused = false;
+      for (let n = 0; n < 60 && !focused; n++) {
+        await page.keyboard.press("Tab");
+        focused = await open.evaluate((a) => a === document.activeElement);
+      }
+      assert.ok(focused, `"Abrir Change" alcançável por teclado (${locale})`);
+      const outline = await open.evaluate((a) => getComputedStyle(a).outlineStyle);
+      assert.notEqual(outline, "none", `foco visível (${locale})`);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    await ctx.close();
+    }
+  }
+  done.push("Início retoma a última Change vigente por projeto, sugere pela atividade, orienta por next (bloqueio, avisos, transição só como link), isola projetos e falhas, custa uma leitura de índice e uma de next, e funciona a 390 px em pt-BR e en-US");
+
+  // ------------------------------------------------------------------ Trabalho ↔ Change (trabalho-vinculo-com-changes)
+  {
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      // a seção Changes vem primeiro, com estado, revisão e progresso de cada Change vinculada
+      const section = pg.locator("section", { has: pg.getByRole("heading", { name: /^Changes/ }) });
+      await section.waitFor();
+      const cards = section.locator(".pt-no-change");
+      assert.deepEqual(await cards.evaluateAll((l) => l.map((e) => e.dataset.change)), ["trab-um", "trab-dois"], `em implementação primeiro (${locale})`);
+      const stateTag = (await cards.first().locator(".pt-tipo").textContent()).trim();
+      assert.notEqual(stateTag, "", `estado da Change (${locale})`);
+      await cards.first().getByText("0/1").waitFor();
+      assert.equal((await pg.locator(".pt-hero-rotulo").textContent()).trim(), en ? "Work item" : "Trabalho");
+      // menu e abas usam Trabalhos / Work items; a etapa da Change continua "tarefas"
+      await pg.goto(`${origin}/#/p/trabalho/tasks`);
+      await pg.getByRole("heading", { name: en ? "Work items" : "Trabalhos", exact: true, level: 1 }).waitFor();
+      await pg.locator(".abas-trabalho").getByRole("link", { name: en ? "Work items" : "Trabalhos", exact: true }).waitFor();
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
+      await cards.first().waitFor();
+      // Trabalho → Change → Trabalho
+      await cards.first().getByRole("link", { name: en ? "Open Change" : "Abrir Change" }).click();
+      await pg.waitForURL(/#\/p\/trabalho\/changes\/trab-um\?w=trab-x$/);
+      const back = pg.locator(".ch-trabalho");
+      await back.waitFor();
+      assert.match(await back.textContent(), en ? /Work item:\s*trab-x/ : /Trabalho:\s*trab-x/);
+      await back.getByRole("link", { name: "trab-x" }).click();
+      await pg.waitForURL(/#\/p\/trabalho\/tasks\/trab-x\?w=trab-x$/);
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      // Change avulsa: sem seção de Trabalho
+      await pg.goto(`${origin}/#/p/trabalho/changes/trab-avulsa`);
+      await pg.getByRole("heading", { name: "Change avulsa", level: 1 }).waitFor();
+      assert.equal(await pg.locator(".ch-trabalho").count(), 0, `Change avulsa sem Trabalho (${locale})`);
+      // link antigo da rota de tarefas continua abrindo o Trabalho
+      await pg.goto(`${origin}/#/p/trabalho/tasks/task-trab-x`);
+      await pg.waitForURL(/#\/p\/trabalho\/tasks\/trab-x(\?w=trab-x)?$/);
+      await ctx.close();
+    }
+    // a API do relatório traz as Changes e a Change traz projectTasks
+    const report = await (await fetch(`${origin}/api/projects/trabalho/tasks/trab-x`)).json();
+    assert.deepEqual(report.changes.map((c) => c.id), ["trab-um", "trab-dois"]);
+    const view = await (await fetch(`${origin}/api/projects/trabalho/changes/trab-um`)).json();
+    assert.deepEqual(view.projectTasks, ["trab-x"]);
+  }
+  done.push("Trabalho lista as Changes vinculadas com estado e progresso, a Change aponta de volta para o Trabalho, a avulsa não mostra vínculo e os rótulos dizem Trabalho/Work item em pt-BR e en-US");
+
+  // ------------------------------------------------------------------ Trabalho ativo entre as telas (trabalho-ativo-no-visualizador)
+  {
+    const bar = (pg) => pg.locator(".trabalho-ativo");
+    const workOf = (pg) => pg.evaluate(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("w"));
+    const stored = (pg) => pg.evaluate(() => localStorage.getItem("baak.work:trabalho"));
+
+    // ativar e navegar: abrir o Trabalho o ativa; Grafo, Canvas e Specs mantêm a barra e os links levam `w`
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript(() => { if (!sessionStorage.getItem("init")) { sessionStorage.setItem("init", "1"); localStorage.setItem("baak.locale", "pt-BR"); } });
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      let reports = 0;
+      pg.on("request", (r) => { if (new URL(r.url()).pathname === "/api/projects/trabalho/tasks/trab-x") reports++; });
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await pg.locator(".in-retomar").waitFor();
+      assert.equal(await bar(pg).count(), 0, "sem Trabalho ativo, sem barra");
+      assert.notEqual(await pg.locator(".in-retomar").getAttribute("data-origem"), "work");
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await bar(pg).waitFor();
+      await pg.waitForFunction(() => location.hash.endsWith("?w=trab-x"));
+      assert.equal(await stored(pg), "trab-x", "a entrada explícita fica guardada no navegador");
+      assert.equal(await bar(pg).getAttribute("data-work"), "trab-x");
+      await bar(pg).locator(".ta-estado").first().waitFor();
+      const states = (await bar(pg).locator(".ta-changes").textContent()).replace(/\s+/g, " ").trim();
+      assert.match(states, /1/, `estado das Changes vinculadas na barra: ${states}`);
+      // pelo menu: Grafo, Biblioteca → um canvas, Specs, Início
+      const menuLinks = await pg.locator("nav.menu a[href^='#/p/trabalho/']").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
+      assert.ok(menuLinks.length > 3 && menuLinks.every((h) => /[?&]w=trab-x(&|$)/.test(h)), `links do menu preservam w: ${menuLinks.join(" ")}`);
+      for (const [view, ready] of [
+        ["graph", () => pg.locator(".tela-graph main").waitFor()],
+        ["canvas", () => pg.getByRole("link", { name: /Guia do Trabalho/ }).first().waitFor()],
+        ["specs", () => pg.locator(".tela-specs main").waitFor()],
+      ]) {
+        await pg.goto(`${origin}/${(await pg.locator(`nav.menu a[href^='#/p/trabalho/${view}']`).first().getAttribute("href"))}`);
+        await ready();
+        await bar(pg).waitFor();
+        assert.equal(await workOf(pg), "trab-x", `${view} mantém w`);
+        assert.equal(await bar(pg).getAttribute("data-work"), "trab-x", `${view} mostra o Trabalho`);
+      }
+      // um canvas pelo link interno da Biblioteca
+      await pg.goto(`${origin}/#/p/trabalho/canvas`);
+      await pg.getByRole("link", { name: /Guia do Trabalho/ }).first().click();
+      await pg.waitForFunction(() => /\/canvas\/[^?]+\?(.*&)?w=trab-x/.test(location.hash));
+      await bar(pg).waitFor();
+      // Início: o Trabalho ativo vem primeiro na retomada
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await pg.locator(".in-retomar[data-origem='work']").waitFor();
+      assert.equal(await pg.locator(".in-destaque").getAttribute("data-id"), "trab-um", "a Change em implementação do Trabalho");
+      assert.ok(reports <= 1, `uma leitura do relatório por troca de Trabalho (${reports})`);
+      // abrir uma Change de um só Trabalho troca o Trabalho ativo
+      await pg.goto(`${origin}/#/p/trabalho/changes/trab-tres`);
+      await pg.waitForFunction(() => location.hash.endsWith("?w=trab-y"));
+      await pg.locator(".trabalho-ativo[data-work='trab-y']").waitFor();
+      // a Change avulsa não mexe no contexto
+      await pg.goto(`${origin}/#/p/trabalho/changes/trab-avulsa`);
+      await pg.getByRole("heading", { name: "Change avulsa", level: 1 }).waitFor();
+      assert.equal(await stored(pg), "trab-y");
+
+      // sair: a barra some, a URL e o navegador esquecem o Trabalho, o Início volta à retomada atual
+      await bar(pg).getByRole("button", { name: "Sair do Trabalho trab-y" }).click();
+      await bar(pg).waitFor({ state: "detached" });
+      assert.equal(await workOf(pg), null);
+      assert.equal(await stored(pg), null);
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await pg.locator(".in-retomar").waitFor();
+      assert.notEqual(await pg.locator(".in-retomar").getAttribute("data-origem"), "work");
+      assert.equal(await bar(pg).count(), 0);
+      assert.ok((await pg.locator("nav.menu a[href^='#/p/trabalho/']").evaluateAll((l) => l.map((a) => a.getAttribute("href")))).every((h) => !/[?&]w=/.test(h)));
+      await ctx.close();
+    }
+
+    // link compartilhado: mostra o Trabalho do link sem trocar o guardado neste navegador
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-y`);
+      await pg.locator(".trabalho-ativo[data-work='trab-y']").waitFor();
+      assert.equal(await stored(pg), "trab-y");
+      await pg.goto(`${origin}/#/p/trabalho/graph?w=trab-x`);
+      await pg.locator(".trabalho-ativo[data-work='trab-x']").waitFor();
+      assert.equal(await bar(pg).getAttribute("data-shared"), "true");
+      await bar(pg).getByText("aberto por link").waitFor();
+      assert.equal(await stored(pg), "trab-y", "o link não troca o Trabalho guardado");
+      const links = await pg.locator("nav.menu a[href^='#/p/trabalho/']").evaluateAll((l) => l.map((a) => a.getAttribute("href")));
+      assert.ok(links.every((h) => /[?&]w=trab-x(&|$)/.test(h)), "os links seguem o contexto do link");
+      // abrir o Trabalho do link pela barra não o guarda; outro endereço sem w volta ao guardado
+      await bar(pg).getByRole("link", { name: "Abrir a página do Trabalho trab-x" }).click();
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      assert.equal(await stored(pg), "trab-y");
+      await pg.goto(`${origin}/#/p/trabalho/specs`);
+      await pg.locator(".trabalho-ativo[data-work='trab-y']").waitFor();
+      await pg.waitForFunction(() => location.hash.endsWith("?w=trab-y"));
+      await ctx.close();
+    }
+
+    // acessibilidade e idiomas: 390 px, teclado, sem cobrir o conteúdo
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      for (const view of ["home", "graph", "specs"]) {
+        await pg.goto(`${origin}/#/p/trabalho/${view}`);
+        await bar(pg).waitFor();
+        await pg.waitForFunction(() => location.hash.includes("w=trab-x"));
+        const geo = await pg.evaluate(() => {
+          const b = document.querySelector(".trabalho-ativo").getBoundingClientRect();
+          const m = document.querySelector("main").getBoundingClientRect();
+          return { barBottom: b.bottom, mainTop: m.top, width: b.width, overflow: document.documentElement.scrollWidth - innerWidth,
+            position: getComputedStyle(document.querySelector(".trabalho-ativo")).position };
+        });
+        assert.ok(geo.barBottom <= geo.mainTop + 0.5, `a barra não cobre o conteúdo em ${view} (${locale}): ${JSON.stringify(geo)}`);
+        assert.ok(geo.width <= 390 && geo.overflow <= 0, `sem rolagem lateral em ${view} (${locale}): ${JSON.stringify(geo)}`);
+        assert.ok(!["fixed", "absolute", "sticky"].includes(geo.position), `barra no fluxo (${locale})`);
+      }
+      const label = (await bar(pg).locator(".ta-rotulo").textContent()).trim();
+      assert.equal(label, en ? "Active work item" : "Trabalho ativo");
+      const leave = bar(pg).getByRole("button", { name: en ? "Leave work item trab-x" : "Sair do Trabalho trab-x" });
+      assert.equal((await leave.textContent()).trim(), en ? "Leave" : "Sair");
+      // teclado: Tab chega ao link e ao botão da barra, com foco visível
+      await pg.locator("body").focus();
+      let reached = false;
+      for (let i = 0; i < 40 && !reached; i++) {
+        await pg.keyboard.press("Tab");
+        reached = await leave.evaluate((b) => b === document.activeElement);
+      }
+      assert.ok(reached, `Sair alcançável por teclado (${locale})`);
+      assert.notEqual(await leave.evaluate((b) => getComputedStyle(b).outlineStyle), "none", `foco visível (${locale})`);
+      await pg.keyboard.press("Enter");
+      await bar(pg).waitFor({ state: "detached" });
+      await ctx.close();
+    }
+  }
+  done.push("Trabalho ativo: abrir o Trabalho ou uma Change de um só Trabalho ativa o contexto, Grafo, Canvas e Specs mantêm a barra e os links levam w, o Início retoma pelo Trabalho, uma leitura do relatório por troca, Sair limpa URL e navegador, o link com w não troca o guardado, e a barra a 390 px fica no fluxo, com teclado e foco visível em pt-BR e en-US");
+
+  // ------------------------------------------------------------------ busca transversal (busca-transversal)
+  {
+    // compat: a chamada antiga do MCP (sem natures) só traz nós e canvases; as naturezas novas são opt-in
+    const mcpSearch = (args) => {
+      const lines = [
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "teste", version: "1" } } },
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "baak_search", arguments: args } },
+      ].map((l) => JSON.stringify(l)).join("\n") + "\n";
+      const out = execFileSync(baak, ["mcp", ...db], { input: lines, env: { ...process.env, BAAK_PROJECT: "trabalho" }, stdio: ["pipe", "pipe", "ignore"], timeout: 20000 }).toString();
+      const reply = out.trim().split("\n").map((l) => JSON.parse(l)).find((m) => m.id === 2);
+      const body = reply.result.structuredContent ?? JSON.parse(reply.result.content[0].text);
+      return body.results ?? body;
+    };
+    const old = mcpSearch({ query: "trabalho" });
+    assert.ok(old.length > 0 && old.every((h) => ["node", "canvas"].includes(h.nature)), `sem natures, só nós e canvases: ${JSON.stringify(old.map((h) => h.nature))}`);
+    const explicit = mcpSearch({ query: "trabalho", natures: ["node", "canvas"] });
+    assert.deepEqual(old.map((h) => h.id), explicit.map((h) => h.id), "mesma resposta de antes");
+    const withChanges = mcpSearch({ query: "trabalho", natures: ["change"] });
+    assert.ok(withChanges.some((h) => h.nature === "change" && h.id === "trab-um"), "opt-in traz Changes");
+
+    // identificador: o ID do Trabalho vira destaque com Changes, requisitos, Canvas, decisões e evidências contados
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      await pg.goto(`${origin}/#/p/trabalho/search?q=trab-x`);
+      const card = pg.locator(".pb-destaque-trabalho[data-id='trab-x']");
+      await card.waitFor();
+      const count = async (g) => (await card.locator(`[data-grupo='${g}'] dd`).textContent()).trim();
+      assert.deepEqual(
+        { changes: await count("changes"), requirements: await count("requirements"), canvases: await count("canvases"), decisions: await count("decisions"), evidence: await count("evidence") },
+        { changes: "2", requirements: "2", canvases: "1", decisions: "0", evidence: "1" },
+        `contagens do Trabalho (${locale})`,
+      );
+      assert.equal((await card.locator("[data-grupo='changes'] dt").textContent()).trim(), "Changes");
+      assert.equal((await card.locator("[data-grupo='requirements'] dt").textContent()).trim(), en ? "Requirements" : "Requisitos");
+      const changeLinks = await card.locator("section[data-grupo='changes'] a").evaluateAll((l) => l.map((a) => a.textContent.trim()));
+      assert.deepEqual(changeLinks, ["Primeira do Trabalho", "Segunda do Trabalho"]);
+      // os resultados de governança mostram a natureza e o Trabalho de cada um
+      const um = pg.locator(".pb-res[data-natureza='change'][data-id='trab-um']");
+      await um.waitFor();
+      await um.getByRole("link", { name: en ? "Work item trab-x" : "Trabalho trab-x" }).waitFor();
+      assert.ok(await pg.locator(".pb-res[data-natureza='requirement'][data-id='teste/trab-um#req']").count() === 1, "requisito na lista");
+      assert.ok(await pg.locator(".pb-res[data-natureza='evidence']").count() >= 1, "evidência na lista");
+      // a faceta de natureza conta as naturezas novas
+      const natures = await pg.locator(".pb-facetas fieldset").first().locator("label.chip-filtro").evaluateAll((l) => l.map((e) => e.textContent.replace(/\s+/g, " ").trim()));
+      for (const want of en ? ["Work items", "Changes", "Requirements", "Evidence"] : ["Trabalhos", "Changes", "Requisitos", "Evidências"]) {
+        assert.ok(natures.some((n) => n.startsWith(want)), `faceta ${want} em ${natures.join(" | ")} (${locale})`);
+      }
+      await card.getByRole("link", { name: en ? "Open the work item" : "Abrir o Trabalho" }).click();
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await ctx.close();
+    }
+
+    // offline: Changes e Trabalhos vêm da cópia local; requisitos e evidências aparecem como indisponíveis
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await ctx.addInitScript(() => localStorage.setItem("baak.locale", "pt-BR"));
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(15000);
+      const dialog = pg.locator(".baak-sync");
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await pg.getByRole("button", { name: "Editar", exact: true }).first().click();
+      await pg.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await pg.getByRole("button", { name: "Baixar para editar offline", exact: true }).first().click();
+      await dialog.getByText("Nova edição").waitFor();
+      await ctx.setOffline(true);
+      await pg.goto(`${origin}/#/p/trabalho/search?q=trabalho`, { waitUntil: "domcontentloaded" });
+      const notice = pg.locator(".pb-indisponivel");
+      await notice.waitFor();
+      assert.equal(await notice.getAttribute("data-naturezas"), "requirement evidence");
+      assert.match(await notice.textContent(), /Requisitos, Evidências não têm cópia local/);
+      await pg.locator(".pb-res[data-natureza='change']").first().waitFor();
+      assert.ok(await pg.locator(".pb-res[data-natureza='change']").count() >= 2, "Changes da cópia local");
+      await ctx.setOffline(false);
+      await ctx.close();
+    }
+  }
+  done.push("Busca transversal: baak_search sem natures responde como antes (só nós e canvases) e as naturezas novas são opt-in; o ID do Trabalho vira destaque com Changes, requisitos, Canvas, decisões e evidências contados, os resultados mostram natureza e Trabalho em pt-BR e en-US; offline, requisitos e evidências aparecem como indisponíveis");
+
+  // ------------------------------------------------------------------ painel contextual (painel-contextual)
+  {
+    const panel = (pg) => pg.locator(".painel-contexto");
+    const groupsOf = (pg) => panel(pg).locator(".pc-grupo").evaluateAll((l) => l.map((s) =>
+      [s.dataset.grupo, s.querySelector(".pc-n").textContent.trim(), [...s.querySelectorAll("li")].map((li) => li.dataset.id)]));
+    const ready = async (pg, kind, id) => {
+      const p = pg.locator(`.painel-contexto[data-tipo='${kind}'][data-alvo='${id}']`);
+      await p.waitFor();
+      await p.locator(".pc-grupo, .pc-vazio").first().waitFor();
+      return p;
+    };
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      let lookups = 0;
+      pg.on("request", (r) => { if (new URL(r.url()).pathname === "/api/projects/trabalho/references") lookups++; });
+      // mesmo painel: nó no Grafo, Canvas, requisito nas Specs e Change
+      await pg.goto(`${origin}/#/p/trabalho/graph?sel=concept:alvo-trab`);
+      let p = await ready(pg, "node", "concept:alvo-trab");
+      assert.deepEqual(await groupsOf(pg), [["canvases", "1", [guia]]], `nó citado pelo canvas (${locale})`);
+      assert.equal((await p.locator("summary span").first().textContent()).trim(), en ? "Cited by" : "Quem cita");
+      assert.equal((await p.locator(".pc-via").first().textContent()).trim(), en ? "cited in the Canvas" : "cita no Canvas");
+      assert.equal(await p.locator(`a[href^='#/p/trabalho/canvas/${guia}']`).count(), 1, "link para quem cita");
+      await pg.goto(`${origin}/#/p/trabalho/canvas/${guia}`);
+      await ready(pg, "canvas", guia);
+      assert.deepEqual(await groupsOf(pg), [["tasks", "2", ["trab-x", "trab-y"]]], `canvas marcado pelos dois Trabalhos (${locale})`);
+      await pg.goto(`${origin}/#/p/trabalho/specs/teste/trab-base?req=req`);
+      await ready(pg, "requirement", "teste/trab-base#req");
+      assert.deepEqual((await groupsOf(pg)).find((g) => g[0] === "changes"), ["changes", "1", ["trab-base"]], `requisito alterado pela Change (${locale})`);
+      await pg.goto(`${origin}/#/p/trabalho/changes/trab-um`);
+      p = await ready(pg, "change", "trab-um");
+      assert.deepEqual(await groupsOf(pg), [["tasks", "1", ["trab-x"]]], `Change vinculada ao Trabalho (${locale})`);
+      assert.equal((await p.locator(".pc-grupo h3").first().textContent()).replace(/\s+/g, " ").trim(), en ? "Work items 1" : "Trabalhos 1");
+      // abrir a Change ativou trab-x: o item dele aparece marcado
+      await p.locator("li[data-id='trab-x'][data-trabalho]").waitFor();
+      assert.ok(lookups <= 4, `uma consulta por alvo (${lookups})`);
+
+      // Trabalho ativo: os itens dele primeiro e identificados; o alvo fora dele traz a instrução de vínculo
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-y`);
+      await pg.locator(".trabalho-ativo[data-work='trab-y']").waitFor();
+      await pg.goto(`${origin}/#/p/trabalho/canvas/${guia}`);
+      p = await ready(pg, "canvas", guia);
+      await p.locator("li[data-trabalho]").first().waitFor();
+      assert.deepEqual(await groupsOf(pg), [["tasks", "2", ["trab-y", "trab-x"]]], `o Trabalho ativo primeiro (${locale})`);
+      assert.equal((await p.locator("li[data-id='trab-y'] .pc-meu").textContent()).trim(), en ? "in the active work item" : "do Trabalho ativo");
+      assert.equal(await p.locator("li[data-id='trab-x'][data-trabalho]").count(), 0);
+      assert.equal(await p.locator(".pc-vincular").count(), 0, "já vinculado: sem instrução");
+      await pg.goto(`${origin}/#/p/trabalho/graph?sel=concept:alvo-trab`);
+      p = await ready(pg, "node", "concept:alvo-trab");
+      assert.equal((await p.locator(".pc-vincular code").textContent()).trim(), "baak task link trab-y --node concept:alvo-trab");
+
+      // falha: a consulta cai, a tela continua utilizável e o painel oferece tentar de novo
+      await pg.route("**/api/projects/trabalho/references**", (r) => r.abort());
+      await pg.goto(`${origin}/#/p/trabalho/changes/trab-dois`);
+      await pg.getByRole("heading", { name: "Segunda do Trabalho", level: 1 }).waitFor();
+      const fail = pg.locator(".painel-contexto[data-alvo='trab-dois'] .pc-falha");
+      await fail.waitFor();
+      assert.match(await fail.textContent(), en ? /Could not look up/ : /Não foi possível consultar/);
+      await pg.locator(".ch-proximo, .ch-indice, .ch-conteudo").first().waitFor();
+      await pg.unrouteAll({ behavior: "ignoreErrors" });
+      await fail.getByRole("button", { name: en ? "Try again" : "Tentar de novo" }).click();
+      await ready(pg, "change", "trab-dois");
+      assert.deepEqual(await groupsOf(pg), [["tasks", "1", ["trab-x"]]], `tentar de novo recupera (${locale})`);
+      await ctx.close();
+    }
+    // 390 px: o painel abre recolhido, abre por toque e não cria rolagem lateral
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: "block" });
+      await ctx.addInitScript(() => localStorage.setItem("baak.locale", "pt-BR"));
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      for (const [url, kind, id] of [[`changes/trab-um`, "change", "trab-um"], [`canvas/${guia}`, "canvas", guia], [`specs/teste/trab-base?req=req`, "requirement", "teste/trab-base#req"]]) {
+        await pg.goto(`${origin}/#/p/trabalho/${url}`);
+        const p = pg.locator(`.painel-contexto[data-tipo='${kind}'][data-alvo='${id}']`);
+        await p.waitFor();
+        assert.equal(await p.evaluate((d) => d.open), false, `recolhido no celular (${kind})`);
+        await p.locator("summary").click();
+        await p.locator(".pc-grupo").first().waitFor();
+        const overflow = await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        assert.ok(overflow <= 0, `sem rolagem lateral em ${kind}: ${overflow}`);
+      }
+      await ctx.close();
+    }
+  }
+  done.push("Painel contextual: o mesmo painel no Grafo, no Canvas, no requisito e na Change, com grupos, contagens, via e links; os itens do Trabalho ativo primeiro e marcados, com instrução de vínculo para o alvo fora dele; falha da consulta mantém a tela e o painel tenta de novo; recolhido e sem rolagem lateral a 390 px, em pt-BR e en-US");
+
+  // ------------------------------------------------------------------ foco no Trabalho ativo (telas-focadas-no-trabalho)
+  {
+    const notice = (pg, tela) => pg.locator(`.foco-trabalho[data-tela='${tela}']`);
+    const text = async (pg, tela) => (await notice(pg, tela).locator(".ft-texto").textContent()).replace(/\s+/g, " ").trim();
+    const cards = (pg) => pg.locator(".lista-canvas .cartao-canvas").evaluateAll((l) => l.map((a) => a.dataset.canvas));
+    const specIds = (pg) => pg.locator(".ch-lista-specs code").evaluateAll((l) => l.map((c) => c.textContent.trim()).sort());
+    const cy = (pg) => pg.locator(".grafo-cy");
+    const hasAll = (pg) => pg.evaluate(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("tudo"));
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      let scopes = 0;
+      pg.on("request", (r) => { if (new URL(r.url()).pathname === "/api/projects/trabalho/tasks/trab-x/scope") scopes++; });
+
+      // sem Trabalho ativo: as telas ficam como antes (nada esmaecido, listas completas, sem aviso)
+      await pg.goto(`${origin}/#/p/trabalho/canvas`);
+      await pg.getByRole("link", { name: /Canvas avulso/ }).waitFor();
+      assert.equal(await notice(pg, "canvas").count(), 0, "sem aviso sem Trabalho");
+      assert.equal((await cards(pg)).length, 2);
+      await pg.goto(`${origin}/#/p/trabalho/specs`);
+      await pg.locator(".ch-lista-specs").first().waitFor();
+      assert.deepEqual(await specIds(pg), ["teste/trab-base", "teste/trab-fora"]);
+      assert.equal(await notice(pg, "specs").count(), 0);
+      await pg.goto(`${origin}/#/p/trabalho/journal`);
+      await pg.locator(".diario li").first().waitFor();
+      assert.equal(await notice(pg, "diario").count(), 0);
+      const journalAll = await pg.locator(".diario li").count();
+      await pg.goto(`${origin}/#/p/trabalho/graph`);
+      await cy(pg).and(pg.locator("[data-esmaecidos]")).waitFor();
+      assert.equal(await cy(pg).getAttribute("data-esmaecidos"), "0", "nada esmaecido sem Trabalho");
+      assert.equal(await cy(pg).getAttribute("data-trabalho"), "0");
+      assert.equal(await notice(pg, "grafo").count(), 0);
+
+      // com trab-x ativo
+      await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
+      await pg.locator(".trabalho-ativo[data-work='trab-x']").waitFor();
+
+      // Grafo: o nó do Trabalho em destaque, o resto esmaecido; a lista diz em texto; Ver tudo e voltar ao foco
+      await pg.goto(`${origin}/#/p/trabalho/graph`);
+      await pg.locator(".grafo-cy[data-trabalho='1']").waitFor();
+      assert.ok(+(await cy(pg).getAttribute("data-esmaecidos")) >= 1, "o restante esmaece");
+      assert.equal(await text(pg, "grafo"), en ? `Highlighting 1 node of work item trab-x · ${await cy(pg).getAttribute("data-esmaecidos")} faded`
+        : `Destacando 1 nó do Trabalho trab-x · ${await cy(pg).getAttribute("data-esmaecidos")} esmaecidos`);
+      await pg.getByRole("tab", { name: en ? "List" : "Lista" }).click();
+      const marked = pg.locator(".grafo-lista li[data-trabalho]");
+      await marked.first().waitFor();
+      assert.equal(await marked.count(), 1);
+      assert.match(await marked.textContent(), en ? /Nó do Trabalho X[\s\S]*in the active work item/ : /Nó do Trabalho X[\s\S]*do Trabalho ativo/);
+      await pg.getByRole("tab", { name: en ? "Map" : "Mapa" }).click();
+      await notice(pg, "grafo").getByRole("button", { name: en ? "Show all" : "Ver tudo" }).click();
+      await pg.locator(".grafo-cy[data-trabalho='0'][data-esmaecidos='0']").waitFor();
+      assert.equal(await hasAll(pg), "1");
+      assert.equal(await text(pg, "grafo"), en ? "Showing the whole project (work item trab-x active)" : "Mostrando o projeto inteiro (Trabalho trab-x ativo)");
+      await notice(pg, "grafo").getByRole("button", { name: en ? "Focus on the work item" : "Focar no Trabalho" }).click();
+      await pg.locator(".grafo-cy[data-trabalho='1']").waitFor();
+      assert.equal(await hasAll(pg), null);
+      assert.equal(await pg.evaluate(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("w")), "trab-x", "Focar no Trabalho mantém w");
+
+      // Canvas: só o do Trabalho, quantos ficaram fora e Ver tudo
+      await pg.goto(`${origin}/#/p/trabalho/canvas`);
+      await notice(pg, "canvas").locator(".ft-tudo:not([disabled])").waitFor();
+      assert.deepEqual(await cards(pg), [guia]);
+      assert.equal(await text(pg, "canvas"), en ? "Only work item trab-x: 1 of 2 · 1 left out" : "Só do Trabalho trab-x: 1 de 2 · 1 fora");
+      await notice(pg, "canvas").getByRole("button", { name: en ? "Show all" : "Ver tudo" }).click();
+      await pg.getByRole("link", { name: /Canvas avulso/ }).waitFor();
+      assert.equal((await cards(pg)).length, 2);
+
+      // Specs: a capacidade vinculada ao Trabalho
+      await pg.goto(`${origin}/#/p/trabalho/specs`);
+      await notice(pg, "specs").locator(".ft-tudo:not([disabled])").waitFor();
+      assert.deepEqual(await specIds(pg), ["teste/trab-base"]);
+      assert.equal(await text(pg, "specs"), en ? "Only work item trab-x: 1 of 2 · 1 left out" : "Só do Trabalho trab-x: 1 de 2 · 1 fora");
+      await notice(pg, "specs").getByRole("button", { name: en ? "Show all" : "Ver tudo" }).click();
+      await pg.waitForFunction(() => document.querySelectorAll(".ch-lista-specs code").length === 2);
+
+      // Diário: só as entradas do Trabalho
+      await pg.goto(`${origin}/#/p/trabalho/journal`);
+      await notice(pg, "diario").locator(".ft-tudo:not([disabled])").waitFor();
+      const rows = await pg.locator(".diario li .muted").evaluateAll((l) => l.map((e) => e.textContent.trim()));
+      assert.ok(rows.length >= 1 && rows.every((r) => r.endsWith("· trab-x")), `só entradas de trab-x: ${rows.join(" | ")}`);
+      assert.equal(await text(pg, "diario"), en ? `Only work item trab-x: ${rows.length} of ${journalAll} · ${journalAll - rows.length} left out`
+        : `Só do Trabalho trab-x: ${rows.length} de ${journalAll} · ${journalAll - rows.length} fora`);
+      await notice(pg, "diario").getByRole("button", { name: en ? "Show all" : "Ver tudo" }).click();
+      await pg.waitForFunction((n) => document.querySelectorAll(".diario li").length === n, journalAll);
+      assert.ok(scopes <= 1, `uma leitura do conjunto por Trabalho (${scopes})`);
+      await ctx.close();
+    }
+  }
+  done.push("Foco no Trabalho ativo: o Grafo destaca o nó do Trabalho e esmaece o resto (a lista diz em texto); Canvas, Specs e Diário mostram só o que é do Trabalho, quanto ficou fora e Ver tudo; Focar no Trabalho volta; sem Trabalho ativo, tudo como antes, em pt-BR e en-US");
+
+  // ------------------------------------------------------------------ revisão após a Change (revisao-apos-change)
+  {
+    const kinds = (items) => items.map((i) => `${i.tipo}:${i.id}`);
+    // gerar: o arquivamento devolve a lista com o motivo de cada item; nada citado, lista vazia
+    assert.deepEqual(revArchive.review.arquivos, ["apps/web/src/api.ts"]);
+    assert.deepEqual(kinds(revArchive.review.itens), ["no:concept:cliente-api", "requisito:teste/rev-base#req"]);
+    assert.equal(revArchive.review.itens[0].motivo, "fonte");
+    assert.equal(revArchive.review.itens[0].arquivo, "apps/web/src/api.ts");
+    assert.deepEqual(revArchive.review.itens[1].nos, ["concept:cliente-api"]);
+    assert.deepEqual(revEmpty.review.itens, []);
+    const reviews = async () => (await fetch(`${origin}/api/projects/revisao/change-reviews`)).json();
+    let open = await reviews();
+    assert.deepEqual(open.map((r) => r.change), ["rev-mudanca"], "só a Change com algo a revisar");
+    assert.deepEqual(kinds(open[0].items), ["no:concept:cliente-api", "requisito:teste/rev-base#req", `canvas:${revCanvas}`], "o canvas que cita o nó entra na leitura");
+    assert.equal(open[0].items[2].titulo, "Mapa do cliente");
+    // pendência: baak_pending (MCP) traz os itens com a Change de origem
+    const mcpPending = () => {
+      const lines = [
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "teste", version: "1" } } },
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "baak_pending", arguments: {} } },
+      ].map((l) => JSON.stringify(l)).join("\n") + "\n";
+      const out = execFileSync(baak, ["mcp", ...db], { input: lines, env: { ...process.env, BAAK_PROJECT: "revisao" }, stdio: ["pipe", "pipe", "ignore"], timeout: 20000 }).toString();
+      const reply = out.trim().split("\n").map((l) => JSON.parse(l)).find((m) => m.id === 2);
+      const body = reply.result.structuredContent ?? JSON.parse(reply.result.content[0].text);
+      return (Array.isArray(body) ? body : body.result ?? body.items).filter((i) => i.nature === "review");
+    };
+    const pend = mcpPending();
+    assert.deepEqual(pend.map((i) => `${i.type}:${i.id}`), kinds(open[0].items));
+    assert.ok(pend.every((i) => i.origin.change === "rev-mudanca" && i.status === "review"), "origem na Change");
+    assert.equal(pend[0].reason, "fonte");
+    assert.equal(pend[0].file, "apps/web/src/api.ts");
+    // Início: o cartão lista os itens com tipo, link e motivo, em pt-BR e en-US
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      await pg.goto(`${origin}/#/p/revisao/home`);
+      const card = pg.locator(".in-revisar");
+      await card.waitFor();
+      assert.equal((await card.locator("h2").textContent()).trim(), en ? "Review after concluded Changes" : "Revisar depois das Changes concluídas");
+      const group = card.locator(".in-revisar-change[data-change='rev-mudanca']");
+      assert.equal((await group.locator("h3 a").textContent()).trim(), en ? "Concluded: Muda o cliente" : "Concluída: Muda o cliente");
+      assert.equal(await card.locator(".in-revisar-change").count(), 1, "a Change sem itens não aparece");
+      const node = group.locator("li[data-tipo='no'][data-id='concept:cliente-api']");
+      assert.match((await node.textContent()).replace(/\s+/g, " "), en ? /Node Cliente da API — the source apps\/web\/src\/api\.ts was touched by the Change/
+        : /Nó Cliente da API — a fonte apps\/web\/src\/api\.ts foi tocada pela Change/);
+      assert.match(await node.locator("a").getAttribute("href"), /#\/p\/revisao\/graph\?sel=concept(%3A|:)cliente-api/);
+      assert.match((await group.locator("li[data-tipo='canvas']").textContent()).replace(/\s+/g, " "), en ? /Canvas Mapa do cliente — cites concept:cliente-api/ : /Canvas Mapa do cliente — cita concept:cliente-api/);
+      assert.match(await group.locator("li[data-tipo='requisito'] a").getAttribute("href"), /#\/p\/revisao\/specs\/teste\/rev-base\?req=req/);
+      await ctx.close();
+    }
+    // revalidado depois da conclusão: os itens somem do baak_pending, da rota e do Início
+    await sleep(1100);
+    seedIn("revisao", ["revalidate", "concept:cliente-api", "--result", "unchanged"]);
+    open = await reviews();
+    assert.deepEqual(open, [], "revalidar fecha o nó, o requisito e o canvas");
+    assert.deepEqual(mcpPending(), []);
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      await pg.goto(`${origin}/#/p/revisao/home`);
+      await pg.locator(".in-retomar, .in-conteudo").first().waitFor();
+      await pg.locator(".in-conteudo").waitFor();
+      assert.equal(await pg.locator(".in-revisar").count(), 0, "nada a revisar, nenhum cartão");
+      await ctx.close();
+    }
+  }
+  done.push("Revisão após a Change: o arquivamento lista o nó que cita o arquivo tocado e o requisito que cita o nó, com motivo; a Change sem citação deixa a lista vazia; baak_pending e o Início mostram os itens (e o Canvas que cita o nó) com origem na Change em pt-BR e en-US, e revalidar o nó os fecha");
+
+  // ------------------------------------------------------------------ navegação por intenção (navegacao-por-intencao)
+  let journey;
+  {
+    const menu = (pg) => pg.locator("nav.menu");
+    // grupos: Início, Trabalho, Conhecimento, Requisitos, Atividade (e Buscar global), com as telas de cada grupo
+    for (const locale of ["pt-BR", "en-US"]) {
+      const en = locale === "en-US";
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await menu(pg).waitFor();
+      const top = await menu(pg).locator(":scope > a, :scope > details > summary").allTextContents();
+      assert.deepEqual(top, en ? ["Home", "Work", "Knowledge", "Requirements", "Activity", "Search"]
+        : ["Início", "Trabalho", "Conhecimento", "Requisitos", "Atividade", "Buscar"], `grupos (${locale})`);
+      const groups = await menu(pg).locator(":scope > details").evaluateAll((all) => all.map((d) =>
+        [d.dataset.grupo, [...d.querySelectorAll(".nav-destinos > a")].map((a) => new URL(a.href).hash.split("?")[0].split("/")[3])]));
+      assert.deepEqual(groups, [["nav-work", ["tasks", "changes", "roadmap"]], ["nav-knowledge", ["graph", "canvas"]], ["nav-activity", ["pending", "journal"]]]);
+      assert.match(await menu(pg).locator("a[data-grupo='nav-requirements']").getAttribute("href"), /#\/p\/trabalho\/specs/);
+      await ctx.close();
+    }
+    // rotas: cada link salvo abre a tela com o grupo dela selecionado
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      const routes = [
+        ["home", "a:home"], ["tasks", "nav-work"], ["tasks/trab-x", "nav-work"], ["changes", "nav-work"], ["changes/trab-um", "nav-work"],
+        ["roadmap", "nav-work"], ["graph", "nav-knowledge"], ["canvas", "nav-knowledge"], [`canvas/${guia}`, "nav-knowledge"],
+        ["specs", "nav-requirements"], ["specs/teste/trab-base?req=req", "nav-requirements"], ["pending", "nav-activity"],
+        ["journal", "nav-activity"], ["search?q=trab", "a:search"],
+      ];
+      for (const [path, group] of routes) {
+        await pg.goto(`${origin}/#/p/trabalho/${path}`);
+        await pg.locator("main h1, main .grafo-barra").first().waitFor();
+        const selected = await menu(pg).evaluate((nav) => [
+          ...[...nav.querySelectorAll(":scope > details[data-current]")].map((d) => d.dataset.grupo),
+          ...[...nav.querySelectorAll(":scope > a[aria-current=page]")].map((a) => a.dataset.grupo ?? `a:${new URL(a.href).hash.split("?")[0].split("/")[3]}`),
+        ]);
+        assert.deepEqual(selected, [group], `${path} abre com ${group} selecionado`);
+      }
+      await ctx.close();
+    }
+    // jornada da demonstração: o que estou mudando, o que já sei e qual o próximo passo
+    {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+      await ctx.addInitScript(() => localStorage.setItem("baak.locale", "pt-BR"));
+      const pg = await ctx.newPage();
+      pg.on("pageerror", (e) => failures.push(e.message));
+      pg.setDefaultTimeout(10000);
+      // antes (sem Trabalho ativo, pelo menu de ferramentas): Trabalhos → o Trabalho → a Change
+      let clicks = 0;
+      let screens = 0;
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await pg.locator(".in-retomar").waitFor();
+      await menu(pg).locator("summary", { hasText: "Trabalho" }).click(); clicks++;
+      await menu(pg).getByRole("link", { name: "Trabalhos", exact: true }).click(); clicks++; screens++;
+      await pg.getByRole("heading", { name: "Trabalhos", level: 1 }).waitFor();
+      await pg.locator("main a[href*='/tasks/trab-x']").first().click(); clicks++; screens++;
+      await pg.getByText("Nó do Trabalho X").first().waitFor();
+      await pg.locator(".pt-no-change[data-change='trab-um']").getByRole("link", { name: "Abrir Change" }).click(); clicks++; screens++;
+      await pg.locator(".ch-proximo").first().waitFor();
+      const before = { screens, clicks };
+      // depois (trab-x ativo): o Início já diz o que muda e o próximo passo; a barra leva ao que já sei
+      clicks = 0;
+      screens = 0;
+      await pg.goto(`${origin}/#/p/trabalho/home`);
+      await pg.locator(".in-retomar[data-origem='work']").waitFor();
+      assert.equal(await pg.locator(".in-destaque").getAttribute("data-id"), "trab-um", "o que estou mudando");
+      await pg.locator(".in-situacao:not([data-situacao=carregando])").waitFor();
+      await pg.locator(".trabalho-ativo .ta-id").click(); clicks++; screens++;
+      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.getByText("Nó do Trabalho X").first().waitFor();
+      const after = { screens, clicks };
+      assert.ok(after.screens <= 1, `no máximo uma troca de tela: ${JSON.stringify(after)}`);
+      assert.ok(after.screens < before.screens && after.clicks < before.clicks, `jornada mais curta: ${JSON.stringify({ before, after })}`);
+      journey = { before, after };
+      await ctx.close();
+    }
+  }
+  done.push(`Navegação por intenção: Início, Trabalho, Conhecimento, Requisitos e Atividade (Buscar global) em pt-BR e en-US; 14 rotas antigas abrem com o grupo selecionado; jornada da demonstração antes ${journey.before.screens} telas e ${journey.before.clicks} cliques, depois ${journey.after.screens} tela e ${journey.after.clicks} clique`);
+
+  // ------------------------------------------------------------------ referências reversas: mesma resposta em CLI, MCP e HTTP
+  {
+    const cli = (id, kind) =>
+      JSON.parse(execFileSync(baak, ["references", id, ...(kind ? ["--kind", kind] : []), ...db, "--project", "trabalho"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
+    const http = async (id, kind) => {
+      const q = new URLSearchParams({ id, ...(kind ? { kind } : {}) });
+      const r = await fetch(`${origin}/api/projects/trabalho/references?${q}`);
+      return { status: r.status, body: await r.json() };
+    };
+    const mcp = (id) => {
+      const lines = [
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "teste", version: "1" } } },
+        { jsonrpc: "2.0", method: "notifications/initialized" },
+        { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "baak_references", arguments: { id } } },
+      ].map((l) => JSON.stringify(l)).join("\n") + "\n";
+      const out = execFileSync(baak, ["mcp", ...db], { input: lines, env: { ...process.env, BAAK_PROJECT: "trabalho" }, stdio: ["pipe", "pipe", "ignore"], timeout: 20000 }).toString();
+      const reply = out.trim().split("\n").map((l) => JSON.parse(l)).find((m) => m.id === 2);
+      return reply.result.structuredContent ?? JSON.parse(reply.result.content[0].text);
+    };
+    for (const id of ["trab-um", "teste/trab-um#req", "teste/trab-um"]) {
+      const a = cli(id);
+      const b = (await http(id)).body;
+      const c = mcp(id);
+      assert.deepEqual(b, a, `HTTP = CLI para ${id}`);
+      assert.deepEqual(c, a, `MCP = CLI para ${id}`);
+    }
+    const um = cli("trab-um");
+    assert.deepEqual(um.tasks.map((t) => [t.id, t.via]), [["trab-x", "tarefa.changes"]]);
+    const req = cli("teste/trab-um#req");
+    assert.deepEqual(req.changes.map((c) => [c.id, c.via]), [["trab-um", "delta.requisito"]]);
+    const unknown = await http("nada:aqui");
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.code ?? unknown.body.error?.code, "NOT_FOUND");
+    const wrongKind = await http("trab-um", "canvas");
+    assert.equal(wrongKind.status, 404);
+  }
+  done.push("Referências reversas iguais em CLI, MCP e HTTP para Change, requisito e capacidade, com NOT_FOUND para alvo desconhecido ou tipo errado");
 
   assert.deepEqual(failures, [], "sem erros de página");
   console.log(`OK • governança: ${done.join("; ")}`);

@@ -1,26 +1,26 @@
-## Canvas: when and how
+## Canvas: quando e como
 
-Create a canvas when the answer gains from visual structure: a system's composition, message order, cause and effect, states, a conditional decision, before/after, comparison, evolution, code that backs a claim. For long questions ("from the concept to the edge cases") use a **deep collection** (`canvas_deep` tracks it).
+Crie um canvas quando a resposta ganha com estrutura visual: a composição de um sistema, a ordem das mensagens, causa e efeito, estados, uma decisão condicional, antes e depois, comparação, evolução, código que sustenta uma afirmação. Para perguntas longas ("do conceito aos casos de borda"), use uma **coleção profunda** (`canvas_deep` acompanha).
 
-Plan before the DSL: the reader's question and a one-sentence answer that already teaches; the decisive relation (part/whole, transformation, contrast, cause, condition, time, dependency) picks the visual pattern, not variety; measured values (comparison, trend, share, correlation, distribution) go in a `visual` chart with `unidade` and checked numbers; a concrete example from the sources or marked as illustration.
+Planeje antes da DSL: a pergunta do leitor e uma resposta de uma frase que já ensina; a relação decisiva (parte e todo, transformação, contraste, causa, condição, tempo, dependência) escolhe o padrão visual, não a variedade; valores medidos (comparação, tendência, participação, correlação, distribuição) vão num gráfico `visual` com `unidade` e números conferidos; um exemplo concreto tirado das fontes ou marcado como ilustração.
 
-- Only the DSL of [`canvas.md`](canvas.md). Never HTML, CSS, JS, free SVG or coordinates: the layout belongs to the baak.
-- `nos` links the canvas to the graph nodes it explains; `fontes` uses the same notation as node sources.
-- `procedencia` (`verificado`, `inferido`, `hipotetico`) only as the evidence allows. Absence is not verification.
-- **Do not type what the baak already knows:** `canvas_generate` returns valid blocks without writing (nodes table and slice, a node's relations, data tables and charts, a task timeline, a template of an existing canvas). Include them, adjust the text and write.
-- Use the smallest set of blocks that answers the question; sections separate distinct questions. To orient newcomers to a domain keep one reading trail per domain (`trilha`, see `canvas.md`).
+- Só a DSL de [`canvas.md`](canvas.md). Nunca HTML, CSS, JS, SVG livre ou coordenadas: o layout é do baak.
+- `nos` liga o canvas aos nós do grafo que ele explica; `fontes` usa a mesma notação das fontes dos nós.
+- `procedencia` (`verificado`, `inferido`, `hipotetico`) só como a evidência permitir. Ausência não é verificação.
+- **Não digite o que o baak já sabe:** `canvas_generate` devolve blocos válidos sem gravar (tabela e recorte de nós, as relações de um nó, tabelas e gráficos de dados, a linha do tempo de uma tarefa, o modelo de um canvas existente). Inclua-os, ajuste o texto e grave.
+- Use o menor conjunto de blocos que responde à pergunta; seções separam perguntas distintas. Para orientar quem chega a um domínio, mantenha uma trilha de leitura por domínio (`trilha`, veja `canvas.md`).
 
-## Errors and revisions
+## Erros e revisões
 
-- An error carries `code`, `path` and `hint`: fix only that point, do not regenerate valid blocks. `canvas_validate` tests without writing; editorial warnings (`nivel: "editorial"`) do not block writing.
-- `canvas_update` needs the current `revision`. On `CANVAS_REVISAO_CONFLITANTE` the error summarizes what changed since your revision and the authors in between: see the full diff with `canvas_diff` (`from` = yours, `to` = the current), reapply your change on top of the current version and send the new revision. Never erase another agent's work.
-- The patch replaces whole top fields (`blocos`, `secoes`, `semantica`...); `null` removes an optional field.
-- Outdated canvas (a source or node changed): check the divergences, adjust the content and update with `review: true`.
+- Um erro traz `code`, `path` e `hint`: corrija só aquele ponto, não regenere blocos válidos. `canvas_validate` testa sem gravar; avisos editoriais (`nivel: "editorial"`) não bloqueiam a gravação.
+- `canvas_update` exige a `revision` atual. Com `CANVAS_REVISAO_CONFLITANTE`, o erro resume o que mudou desde a sua revisão e os autores no meio do caminho: veja a diferença completa com `canvas_diff` (`from` = a sua, `to` = a atual), reaplique a sua mudança sobre a versão atual e envie a nova revisão. Nunca apague o trabalho de outro agente.
+- O patch substitui campos de topo inteiros (`blocos`, `secoes`, `semantica`...); `null` remove um campo opcional.
+- Canvas desatualizado (uma fonte ou um nó mudou): confira as divergências, ajuste o conteúdo e atualize com `review: true`.
 
-## Before handing a canvas over
+## Antes de entregar um canvas
 
-- **Title swap:** if swapping the subject leaves the page the same, it lacks specific content.
-- **No clicks, no color:** are the thesis and the relation visible and understandable from labels and text?
-- **Fidelity:** does every relation, date and conclusion have a source or an inferred/hypothetical mark?
-- **Validate with `strict: true`:** `canvas_validate` with `strict: true` turns editorial warnings into errors (verified without source, relative dates, a `semantica.termos` term missing from the text, a section without anchor, a metric without unit, a broken internal link). Fix each by `path` and `hint`. `[[preencher: ...]]` markers of a template are never saved: replace them all.
-- **Reading:** if you can, open the canvas (`canvas_open`) on desktop and phone, in both themes.
+- **Troca de título:** se trocar o assunto deixa a página igual, falta conteúdo específico.
+- **Sem cliques, sem cor:** a tese e a relação ficam visíveis e compreensíveis pelos rótulos e pelo texto?
+- **Fidelidade:** toda relação, data e conclusão tem fonte ou marca de inferida ou hipotética?
+- **Valide com `strict: true`:** `canvas_validate` com `strict: true` transforma avisos editoriais em erros (verificado sem fonte, datas relativas, termo de `semantica.termos` ausente do texto, seção sem âncora, métrica sem unidade, link interno quebrado). Corrija cada um pelo `path` e pela `hint`. Marcadores `[[preencher: ...]]` de um modelo nunca são gravados: substitua todos.
+- **Leitura:** se puder, abra o canvas (`canvas_open`) no computador e no celular, nos dois temas.

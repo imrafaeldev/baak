@@ -1,5 +1,5 @@
-// Página da tarefa (tarefa.html?t=<id>): estado, período, autores, contagens e sínteses; decisões, regras e fluxos,
-// conhecimento; canvases, specs e pendentes; relações entre os nós; índice de seções que acompanha a rolagem
+// Página do Trabalho (tarefa.html?t=<id>): estado, período, autores, contagens e sínteses; Changes vinculadas;
+// decisões, regras e fluxos, conhecimento; canvases, specs e pendentes; relações entre os nós; índice de seções que acompanha a rolagem
 // (`secao=` na URL); cópia do Markdown da tarefa.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type TaskItem, type TaskReport } from "../../api";
@@ -8,9 +8,9 @@ import { Async, CopyButton } from "../../components/ui";
 import { useApi } from "../../data";
 import { requestEdit, taskId } from "../../edit";
 import { dayMonth, relationLabel, T } from "../../i18n";
-import { href, navigate, nodeHref, setParams, useUrlParam } from "../../router";
+import { activateWork, href, navigate, nodeHref, setParams, useUrlParam } from "../../router";
 import { reducedMotion } from "../../canvas/storage";
-import { CanvasCard, Counters, NodeCard, SpecCard, StateBadge } from "./Parts";
+import { CanvasCard, ChangeCard, Counters, NodeCard, SpecCard, StateBadge } from "./Parts";
 import {
   highlightOf,
   markdownBase,
@@ -46,6 +46,8 @@ export function TaskView({ project, id }: { project: string; id: string }) {
 function Page({ project, report: r }: { project: string; report: TaskReport }) {
   const sections = useMemo(() => sectionsOf(r), [r]);
   const [current, goTo] = useSections(sections);
+  // abrir um Trabalho o torna o Trabalho ativo do projeto (barra em todas as telas)
+  useEffect(() => activateWork(project, r.task), [project, r.task]);
   return (
     <>
       <div className="pt-topo-linha">
@@ -116,7 +118,7 @@ function Hero({ project, report: r }: { project: string; report: TaskReport }) {
       <Counters
         className="pt-contagens"
         label={K.content}
-        counts={{ ...r.counts, pending: r.counts.pending || r.pending.length }}
+        counts={{ ...r.counts, pending: r.counts.pending || r.pending.length, changes: r.counts.changes ?? r.changes.length }}
       />
       {syntheses.length > 0 && (
         <p className="pt-hero-sinteses">
@@ -178,6 +180,14 @@ function SectionBody({ project, report: r, id }: { project: string; report: Task
       return nodes(r[id]);
     case "nodes":
       return <p className="pt-vazio">{K.emptySection.nodes}</p>;
+    case "changes":
+      return (
+        <ul className="pt-nos">
+          {r.changes.map((c) => (
+            <ChangeCard key={`${c.project}:${c.id}`} project={project} change={c} />
+          ))}
+        </ul>
+      );
     case "canvases":
       return r.canvases.length ? (
         <Limited items={r.canvases} project={project} report={r} render={(item) => <CanvasCard key={`${item.project}:${item.id}`} project={project} item={item} />} />

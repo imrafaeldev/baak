@@ -5,6 +5,7 @@ import { T } from "../i18n";
 import { useLayer } from "../layers";
 import { THEMES, themeHint, themeName, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { LanguagePicker } from "./LanguagePicker";
 import { announce } from "./ui";
 
 export function ThemeButton() {
@@ -26,6 +27,7 @@ export function ThemeButton() {
       </button>
       {open && (
         <ThemeDialog
+          language
           current={theme}
           onPick={(id) => {
             setTheme(id);
@@ -48,12 +50,15 @@ export function ThemeDialog({
   onClose,
   title = T.themes.title,
   reset,
+  language = false,
 }: {
   current: string;
   onPick: (id: string) => void;
   onClose: () => void;
   title?: string;
   reset?: { label: string; onClick: () => void };
+  /** also offers the interface language (the header hides its own picker on narrow screens) */
+  language?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayer("tema", true, onClose);
@@ -86,6 +91,7 @@ export function ThemeDialog({
           {T.themes.close}
         </button>
       </div>
+      {language && <LanguagePicker className="idioma-tema tema-grupo" heading />}
       {groups.map(([scheme, label]) => (
         <div key={scheme} className="tema-grupo" role="group" aria-label={T.themes.group(label)}>
           <h3>{label}</h3>

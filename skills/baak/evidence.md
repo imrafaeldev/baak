@@ -1,27 +1,27 @@
-# Evidence and maintenance
+# Evidências e manutenção
 
-- Verify the source, range, revision and dependency behind a claim. A matching hash confirms the recorded bytes or normalized block. Check meaning separately. `files` in context checks matched citations for this read. A gap can reflect quarantine or a missing match.
-- Reading never earns a review. If a checked fact stands and a review is due or a divergence is resolved, use `baak_revalidate` with `unchanged` and a note identifying evidence. For a changed assertion edit the content once. Use `changed` when reviewing a changed dependency without a text edit. Use `invalid` only when the assertion is demonstrably obsolete.
-- Investigate competing claims with `baak_show` and history. Compare scope, version and source authority. Record the disagreement and its evidence in the task. Keep unresolved claims out of conclusions. Restore or replace missing evidence before revalidation. Review the origin before dependents. Inspect `baak_pending` and `baak_health` after repair.
-- One node should answer one independently revisable question. Split facts that expire separately. Preserve the original and its history until references are reconciled. Merge only equivalent claims with `baak_merge`. Mark similar but distinct facts with `distinctFrom` and a reason.
-- Prefer the inferred domain when correct. Add overlapping tags for facets. `architecture/auth` selects architecture narrowed by auth. Check both scopes after moving a node.
-- Point a consumer to its prerequisite with `depends-on`, a component to its whole with `part-of`, an implementation to its contract with `implements`. Describe the mechanism and cite evidence. Association alone does not imply causality. Use `isolatedAllowed` with a reason when no real edge exists.
-- For changes across projects, compare explicit project reads by contract and version. Do not copy private payloads across boundaries. Never infer identity from repository names.
-- Retry a conflict after rereading the affected facts. Inspect `baak_changes` for recent edits. Simulate an uncertain batch before committing. Only measured values belong in `baak_measure`.
+- Confira a fonte, o intervalo, a revisão e a dependência por trás de uma afirmação. Um hash que bate confirma os bytes gravados ou o bloco normalizado. Confira o significado à parte. `files` no contexto confere as citações correspondentes nesta leitura. Uma lacuna pode refletir quarentena ou falta de correspondência.
+- Ler nunca vale como revisão. Se um fato conferido se sustenta e a revisão venceu ou uma divergência foi resolvida, use `baak_revalidate` com `unchanged` e uma nota que identifique a evidência. Para uma afirmação que mudou, edite o conteúdo uma vez. Use `changed` ao revisar uma dependência alterada sem editar o texto. Use `invalid` só quando a afirmação estiver comprovadamente obsoleta.
+- Investigue afirmações concorrentes com `baak_show` e o histórico. Compare escopo, versão e autoridade da fonte. Registre a discordância e a evidência dela na tarefa. Deixe afirmações não resolvidas fora das conclusões. Restaure ou substitua a evidência que falta antes de revalidar. Revise a origem antes dos dependentes. Confira `baak_pending` e `baak_health` depois do reparo.
+- Um nó deve responder a uma pergunta revisável de forma independente. Divida fatos que vencem separadamente. Preserve o original e o histórico dele até as referências serem reconciliadas. Funda com `baak_merge` só afirmações equivalentes. Marque fatos parecidos mas distintos com `distinctFrom` e um motivo.
+- Prefira o domínio inferido quando estiver correto. Acrescente tags sobrepostas para facetas. `architecture/auth` seleciona arquitetura afunilada por auth. Confira os dois escopos depois de mover um nó.
+- Aponte um consumidor para o pré-requisito com `depends-on`, um componente para o todo com `part-of`, uma implementação para o contrato com `implements`. Descreva o mecanismo e cite a evidência. Associação, por si só, não implica causalidade. Use `isolatedAllowed` com um motivo quando não houver aresta real.
+- Para mudanças entre projetos, compare leituras explícitas de cada projeto por contrato e versão. Não copie payloads privados através das fronteiras. Nunca deduza identidade pelo nome do repositório.
+- Repita após um conflito só depois de reler os fatos afetados. Confira `baak_changes` para edições recentes. Simule um lote incerto antes de gravar. Só valores medidos vão em `baak_measure`.
 
-Example MCP batch (substitute verified paths and identifiers)
+Exemplo de lote MCP (troque por caminhos e identificadores conferidos)
 
 ```json
 {"operations":[
-  {"op":"create_node","ref":"$limit","type":"business-rule","title":"Daily withdrawal limit","summary":"Withdrawals have a daily per-user limit.","sources":[{"kind":"code","repo":"workspace","path":"src/withdraw.rs"}]},
-  {"op":"link","from":"service:wallet","type":"applies-rule","to":"$limit","description":"The wallet checks the daily total before authorizing a withdrawal."}
+  {"op":"create_node","ref":"$limite","type":"business-rule","title":"Limite diário de saque","summary":"Saques têm um limite diário por usuário.","sources":[{"kind":"code","repo":"workspace","path":"src/withdraw.rs"}]},
+  {"op":"link","from":"service:wallet","type":"applies-rule","to":"$limite","description":"A carteira confere o total do dia antes de autorizar um saque."}
 ]}
 ```
 
-## Selective reads
+## Leituras seletivas
 
-- `baak_projects` with `linkedOnly: true` lists authorized peers of the session default. Request `baak_context` with `also: ["identity"]` and a shared group such as `contract-login`. Compare versions and preserve project-qualified IDs. Each project gets an equal budget. Do not include local files, task IDs, private query text, feedback or delta mode.
-- Copy an `emergingGroups[].group` identifier from `baak_health` into `baak_context`. For example, `@depends-on/module:router` expands the anchor and its active direct dependents. Treat structural clusters as suggestions. Confirm the connection before assigning persistent tags.
-- Use `adaptive: true` for ambiguous lexical ties. Recent `baak_useful` ratings by distinct authors can break ties. Feedback never proves correctness.
-- For repeated single-project reads, set `delta: true` on both calls and send the previous `etag` as `ifNoneMatch`. On `unchanged`, reuse the retained answer. On `deltaFrom`, require the matching complete base. Rebuild **nodes, relations and attention** in returned order. Each integer indexes the same previous array from zero. Objects replace entries. Drop absent entries. Replace all other fields and discard `deltaFrom` and `patchTokens`. If unsure, request a full answer without a validator. Never append a patch.
-- Inspect `baak_health.contradictions`. Check each opposing assertion's scope and evidence, then correct, distinguish the contexts or retire the invalid assertion. An explicit review alone cannot settle opposite claims. Check the original measurement carriers in `baak_measurements.conflicts` before correcting a measurement at its original key.
+- `baak_projects` com `linkedOnly: true` lista os projetos parceiros autorizados do padrão da sessão. Peça `baak_context` com `also: ["identity"]` e um grupo compartilhado como `contract-login`. Compare versões e preserve os IDs qualificados pelo projeto. Cada projeto recebe o mesmo orçamento. Não inclua arquivos locais, IDs de tarefa, texto privado da consulta, avaliações nem modo delta.
+- Copie um identificador `emergingGroups[].group` de `baak_health` para `baak_context`. Por exemplo, `@depends-on/module:router` expande a âncora e os dependentes diretos ativos dela. Trate agrupamentos estruturais como sugestão. Confirme a ligação antes de atribuir tags persistentes.
+- Use `adaptive: true` para empates léxicos ambíguos. Avaliações recentes de `baak_useful` por autores distintos podem desempatar. Avaliação nunca prova correção.
+- Para leituras repetidas de um único projeto, use `delta: true` nas duas chamadas e envie o `etag` anterior como `ifNoneMatch`. Com `unchanged`, reaproveite a resposta guardada. Com `deltaFrom`, exija a base completa correspondente. Reconstrua **nodes, relations e attention** na ordem devolvida. Cada inteiro indexa, a partir de zero, o mesmo array anterior. Objetos substituem entradas. Descarte as entradas ausentes. Substitua todos os outros campos e descarte `deltaFrom` e `patchTokens`. Na dúvida, peça uma resposta completa sem validador. Nunca acrescente um patch.
+- Confira `baak_health.contradictions`. Verifique o escopo e a evidência de cada afirmação oposta e então corrija, separe os contextos ou aposente a afirmação inválida. Uma revisão explícita, sozinha, não resolve afirmações opostas. Confira os portadores originais da medição em `baak_measurements.conflicts` antes de corrigir uma medição na chave original.

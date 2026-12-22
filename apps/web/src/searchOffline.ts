@@ -1,4 +1,4 @@
-import type { SearchHit, SearchReport, SearchFilters } from "./api";
+import type { SearchHit, SearchNature, SearchReport, SearchFilters } from "./api";
 import type { Snapshot } from "./snapshots";
 import { effectiveStatus } from "./views/graph/model";
 import { FACETS, facetValues } from "./views/search/model";
@@ -60,6 +60,27 @@ export function localSearch(data: Snapshot, term: string, filters: SearchFilters
       () => c.texto,
     );
   }
+  // governança: Changes e Trabalhos têm cópia local (as listas da réplica); requisitos e evidências não
+  const lists = (data as { lists?: { changes?: Record<string, unknown>[]; tasks?: Record<string, unknown>[] } }).lists ?? {};
+  const asked = (n: SearchNature) => !!filters.natures?.includes(n);
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  if (words.length && asked("change")) {
+    for (const c of lists.changes ?? []) {
+      const id = text(c.id);
+      if (!id) continue;
+      const title = text(c.title) || text(c.titulo) || id;
+      const goal = text(c.goal) || text(c.objetivo);
+      add(c, { id, nature: "change", type: "change", title, summary: goal, snippet: goal, state: text(c.state) || text(c.estado) || undefined, score: 0 }, () => "");
+    }
+  }
+  if (words.length && asked("task")) {
+    for (const t of lists.tasks ?? []) {
+      const id = text(t.task) || text(t.id);
+      if (!id) continue;
+      add(t, { id, nature: "task", type: "task", title: id, summary: text(t.highlight), snippet: text(t.highlight), work: [id], score: 0 }, () => "");
+    }
+  }
+  const unavailableNatures = (["requirement", "evidence"] as SearchNature[]).filter(asked);
   const selected = {
     natureza: filters.natures,
     tipos: filters.types,
@@ -88,5 +109,6 @@ export function localSearch(data: Snapshot, term: string, filters: SearchFilters
     warnings: [],
     facets,
     domains: data.schema.domains,
+    ...(unavailableNatures.length ? { unavailableNatures } : {}),
   };
 }

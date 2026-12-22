@@ -26,6 +26,7 @@ use serde_json::{Map, Value, json};
 use crate::canvas::serialize as dumps;
 
 mod read;
+mod review;
 pub use read::{ReadOptions, SECTIONS};
 
 use crate::{Baak, MAX_ATTEMPTS, Result, WriteMeta, store_error};
@@ -96,6 +97,12 @@ pub struct Tx {
     pub session: String,
     pub secret_confirmed: bool,
     journal: Vec<(String, String, Map<String, Value>)>,
+    /// Task (work item) the write belongs to: a Change created under it is linked to its record.
+    pub task: Option<String>,
+    /// Graph as loaded, kept only once the transaction changes task records.
+    graph_before: Option<Graph>,
+    /// Loaded for a listing: the graph (and so task records) was not read.
+    pub(crate) listing: bool,
 }
 
 impl Tx {
@@ -132,9 +139,7 @@ impl Tx {
                         .is_some_and(|status| *status != "concluida")
                 })
                 .collect();
-            let ready = status == "proposta"
-                && missing.is_empty()
-                && blocked.is_empty();
+            let ready = status == "proposta" && missing.is_empty() && blocked.is_empty();
             let mut dependents: Vec<&str> = changes
                 .iter()
                 .filter(|other| {
@@ -999,7 +1004,20 @@ impl Tx {
         }
         self.write_change(&mut c, true)?;
         self.journal("create", &cid, Map::new());
-        Ok(summary(&c, &warnings))
+        let mut out = summary(&c, &warnings);
+        if let Some(task) = self.task.clone() {
+            let (tid, _) = baak_core::tasks::task_id(&task)?;
+            if self.graph_before.is_none() {
+                self.graph_before = Some(self.graph.clone());
+            }
+            let actor = baak_core::Actor {
+                by: Some(self.by.clone()).filter(|b| !b.is_empty()),
+                session: Some(self.session.clone()).filter(|s| !s.is_empty()),
+            };
+            baak_core::tasks::link_change(&mut self.graph, &tid, &cid, &actor, self.now_ts)?;
+            out["projectTasks"] = json!([tid]);
+        }
+        Ok(out)
     }
 
     /// Replaces the contract from revision `revision`; without a semantic change the revision stays.
@@ -1342,9 +1360,9 @@ impl Tx {
         let approval_valid = require_approval(&c).is_ok();
         let blocker = |code: &str, message: String, items: Value| json!({"code": code, "message": message, "items": items});
         let guard = |result: Result<()>| {
-            result.err().map(|error| {
-                blocker(&error.code, error.message, json!([]))
-            })
+            result
+                .err()
+                .map(|error| blocker(&error.code, error.message, json!([])))
         };
         let mut blockers: Vec<Value> = Vec::new();
         // informational only: approval, verification, pending tasks and scenarios without evidence never block
@@ -1359,7 +1377,9 @@ impl Tx {
         let (action, human) = match state {
             "proposta" => {
                 blockers.extend(guard(self.require_dependencies(&c)));
-                blockers.extend(guard(self.require_no_blocking(&c, "start the implementation")));
+                blockers.extend(guard(
+                    self.require_no_blocking(&c, "start the implementation"),
+                ));
                 ("start", false)
             }
             "em-implementacao" => {
@@ -1376,7 +1396,10 @@ impl Tx {
                 if !no_proof.is_empty() {
                     notes.push(blocker(
                         "CENARIO_SEM_EVIDENCIA",
-                        format!("{} required scenario(s) without approved evidence", no_proof.len()),
+                        format!(
+                            "{} required scenario(s) without approved evidence",
+                            no_proof.len()
+                        ),
                         json!(no_proof),
                     ));
                 }
@@ -1506,7 +1529,11 @@ impl Tx {
             "sessao": self.session, "em": self.now, "canvas": c["manifesto"]["canvas"]["conteudo"],
         });
         let mut st = c["estado"].take();
-        self.record(&mut st, "aprovar", vec![("aprovadoPor", name.clone().into())]);
+        self.record(
+            &mut st,
+            "aprovar",
+            vec![("aprovadoPor", name.clone().into())],
+        );
         c["estado"] = st;
         self.write_change(&mut c, false)?;
         self.journal(
@@ -1566,7 +1593,11 @@ impl Tx {
         if truthy(c["estado"].get("verificacao")) {
             c["estado"]["verificacao"] = Value::Null;
             let mut st = c["estado"].take();
-            self.record(&mut st, operation, vec![("nota", "verification invalidated".into())]);
+            self.record(
+                &mut st,
+                operation,
+                vec![("nota", "verification invalidated".into())],
+            );
             c["estado"] = st;
         }
         Ok(())
@@ -1769,7 +1800,11 @@ impl Tx {
         {
             c["estado"]["verificacao"] = Value::Null;
             let mut st = c["estado"].take();
-            self.record(&mut st, "evidencia", vec![("nota", "verification invalidated".into())]);
+            self.record(
+                &mut st,
+                "evidencia",
+                vec![("nota", "verification invalidated".into())],
+            );
             c["estado"] = st;
         }
         self.write_change(&mut c, false)?;
@@ -1801,7 +1836,10 @@ impl Tx {
         self.record(
             &mut st,
             "verificar",
-            vec![("resultado", if ok { "aprovado" } else { "reprovado" }.into())],
+            vec![(
+                "resultado",
+                if ok { "aprovado" } else { "reprovado" }.into(),
+            )],
         );
         c["estado"] = st;
         self.write_change(&mut c, false)?;
@@ -1918,15 +1956,21 @@ impl Tx {
             .map(|k| ((*k).clone(), new[k.as_str()]["revisao"].clone()))
             .collect();
         c["estado"]["consolidacao"] = json!({"em": self.now, "por": self.by, "sessao": self.session, "revisao": revision, "antes": before, "specs": spec_revs});
+        // what the work may have made stale (informative, never blocks): changes#revisao-apos-conclusao
+        c["estado"]["revisao"] = self.review_list(&c)?;
         let mut st = c["estado"].take();
         self.transition(&mut st, "concluida", "concluir", vec![]);
         c["estado"] = st;
         self.write_change(&mut c, false)?;
         self.journal("archive", cid, Map::new());
         Ok(Ok(with(
-            summary(&c, &[]),
-            "consolidation",
-            c["estado"]["consolidacao"].clone(),
+            with(
+                summary(&c, &[]),
+                "consolidation",
+                c["estado"]["consolidacao"].clone(),
+            ),
+            "review",
+            c["estado"]["revisao"].clone(),
         )))
     }
 
@@ -2264,7 +2308,7 @@ impl Tx {
             conformance: matrix,
         };
         Ok(
-            json!({"summary": summary(&c, &[]), "canvas": presentation::resolve(&c["canvas"], &ctx)}),
+            json!({"summary": summary(&c, &[]), "canvas": baak_core::locale::scoped(crate::harness::setup::request_locale(), || presentation::resolve(&c["canvas"], &ctx))}),
         )
     }
 
@@ -2349,8 +2393,100 @@ impl Baak {
             .await
     }
 
-    pub async fn changes_index_and_roadmap(&self, project: &str, states: &[String]) -> Result<(Vec<Value>, Value)> {
-        let tx = self.load_change_tx(project, &WriteMeta::default(), false, true).await?;
+    /// Index of the project's Changes read from the normative documents only (no graph load, no `projectTasks`).
+    pub async fn changes_listing(&self, project: &str) -> Result<Vec<Value>> {
+        self.load_change_tx(project, &WriteMeta::default(), false, true)
+            .await?
+            .index(&[])
+    }
+
+    /// Operational state of a Work item (project task `id`) for agents and hooks: its linked Changes from the
+    /// normative index (one read, no graph load: `graph` is the caller's), in implementation first, and the next step
+    /// of the featured one (the open Change updated most recently, implementation before proposal). `None` when the
+    /// Work item has no record and no Change.
+    pub(crate) async fn work_state(
+        &self,
+        project: &str,
+        graph: &Graph,
+        id: &str,
+    ) -> Result<Option<Value>> {
+        let record = graph.tasks.get(id);
+        let linked = baak_core::tasks::linked_changes(graph, id);
+        if record.is_none() && linked.is_empty() {
+            return Ok(None);
+        }
+        let state = record.map(|r| json!(r.state));
+        let url = crate::viewer::work_path(project, id);
+        let mut out = json!({"id": id, "state": state, "url": url, "changes": [], "featured": null, "missing": []});
+        if linked.is_empty() {
+            return Ok(Some(out));
+        }
+        let tx = self
+            .load_change_tx(project, &WriteMeta::default(), false, true)
+            .await?;
+        let index = tx.index(&[])?;
+        let rank = |st: &str| match st {
+            "em-implementacao" => 0,
+            "proposta" => 1,
+            "concluida" => 2,
+            _ => 3,
+        };
+        let mut rows: Vec<&Value> = Vec::new();
+        let mut missing = Vec::new();
+        for cid in &linked {
+            match index.iter().find(|e| s(e, "id") == cid) {
+                Some(row) => rows.push(row),
+                None => missing.push(cid.clone()),
+            }
+        }
+        rows.sort_by(|a, b| {
+            rank(s(a, "estado"))
+                .cmp(&rank(s(b, "estado")))
+                .then_with(|| s(b, "atualizadoEm").cmp(s(a, "atualizadoEm")))
+                .then_with(|| s(a, "id").cmp(s(b, "id")))
+        });
+        let changes: Vec<Value> = rows
+            .iter()
+            .map(|r| {
+                json!({"id": r["id"], "title": r["titulo"], "goal": r["objetivo"], "state": r["estado"],
+                    "revision": r["revisao"], "tasks": {"total": r["tarefas"]["total"], "completed": r["tarefas"]["concluidas"]},
+                    "blockingConflicts": r["conflitosBloqueantes"]})
+            })
+            .collect();
+        if let Some(f) = rows.iter().find(|r| rank(s(r, "estado")) < 2) {
+            let fid = s(f, "id");
+            let next = tx.next_step(fid)?;
+            let codes = |k: &str| -> Vec<Value> {
+                arr(&next, k)
+                    .iter()
+                    .map(|b| json!({"code": b["code"], "message": b["message"]}))
+                    .collect()
+            };
+            out["featured"] = json!({"id": fid, "title": f["titulo"], "state": f["estado"],
+                "tasks": {"total": f["tarefas"]["total"], "completed": f["tarefas"]["concluidas"]},
+                "next": {"action": next["action"], "allowed": next["allowed"], "blockers": codes("blockers"), "notes": codes("notes")}});
+        }
+        out["changes"] = json!(changes);
+        out["missing"] = json!(missing);
+        Ok(Some(out))
+    }
+
+    /// IDs of the project's Changes, read from the normative documents only (no graph load).
+    pub async fn change_ids(&self, project: &str) -> Result<Vec<String>> {
+        Ok(self
+            .load_change_tx(project, &WriteMeta::default(), false, true)
+            .await?
+            .change_ids())
+    }
+
+    pub async fn changes_index_and_roadmap(
+        &self,
+        project: &str,
+        states: &[String],
+    ) -> Result<(Vec<Value>, Value)> {
+        let tx = self
+            .load_change_tx(project, &WriteMeta::default(), false, true)
+            .await?;
         let all = tx.all_changes()?;
         Ok((tx.index_for(&all, states)?, tx.roadmap_for(&all, true)?))
     }
@@ -2360,7 +2496,8 @@ impl Baak {
         meta: &WriteMeta,
         secret_confirmed: bool,
     ) -> Result<Tx> {
-        self.load_change_tx(project, meta, secret_confirmed, false).await
+        self.load_change_tx(project, meta, secret_confirmed, false)
+            .await
     }
 
     async fn load_change_tx(
@@ -2379,18 +2516,33 @@ impl Baak {
             }
         };
         let ids = async {
-            if listing { Ok(Default::default()) } else { self.id_map(project).await }
+            if listing {
+                Ok(Default::default())
+            } else {
+                self.id_map(project).await
+            }
         };
         let documents = |kind| async move {
-            self.store.current_documents(project, kind).await.map_err(store_error)
+            self.store
+                .current_documents(project, kind)
+                .await
+                .map_err(store_error)
         };
         let ((graph, revision), root, id_map, specs, changes, registry) = tokio::try_join!(
-            graph, self.root(project), ids,
-            documents(NORM_KINDS[0]), documents(NORM_KINDS[1]), documents(NORM_KINDS[2]),
+            graph,
+            self.root(project),
+            ids,
+            documents(NORM_KINDS[0]),
+            documents(NORM_KINDS[1]),
+            documents(NORM_KINDS[2]),
         )?;
-        let docs = specs.into_iter().chain(changes).chain(registry)
+        let docs = specs
+            .into_iter()
+            .chain(changes)
+            .chain(registry)
             .filter(|d| !is_history(&d.meta.id))
-            .map(|d| (d.meta.id, d.body)).collect();
+            .map(|d| (d.meta.id, d.body))
+            .collect();
         let now_ts = time::now();
         let nodes = graph
             .nodes
@@ -2417,6 +2569,9 @@ impl Baak {
                 .unwrap_or_default(),
             secret_confirmed,
             journal: Vec::new(),
+            task: meta.task.clone().filter(|t| !t.trim().is_empty()),
+            graph_before: None,
+            listing,
         })
     }
 
@@ -2488,10 +2643,16 @@ impl Baak {
                 Ok(o) => o,
                 Err(e) => return Err(self.enrich(project, e).await),
             };
-            if tx.writes.is_empty() {
+            let graph_changes = tx
+                .graph_before
+                .as_ref()
+                .map(|before| ChangeSet::between(before, &tx.graph))
+                .unwrap_or_default();
+            if tx.writes.is_empty() && graph_changes.upsert_tasks.is_empty() {
                 return Ok(out);
             }
             let cs = ChangeSet {
+                upsert_tasks: graph_changes.upsert_tasks,
                 put_documents: tx
                     .writes
                     .iter()
@@ -2552,7 +2713,11 @@ impl Baak {
         dir: Option<&str>,
     ) -> Result<Value> {
         let matrix = self.changes_read(project, |tx| tx.conformance(cid)).await?;
-        let scenario = data.get("cenario").and_then(Value::as_str).unwrap_or_default().to_string();
+        let scenario = data
+            .get("cenario")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
         let applies = matrix["cenarios"]
             .as_array()
             .into_iter()
@@ -2567,11 +2732,16 @@ impl Baak {
             ));
         }
         let root = self.root(project).await?;
-        let ran = conformance::run_command(&root, command, dir, std::time::Duration::from_secs(900))?;
+        let ran =
+            conformance::run_command(&root, command, dir, std::time::Duration::from_secs(900))?;
         let exit_code = ran["codigoSaida"].as_i64().unwrap_or(-1) as i32;
         if let Some(object) = data.as_object_mut() {
             object.insert("tipo".into(), "teste".into());
-            for (key, from) in [("resultado", "resultado"), ("comando", "comando"), ("saida", "saida")] {
+            for (key, from) in [
+                ("resultado", "resultado"),
+                ("comando", "comando"),
+                ("saida", "saida"),
+            ] {
                 object.insert(key.into(), ran[from].clone());
             }
         }

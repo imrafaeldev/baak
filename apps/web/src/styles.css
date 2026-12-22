@@ -456,6 +456,17 @@ main {
     width: 44px;
     height: 44px;
   }
+  /* the header has no room for the language picker: it moves into the theme dialog */
+  .idioma-topo {
+    display: none;
+  }
+  .seletor-tema .tema-grupo.idioma-tema {
+    display: block;
+  }
+  .topo > button.icone {
+    flex: none;
+    min-width: 44px;
+  }
   .marca .logo {
     width: 28px;
     height: 28px;
@@ -707,6 +718,12 @@ main {
 }
 
 /* seletor de temas (temas.css do viewer) */
+.seletor-tema .idioma-tema {
+  display: none;
+}
+.seletor-tema .idioma-tema select {
+  min-height: 44px;
+}
 .seletor-tema {
   width: min(calc(100% - 32px), 760px);
   max-height: min(86dvh, 720px);
@@ -1639,3 +1656,233 @@ section.warn {
   justify-self: start;
   min-height: 40px;
 }
+
+/* Trabalho ativo (visualizador/trabalho-ativo): no fluxo da página, nunca por cima do conteúdo */
+.trabalho-ativo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 14px;
+  background: var(--acento-fundo, var(--sup-1));
+  border-bottom: 1px solid var(--borda);
+  border-left: 3px solid var(--acento, currentColor);
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.trabalho-ativo .ta-rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--texto, inherit);
+}
+.trabalho-ativo .ta-rotulo svg,
+.trabalho-ativo .ta-estado svg { width: 14px; height: 14px; }
+.trabalho-ativo .ta-id {
+  font-family: var(--fonte-mono, monospace);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.trabalho-ativo .ta-link,
+.trabalho-ativo .ta-encerrado {
+  font-size: 12px;
+  padding: 0 6px;
+  border: 1px solid var(--borda);
+  border-radius: 999px;
+}
+.trabalho-ativo .ta-changes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.trabalho-ativo .ta-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.trabalho-ativo .ta-sair { margin-left: auto; }
+.trabalho-ativo a:focus-visible,
+.trabalho-ativo button:focus-visible {
+  outline: 2px solid var(--foco);
+  outline-offset: 2px;
+}
+
+/* Painel contextual (visualizador/painel-contextual): quem cita o objeto aberto */
+.painel-contexto {
+  margin: 16px 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--sup-1);
+  padding: 0 12px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.painel-contexto > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.painel-contexto > summary svg { width: 16px; height: 16px; }
+.painel-contexto .pc-total {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--borda);
+}
+.painel-contexto .pc-grupo h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.painel-contexto .pc-grupo h3 svg { width: 14px; height: 14px; }
+.painel-contexto .pc-n { color: var(--texto-2); font-weight: 500; }
+.painel-contexto ul { list-style: none; margin: 0 0 6px; padding: 0; }
+.painel-contexto li { padding: 3px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.painel-contexto li[data-trabalho] { border-left: 3px solid var(--acento); padding-left: 6px; }
+.painel-contexto .pc-via { font-size: 12px; color: var(--texto-3, var(--texto-2)); }
+.painel-contexto .pc-meu { background: var(--acento-fundo); }
+.painel-contexto .pc-acoes { display: flex; flex-direction: column; gap: 6px; padding: 4px 0 10px; }
+.painel-contexto .pc-acoes a { display: inline-flex; align-items: center; gap: 5px; }
+.painel-contexto .pc-acoes svg { width: 14px; height: 14px; }
+.painel-contexto .pc-vincular { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.painel-contexto .pc-vincular code { font-family: var(--fonte-mono, monospace); overflow-wrap: anywhere; min-width: 0; }
+.painel-contexto .pc-falha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 10px; }
+.painel-contexto a:focus-visible,
+.painel-contexto button:focus-visible,
+.painel-contexto summary:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+
+/* Foco no Trabalho ativo (visualizador/foco-no-trabalho): o que a tela mostra do Trabalho e o "Ver tudo" */
+.foco-trabalho {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  border: 1px dashed var(--borda);
+  border-radius: 6px;
+  background: var(--sup-1);
+  color: var(--texto-2);
+  font-size: 13px;
+  max-width: 100%;
+}
+.foco-trabalho svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.foco-trabalho .ft-texto {
+  flex: 1 1 14em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.foco-trabalho .botao {
+  min-height: 28px;
+}
+.grafo-centro .foco-trabalho {
+  margin: 0;
+}
+
+/* menu por intenção no celular: seis entradas a 320 px; o rótulo longo quebra (com hífen onde houver dicionário) */
+@media (max-width: 767px) {
+  .nav-movel :is(a, button) > span {
+    max-width: 100%;
+    font-size: 10.5px;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+}
+
+/* menu por intenção em tablet (768–999 px): seis entradas com texto; os ícones saem da barra (ficam nos destinos) */
+@media (min-width: 768px) and (max-width: 999px) {
+  .menu > a > .ico,
+  .menu > .nav-grupo > summary > .ico {
+    display: none;
+  }
+  .menu > a,
+  .menu > .nav-grupo > summary {
+    padding: 0 8px;
+  }
+}
+
+/* Prévia do objeto selecionado (visualizador/selecao): painel lateral fixo no desktop, folha no celular */
+.previa-objeto {
+  position: fixed;
+  z-index: 25;
+  right: 12px;
+  top: calc(var(--topo) + 12px);
+  bottom: 12px;
+  width: min(380px, calc(100vw - 24px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--borda-forte, var(--borda));
+  border-radius: var(--raio);
+  background: var(--fundo, var(--sup-1));
+  box-shadow: 0 12px 32px var(--sombra);
+  overflow-wrap: anywhere;
+}
+.previa-objeto.folha { z-index: 31; left: 0; right: 0; top: var(--topo); bottom: var(--nav-altura); width: auto; border: 0; border-radius: 0; box-shadow: 0 0 40px var(--sombra); padding: 10px 12px; }
+.po-cartao {
+  min-width: 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--sup-1);
+  padding: 10px 12px;
+}
+.po-cartao + .po-cartao { border-top: 3px solid var(--acento); }
+.po-cabeca { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: start; }
+.po-cabeca h3 { grid-column: 1; margin: 0; font-size: 16px; line-height: 1.3; }
+.po-cabeca h3:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+.po-tipo { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--texto-2); }
+.po-tipo svg { width: 14px; height: 14px; }
+.po-fechar { grid-column: 2; grid-row: 1 / span 2; min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
+.po-fechar svg { width: 16px; height: 16px; }
+.po-resumo { margin: 8px 0; }
+.po-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 6px 0; }
+.po-acoes a, .po-acoes button { display: inline-flex; align-items: center; gap: 5px; }
+.po-acoes svg { width: 14px; height: 14px; }
+.po-acoes button[aria-pressed="true"] { background: var(--acento-fundo); }
+.po-secao h4 { margin: 10px 0 4px; font-size: 13px; }
+.po-relacoes { list-style: none; margin: 0 0 4px; padding: 0; }
+.po-relacoes li { padding: 2px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; min-width: 0; }
+.po-verbo { color: var(--texto-2); font-size: 13px; }
+.previa-objeto .sources { padding-left: 0; list-style: none; }
+.previa-objeto .painel-contexto { margin: 10px 0 0; }
+.previa-objeto a:focus-visible, .previa-objeto button:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .previa-objeto:not(.folha) { animation: po-entra 120ms ease-out; }
+  @keyframes po-entra { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+}
+
+/* grafo-conhecimento/confianca: natureza, validade, sugestão e mudanças no período */
+.validade-selo.vs-ended { --c: var(--st-vencido); }
+.validade-selo.vs-bounded { --c: var(--azul); }
+.validade-selo.vs-unknown { --c: var(--texto-3); background: transparent; border-style: dotted; }
+.natureza-selo.nat-extracted { --c: var(--texto-3); }
+.natureza-selo.nat-declared { --c: var(--azul); }
+.chip.sugestao { --c: var(--texto-3); background: transparent; border-style: dashed; border-width: 1.5px; }
+.sugestao-tipo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 0; }
+.sugestao-tipo .dica-fato { flex-basis: 100%; }
+.po-periodo { margin: 4px 0 8px; }
+.po-relacoes .chip { margin-inline-start: 2px; }
+.po-alerta { margin-top: 12px; }
+.tempo-periodo { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+.tempo-periodo label { display: grid; gap: 2px; font-size: 12px; }
+.tempo-grupo h4 { margin: 12px 0 4px; }
+.aviso-sem-registro { padding: 8px 10px; border: 1px dashed var(--texto-3); border-radius: 8px; }
+.revisao-ate { display: grid; gap: 4px; margin: 8px 0; }

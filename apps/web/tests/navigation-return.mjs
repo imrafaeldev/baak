@@ -119,7 +119,10 @@ try {
   // tarefa aberta da lista volta à lista; links internos não criam entradas duplicadas
   await page.goto(projectUrl + "tasks");
   await page.getByRole("link", { name: new RegExp(task) }).first().click();
-  await page.getByRole("button", { name: /^Voltar para Tarefas/ }).click();
+  await page.getByRole("button", { name: /^Voltar para Trabalhos/ }).click();
+  // abrir o Trabalho o ativa (visualizador/trabalho-ativo): a volta leva o contexto `w`; depois sai pela barra
+  await page.waitForFunction((t) => location.hash.endsWith(`/tasks?w=${t}`), task);
+  await page.getByRole("button", { name: `Sair do Trabalho ${task}` }).click();
   await page.waitForFunction(() => location.hash.endsWith("/tasks"));
 
   // links antigos do viewer continuam resolvendo
@@ -141,7 +144,7 @@ try {
     // destinos são links de navegação, não abas ARIA (UI-01)
     const tabs = page.getByRole("navigation", { name: "Trabalho" });
     await tabs.waitFor();
-    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Tarefas", "Changes", "Specs vigentes", "Roadmap"]);
+    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Trabalhos", "Changes", "Specs vigentes", "Roadmap"]);
     assert.equal(await tabs.locator("[aria-current=page]").getAttribute("href"), `#/p/${project}/${view}`);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, `h1 em ${view}`);
   }
@@ -200,7 +203,7 @@ try {
   for (const step of ["Registrar o MCP", "Testar a conexão", "Aplicar perfis"]) await page.getByText(step, { exact: true }).waitFor();
   assert.equal(await page.getByRole("link", { name: `Voltar para ${other}` }).count() + await page.getByRole("link", { name: `Voltar para ${project}` }).count(), 1);
   await page.goto(projectUrl + "home");
-  await page.locator("summary", { hasText: "Mais" }).click();
+  await page.locator("summary", { hasText: "Atividade" }).click();
   assert.equal(await page.getByRole("group", { name: "Esta instalação" }).getByRole("link", { name: "Administração local" }).getAttribute("href"), "#/admin");
 
   // NAV-06: paleta do projeto por atalho e botão; Ir para, Encontrar e Nesta tela separados; Esc devolve o foco

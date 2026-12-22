@@ -74,7 +74,7 @@ nomes antigos (rascunho, aprovada, verificada, arquivada) são lidas no estado n
 
 ## Canvas da Change
 
-O padrão é gerado junto e cita todos os itens por id em blocos `norma` (o conteúdo vem do contrato na leitura). Para
+O padrão é gerado junto e cita todos os itens por id em blocos `norma` (o conteúdo vem do contrato na leitura, no idioma de quem lê). Para
 explicar, publique `narrative` (blocos comuns) com `baak_change_publish_canvas`; narrativa não cria requisito. Revisão
 nova deixa o canvas `desatualizada` até regenerar.
 

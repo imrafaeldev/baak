@@ -139,8 +139,7 @@ mod tests {
 
     #[tokio::test]
     async fn required_channel_binding_rejects_plaintext_before_connecting() {
-        let url =
-            "postgres://user:secret-password@localhost/db?sslmode=disable&%63hannel_binding=require";
+        let url = "postgres://user:secret-password@localhost/db?sslmode=disable&%63hannel_binding=require";
         let Err(error) = PgBackend::connect(url).await else {
             panic!("plaintext was accepted with mandatory channel binding");
         };
@@ -251,10 +250,13 @@ impl Backend for PgBackend {
             .map_err(err)?;
         let fetched = std::time::Instant::now();
         let result = rows.iter().map(decode).collect();
-        tracing::debug!(pool_ms = acquired.duration_since(start).as_millis() as u64,
+        tracing::debug!(
+            pool_ms = acquired.duration_since(start).as_millis() as u64,
             sql_ms = fetched.duration_since(acquired).as_millis() as u64,
-            decode_ms = fetched.elapsed().as_millis() as u64, rows = rows.len(),
-            "postgres read");
+            decode_ms = fetched.elapsed().as_millis() as u64,
+            rows = rows.len(),
+            "postgres read"
+        );
         result
     }
 

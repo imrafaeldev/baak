@@ -12,7 +12,8 @@ const PAGE = 50;
 const byTitle = (a: string, b: string) => a.localeCompare(b, "pt-BR", { sensitivity: "base" });
 
 export function GraphList() {
-  const { view, idx, state, impact, path, forcedOutside, search, canvases, canvasNodes, actions } = useGraph();
+  const { view, idx, state, impact, path, forcedOutside, search, canvases, canvasNodes, actions, work } = useGraph();
+  const inWork = (id: string) => !!work && !work.focus.all && work.focus.nodes.has(id);
   const title = (id: string) => idx.nodes.get(id)?.title ?? id;
   const nodes = view.ids.map((id) => idx.nodes.get(id)).filter((n): n is Node => !!n).sort((a, b) => byTitle(a.title, b.title));
   const edges = [...view.realEdges].sort((a, b) => byTitle(title(a.from), title(b.from)) || byTitle(relationLabel(a.type), relationLabel(b.type)) || byTitle(title(a.to), title(b.to)));
@@ -41,6 +42,7 @@ export function GraphList() {
     if (searchIds.has(id)) out.push(T.graph.listMarks.search);
     if (canvasIds.has(id)) out.push(T.graph.listMarks.canvas);
     if (forcedOutside.has(id)) out.push(T.graph.listMarks.forced);
+    if (inWork(id)) out.push(T.graph.listMarks.work);
     return out;
   };
   const select = (id: string) => actions.selectId(id, { keepMode: true });
@@ -61,11 +63,11 @@ export function GraphList() {
               const st = idx.status.get(n.id) ?? "active";
               const extra = marks(n.id);
               return (
-                <li key={n.id} className={current ? "atual" : ""}>
+                <li key={n.id} className={current ? "atual" : ""} data-trabalho={inWork(n.id) ? "1" : undefined}>
                   <button type="button" className="item-grafo" aria-current={current ? "true" : undefined} onClick={() => select(n.id)}>
                     <span className="tit">{n.title}</span>
                     <span className="meta">
-                      {[typeLabel(n.type), statusLabel(st), idx.domainName(n.domain), plural(idx.degree.get(n.id) ?? 0, "relação", "relações"), plural(n.sources.length, "fonte", "fontes")].join(" · ")}
+                      {[typeLabel(n.type), statusLabel(st), idx.domainName(n.domain), T.graph.hoverRelations(idx.degree.get(n.id) ?? 0), T.graph.listSources(n.sources.length)].join(" · ")}
                     </span>
                     {extra.length > 0 && <span className="marcas-item">{extra.join(" · ")}</span>}
                   </button>

@@ -78,6 +78,8 @@ pub enum HistoryKind {
     Invalid,
     Created,
     Distinct,
+    /// The validity period was bounded or cleared (grafo-conhecimento/confianca#validade); not a review.
+    Bounded,
 }
 
 impl From<ReviewResult> for HistoryKind {

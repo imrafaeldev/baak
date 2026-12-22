@@ -1,6 +1,7 @@
 // Contexto compartilhado pelos painéis da tela do grafo (barra lateral, inspector, sobreposições, diálogos).
 // A tela (GraphView) monta o valor uma vez por render; os painéis só leem e chamam ações.
 import { createContext, useContext } from "react";
+import type { WorkFocus } from "../../workScope";
 import type { CanvasIndexEntry, JournalRange } from "../../api";
 import type { Command, CommandContext, GraphActions } from "./commands";
 import type { GraphEngine } from "./engine";
@@ -99,6 +100,8 @@ export interface GraphCtx {
   history: { canBack: boolean; canForward: boolean };
   /** nós forçados à visão que não passam nos filtros */
   forcedOutside: Set<string>;
+  /** foco no Trabalho ativo: o conjunto do Trabalho e quantos nós da visão pertencem a ele (`kept`) ou não (`left`) */
+  work: { focus: WorkFocus; kept: number; left: number } | null;
   /** visão guardada ao entrar num modo, na visão por domínio ou numa trilha */
   returnPoint: { kind: "modo" | "dominio" | "trilha" } | null;
 }

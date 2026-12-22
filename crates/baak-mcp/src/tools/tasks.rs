@@ -10,10 +10,10 @@ pub fn tools() -> Vec<Value> {
         tool("baak_task_dossier", "Everything a task gathered: nodes, relations, canvases, specs, closure.", json!({"id": {"type": "string"}}), &["id"]),
         tool(
             "baak_task_link",
-            "Links existing nodes, canvases and specs to a task (and unlinks those under remove). Returns every error at once. 'simulate' plans only.",
+            "Links existing nodes, canvases, specs and Changes to a task (shown as a work item) and unlinks those under remove. Returns every error at once. 'simulate' plans only.",
             write_props(json!({"id": {"type": "string"}, "nodes": {"type": "array", "items": {"type": "string"}}, "canvases": {"type": "array", "items": {"type": "string"}},
-                               "specs": {"type": "array", "items": {"type": "string"}},
-                               "remove": {"type": "object", "description": "{nodes?, canvases?, specs?} to unlink"}, "simulate": {"type": "boolean"}})),
+                               "specs": {"type": "array", "items": {"type": "string"}}, "changes": {"type": "array", "items": {"type": "string"}},
+                               "remove": {"type": "object", "description": "{nodes?, canvases?, specs?, changes?} to unlink"}, "simulate": {"type": "boolean"}})),
             &["id"],
         ),
         tool("baak_task_report", "Task data and Markdown across the selected projects.", json!({"id": {"type": "string"}, "baseUrl": {"type": "string"}, "projects": {"type": "array", "items": {"type": "string"}}}), &["id"]),
@@ -46,6 +46,7 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
                         nodes: arg(args, "nodes")?.unwrap_or_default(),
                         canvases: arg(args, "canvases")?.unwrap_or_default(),
                         specs: arg(args, "specs")?.unwrap_or_default(),
+                        changes: arg(args, "changes")?.unwrap_or_default(),
                         remove: arg(args, "remove")?,
                     };
                     match baak.task_link(p, &id, &req, &meta, arg(args, "simulate")?.unwrap_or(false)).await? {

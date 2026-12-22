@@ -431,13 +431,13 @@ impl UiCycles {
         if status != "aprovado" {
             return (
                 false,
-                format!(
-                    "ciclo de {task:?} em {status}: GLM não conclui tarefa visual sem aprovação do Muse"
+                baak_core::lf!(
+                    "ciclo de {task:?} em {status}: GLM não conclui tarefa visual sem aprovação do Muse", "cycle of {task:?} in {status}: GLM does not conclude a visual task without Muse's approval"
                 ),
             );
         }
         if state["testes_ok"] != true {
-            return (false, "testes técnicos ainda não passaram".into());
+            return (false, baak_core::locale::l("testes técnicos ainda não passaram", "technical tests have not passed yet").into());
         }
         (true, "auditoria aprovada e testes passaram".into())
     }

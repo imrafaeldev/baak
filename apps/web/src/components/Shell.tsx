@@ -5,17 +5,19 @@ import { SyncCenter } from "./SyncCenter";
 import { type MouseEventHandler, type ReactNode, useEffect, useRef, useState } from "react";
 import { invalidate, useApi } from "../data";
 import { T, when } from "../i18n";
-import { browserLocale, saveBrowserLocale, type Locale } from "../i18n/locale";
+import { browserLocale } from "../i18n/locale";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
 import {
   adminHref, contextualOrigin, href, navigate, parseHash, projectSwitchHref, projectsHref, rememberProject, restoreRoutePosition,
-  returnToOrigin, routePlace, saveListState, type Route,
+  returnToOrigin, routePlace, saveListState, syncWorkParam, type Route,
 } from "../router";
 import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
 import { Icon } from "./Icon";
+import { LanguagePicker } from "./LanguagePicker";
 import { ProjectPalette } from "./ProjectPalette";
 import { ThemeButton } from "./ThemePicker";
+import { WorkBar } from "./WorkBar";
 import { Announcer, announce, MAIN_ID, Sheet, SkipLink } from "./ui";
 
 export function Shell({ route, screen, children, onLogout }: { route: Route; screen?: ScreenDef; children: ReactNode; onLogout?: () => void }) {
@@ -24,8 +26,6 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   const first = useRef(true);
   // paleta do projeto (NAV-06): no Grafo, Ctrl+K abre a paleta do Grafo, que também tem "Ir para"
   const [palette, setPalette] = useState(false);
-  const [languageError, setLanguageError] = useState(false);
-  const languageLabel = browserLocale() === "en-US" ? "Language" : "Idioma";
   const inGraph = route.view === "graph";
   useEffect(() => {
     if (!project || inGraph) return;
@@ -43,6 +43,8 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   const place = routePlace(route);
   // estado de lista por projeto (NAV-02): cada troca de parâmetro do índice fica guardada para a volta pelo seletor
   useEffect(() => saveListState(route), [route]);
+  // Trabalho ativo: o endereço aberto sem `w` recebe o guardado no navegador (o link copiado leva o contexto)
+  useEffect(() => syncWorkParam(route), [route]);
   useEffect(() => {
     resetLayers();
     document.title = T.app.title([screen?.label ?? (project ? "" : T.nav.projects), route.arg ?? "", project ?? ""]);
@@ -93,17 +95,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
         )}
         {project && palette && <ProjectPalette key={place} project={project} onClose={() => setPalette(false)} />}
         {project && <SyncCenter key={project} project={project} />}
-        <label>
-          <span className="vh">{languageLabel}</span>
-          <select aria-label={languageLabel} value={browserLocale()} onChange={(event) => {
-            if (saveBrowserLocale(event.target.value as Locale)) window.location.reload();
-            else setLanguageError(true);
-          }}>
-            <option value="pt-BR">Português</option>
-            <option value="en-US">English</option>
-          </select>
-        </label>
-        {languageError && <span role="alert">{browserLocale() === "en-US" ? "Could not save language." : "Não foi possível salvar o idioma."}</span>}
+        <LanguagePicker className="idioma-topo" />
         <ThemeButton />
         {onLogout && <button type="button" className="baak-auth-logout" onClick={async () => {
           await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
@@ -111,6 +103,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
         }}>{browserLocale() === "en-US" ? "Sign out" : "Sair"}</button>}
       </header>
       <ConnectionNotice />
+      {project && <WorkBar project={project} />}
       {project && <RouteContext project={project} route={route} />}
       <main id={MAIN_ID} ref={main} tabIndex={-1}>
         {children}
@@ -173,8 +166,8 @@ function ProjectPicker({ route }: { route: Route }) {
 
 function ProjectNav({ project, section, mobile = false }: { project: string; section: string; mobile?: boolean }) {
   const sheet = useSheet();
-  const link = (id: string, onClick?: MouseEventHandler<HTMLAnchorElement>, label = SCREENS[id].label) => (
-    <a key={id} href={href(project, id)} aria-current={section === id ? "page" : undefined} onClick={onClick}>
+  const link = (id: string, onClick?: MouseEventHandler<HTMLAnchorElement>, label = SCREENS[id].label, group?: string) => (
+    <a key={id} href={href(project, id)} aria-current={section === id ? "page" : undefined} onClick={onClick} data-grupo={group}>
       <Icon name={SCREENS[id].icon} />
       <span>{label}</span>
     </a>
@@ -183,14 +176,16 @@ function ProjectNav({ project, section, mobile = false }: { project: string; sec
     <nav className={mobile ? "nav-movel" : "menu"} aria-label={mobile ? T.app.mobileNav : T.app.sections}>
       {PROJECT_MENU.map((entry) => {
         if (typeof entry === "string") return link(entry);
-        if (mobile && entry.mobileLink) return link(entry.mobileLink, undefined, entry.label);
+        if (mobile && entry.mobileLink) return link(entry.mobileLink, undefined, entry.label, entry.id);
+        // grupo de uma tela só: link direto com o nome do grupo (sem abrir um menu de um item)
+        if (entry.screens.length === 1 && !(mobile && entry.mobileExtra?.length)) return link(entry.screens[0], undefined, entry.label, entry.id);
         const group = { ...entry, screens: mobile ? [...(entry.mobileExtra ?? []), ...entry.screens] : entry.screens };
         const active = group.screens.includes(section) || undefined;
         const label = <><Icon name={group.icon} /><span>{group.label}</span></>;
         const links = (onClick: MouseEventHandler<HTMLAnchorElement>) => (
           <div className="nav-destinos">
             {group.screens.map((id) => link(id, onClick))}
-            {group.id === "nav-more" && (
+            {group.id === "nav-activity" && (
               // instalação à parte do projeto (NAV-05): lista de projetos e administração local da máquina
               <div className="nav-instalacao" role="group" aria-label={T.nav.installation}>
                 <span className="nav-rotulo" aria-hidden="true">{T.nav.installation}</span>
@@ -202,7 +197,7 @@ function ProjectNav({ project, section, mobile = false }: { project: string; sec
         );
         return (
           mobile ? (
-            <div key={group.id} className="nav-grupo">
+            <div key={group.id} className="nav-grupo" data-grupo={group.id}>
               <button type="button" data-current={active} data-preload={group.screens.join(" ")} aria-haspopup="dialog" aria-expanded={sheet.open === group.id}
                 onClick={(e) => openSheet(group.id, e.currentTarget)}>{label}</button>
               <Sheet id={group.id} title={group.label}>{links((event) => {
@@ -210,7 +205,7 @@ function ProjectNav({ project, section, mobile = false }: { project: string; sec
               })}</Sheet>
             </div>
           ) : (
-            <details key={group.id} name="projeto-navegacao" className="nav-grupo" data-current={active}
+            <details key={group.id} name="projeto-navegacao" className="nav-grupo" data-current={active} data-grupo={group.id}
               onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}
               onKeyDown={(e) => {
                 if (e.key !== "Escape" || !e.currentTarget.open) return;

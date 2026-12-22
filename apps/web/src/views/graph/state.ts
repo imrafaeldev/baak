@@ -62,6 +62,8 @@ export interface GraphState {
   q: string;
   /** apresentação em lista (alternativa textual ao mapa, GRA-04) */
   list: boolean;
+  /** com Trabalho ativo: `tudo=1` mostra o projeto inteiro em vez de destacar o Trabalho */
+  workAll: boolean;
 }
 
 const STATUS_ALIAS: Record<string, StatusId> = { ativo: "active", vencido: "expired", suspeito: "suspect", obsoleto: "obsolete" };
@@ -143,6 +145,7 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
     step: Math.max(1, Math.floor(num("passo", 1))),
     q: q.get("q") ?? "",
     list: q.get("vista") === "lista",
+    workAll: q.get("tudo") === "1",
   };
 }
 
@@ -192,6 +195,7 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
     passo: s.trail ? String(s.step) : undefined,
     q: s.q || undefined,
     vista: s.list ? "lista" : undefined,
+    tudo: s.workAll ? "1" : undefined,
     // chaves antigas (tela anterior e leitor do viewer)
     focus: undefined,
     perfil: undefined,
@@ -316,5 +320,7 @@ export const DEFAULT_PANELS: Panels = { side: 264, inspector: 380, canvas: 560, 
 
 export type EdgeStyle = "automatico" | "retas" | "suaves" | "curvas";
 export const EDGE_STYLES: EdgeStyle[] = ["automatico", "retas", "suaves", "curvas"];
+/** Traçado guardado no navegador; um valor que não é um dos estilos vale Automático (o comportamento padrão). */
+export const edgeStyleOf = (v: unknown): EdgeStyle => (EDGE_STYLES.includes(v as EdgeStyle) ? (v as EdgeStyle) : "automatico");
 
 export const prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -188,7 +188,7 @@ fn line_item(item: &Value, kind: &str) -> Option<String> {
     match item["estado"].as_str().unwrap_or("") {
         "igual" => item
             .get("movido")
-            .map(|m| format!("{kind} {id} movido para a posição {}", m["para"])),
+            .map(|m| crate::lf!("{kind} {id} movido para a posição {}", "{kind} {id} moved to position {}", m["para"])),
         "adicionado" => Some(format!("{kind} {id} adicionado")),
         "removido" => Some(format!("{kind} {id} removido")),
         "alterado" => {
@@ -248,11 +248,11 @@ pub fn compare(before: &Value, after: &Value) -> Value {
         }
     }
     for section in &sections {
-        if let Some(line) = line_item(section, "seção") {
+        if let Some(line) = line_item(section, crate::locale::l("seção", "section")) {
             summary.push(line);
         } else if let Some(m) = section.get("movida") {
-            summary.push(format!(
-                "seção {} movida para a posição {}",
+            summary.push(crate::lf!(
+                "seção {} movida para a posição {}", "section {} moved to position {}",
                 section["id"].as_str().unwrap_or(""),
                 m["para"]
             ));

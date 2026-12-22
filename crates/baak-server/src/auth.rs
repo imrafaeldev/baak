@@ -80,7 +80,7 @@ pub(crate) async fn guard(config: Option<Config>, request: Request, next: Next) 
             StatusCode::UNAUTHORIZED,
             [(header::CONTENT_TYPE, "application/json")],
             Body::from(
-                json!({"error": {"code": "AUTH_REQUIRED", "message": "autenticação necessária"}})
+                json!({"error": {"code": "AUTH_REQUIRED", "message": baak_core::locale::l("autenticação necessária", "authentication required")}})
                     .to_string(),
             ),
         )

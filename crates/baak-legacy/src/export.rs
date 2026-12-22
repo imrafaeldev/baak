@@ -178,6 +178,7 @@ fn translate_value(key: &str, value: &mut Value, ids: &IdMap) {
             "invalid" => "invalido".into(),
             "created" => "criado".into(),
             "distinct" => "distinto".into(),
+            "bounded" => "delimitado".into(),
             other => other.into(),
         }),
         "cause" => mapped_string(value, |cause| match cause {

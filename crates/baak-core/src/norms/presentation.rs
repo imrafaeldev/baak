@@ -5,6 +5,7 @@
 //! `decisao:`, `no:`) and what is shown is always resolved from the contract, the state and the specs at read time.
 //! The narrative (ordinary blocks) is free to explain but creates no requirement.
 
+use crate::locale::{english, l};
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
@@ -436,7 +437,8 @@ fn requirement_md(name: &str, content: &Value) -> String {
             .map(|p| format!("- {p}"))
             .collect();
         parts.push(format!(
-            "*Cenário: {}*\n{}",
+            "*{}: {}*\n{}",
+            l("Cenário", "Scenario"),
             s(sc, "nome"),
             steps.join("\n")
         ));
@@ -449,6 +451,27 @@ fn requirement_md(name: &str, content: &Value) -> String {
 }
 
 fn label(state: &str) -> String {
+    if english() {
+        return match state {
+            "em-andamento" => "in progress",
+            "concluida" => "concluded",
+            "nao-verificado" => "not verified",
+            "medio" => "medium",
+            "em-implementacao" => "in implementation",
+            "pendente" => "pending",
+            "proposta" => "proposed",
+            "cancelada" => "cancelled",
+            "bloqueada" => "blocked",
+            "falhou" => "failed",
+            "aprovado" => "approved",
+            "desatualizado" => "outdated",
+            "simples" => "simple",
+            "alto" => "high",
+            "complexo" => "complex",
+            other => other,
+        }
+        .to_string();
+    }
     match state {
         "em-andamento" => "em andamento",
         "concluida" => "concluída",
@@ -462,10 +485,10 @@ fn label(state: &str) -> String {
 
 fn operation_label(op: &str) -> &str {
     match op {
-        "adicionar" => "Novo requisito",
-        "modificar" => "Requisito alterado",
-        "renomear" => "Requisito renomeado",
-        "remover" => "Requisito removido",
+        "adicionar" => l("Novo requisito", "New requirement"),
+        "modificar" => l("Requisito alterado", "Changed requirement"),
+        "renomear" => l("Requisito renomeado", "Renamed requirement"),
+        "remover" => l("Requisito removido", "Removed requirement"),
         other => other,
     }
 }
@@ -508,7 +531,10 @@ fn metric(bid: &str, label: &str, value: impl Into<Value>, context: Option<Strin
 
 fn v_scope(bid: &str, ctx: &Context) -> Vec<Value> {
     let k = ctx.contract;
-    let mut out = md(bid, &format!("**Objetivo.** {}", s(k, "objetivo")));
+    let mut out = md(
+        bid,
+        &format!("**{}.** {}", l("Objetivo", "Goal"), s(k, "objetivo")),
+    );
     let motivation = s(k, "motivacao");
     // imported Changes repeat the goal as motivation: showing it twice only tires the reader
     if !motivation.is_empty()
@@ -516,7 +542,7 @@ fn v_scope(bid: &str, ctx: &Context) -> Vec<Value> {
     {
         out.extend(md(
             &format!("{bid}-motivacao"),
-            &format!("**Motivação.** {motivation}"),
+            &format!("**{}.** {motivation}", l("Motivação", "Motivation")),
         ));
     }
     let list = |xs: Vec<String>, none: &str| {
@@ -532,8 +558,8 @@ fn v_scope(bid: &str, ctx: &Context) -> Vec<Value> {
     let scope = strs(k, "escopo");
     let non = strs(k, "naoObjetivos");
     let limits = vec![
-        json!({"id": format!("{bid}-dentro"), "tipo": "markdown", "titulo": format!("No escopo ({})", scope.len()), "texto": truncate(&list(scope, "_Nada declarado._"), 20000)}),
-        json!({"id": format!("{bid}-fora"), "tipo": "markdown", "titulo": format!("Fora do escopo ({})", non.len()), "texto": truncate(&list(non, "_Nenhum não objetivo declarado._"), 20000)}),
+        json!({"id": format!("{bid}-dentro"), "tipo": "markdown", "titulo": format!("{} ({})", l("No escopo", "In scope"), scope.len()), "texto": truncate(&list(scope, l("_Nada declarado._", "_Nothing declared._")), 20000)}),
+        json!({"id": format!("{bid}-fora"), "tipo": "markdown", "titulo": format!("{} ({})", l("Fora do escopo", "Out of scope"), non.len()), "texto": truncate(&list(non, l("_Nenhum não objetivo declarado._", "_No non-goal declared._")), 20000)}),
     ];
     out.extend(grid(&format!("{bid}-limites"), limits));
     if !s(k, "design").is_empty() {
@@ -545,7 +571,8 @@ fn v_scope(bid: &str, ctx: &Context) -> Vec<Value> {
         out.extend(md(
             &format!("{bid}-depende"),
             &format!(
-                "**Depende de:** {}",
+                "**{}:** {}",
+                l("Depende de", "Depends on"),
                 deps.iter()
                     .map(|d| format!("`{d}`"))
                     .collect::<Vec<_>>()
@@ -580,19 +607,27 @@ fn v_comparison(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         .to_string();
         out.push(json!({"id": format!("{bid}-t{n}"), "tipo": "cabecalho", "texto": clip(&json!(format!("{} · {name} · {}", operation_label(op), s(d, "capacidade"))), 200), "nivel": 3}));
         if divergent {
-            out.push(json!({"id": format!("{bid}-d{n}"), "tipo": "aviso", "variante": "atencao", "texto": "A baseline mudou depois que este delta foi escrito: exige rebase explícito."}));
+            out.push(json!({"id": format!("{bid}-d{n}"), "tipo": "aviso", "variante": "atencao", "texto": l("A baseline mudou depois que este delta foi escrito: exige rebase explícito.", "The baseline changed after this delta was written: it needs an explicit rebase.")}));
         }
         let mut text_before = prev
             .as_ref()
             .map(|p| requirement_md(s(p, "nome"), p))
-            .unwrap_or("_Não existe na especificação vigente._".into());
+            .unwrap_or(
+                l(
+                    "_Não existe na especificação vigente._",
+                    "_Does not exist in the current specification._",
+                )
+                .into(),
+            );
         if super::model::canonical_state(s(ctx.state, "estado")) == "concluida"
             && ctx.state.get("consolidacao").is_none_or(Value::is_null)
         {
             prev = None;
-            text_before =
-                "_Mudança concluída importada: a versão anterior não está disponível no baak._"
-                    .into();
+            text_before = l(
+                "_Mudança concluída importada: a versão anterior não está disponível no baak._",
+                "_Imported concluded change: the previous version is not available in baak._",
+            )
+            .into();
         }
         let after = match op {
             "adicionar" => requirement_md(s(d, "nome"), &d["conteudo"]),
@@ -615,7 +650,11 @@ fn v_comparison(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
                 let mut t = requirement_md(&nm, &d["conteudo"]);
                 let removed = strs(d, "cenariosRemovidos");
                 if !removed.is_empty() {
-                    t.push_str(&format!("\n\nCenários removidos: {}", removed.join(", ")));
+                    t.push_str(&format!(
+                        "\n\n{}: {}",
+                        l("Cenários removidos", "Removed scenarios"),
+                        removed.join(", ")
+                    ));
                 }
                 t
             }
@@ -623,29 +662,42 @@ fn v_comparison(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
                 if let Some(p) = &prev {
                     text_before = format!("**{}**", s(p, "nome"));
                 }
-                format!(
-                    "**{}**\n\nMesma identidade (`{}`), histórico preservado.",
-                    s(d, "novoNome"),
-                    s(d, "requisito")
-                )
+                if english() {
+                    format!(
+                        "**{}**\n\nSame identity (`{}`), history kept.",
+                        s(d, "novoNome"),
+                        s(d, "requisito")
+                    )
+                } else {
+                    format!(
+                        "**{}**\n\nMesma identidade (`{}`), histórico preservado.",
+                        s(d, "novoNome"),
+                        s(d, "requisito")
+                    )
+                }
             }
-            _ => format!("_Removido._\n\nMotivo: {}", s(d, "motivo")),
+            _ => format!(
+                "_{}._\n\n{}: {}",
+                l("Removido", "Removed"),
+                l("Motivo", "Reason"),
+                s(d, "motivo")
+            ),
         };
         if text_before.chars().count() <= 1900 && after.chars().count() <= 1900 {
-            out.push(json!({"id": format!("{bid}-c{n}"), "tipo": "comparacao", "colunas": [{"titulo": "Antes", "texto": text_before}, {"titulo": "Depois", "texto": after, "destaque": true}]}));
+            out.push(json!({"id": format!("{bid}-c{n}"), "tipo": "comparacao", "colunas": [{"titulo": l("Antes", "Before"), "texto": text_before}, {"titulo": l("Depois", "After"), "texto": after, "destaque": true}]}));
         } else {
             out.extend(md(
                 &format!("{bid}-a{n}"),
-                &format!("### Antes\n\n{text_before}"),
+                &format!("### {}\n\n{text_before}", l("Antes", "Before")),
             ));
             out.extend(md(
                 &format!("{bid}-p{n}"),
-                &format!("### Depois\n\n{after}"),
+                &format!("### {}\n\n{after}", l("Depois", "After")),
             ));
         }
     }
     if out.is_empty() {
-        empty(bid, "Nenhum delta.")
+        empty(bid, l("Nenhum delta.", "No delta."))
     } else {
         out
     }
@@ -693,7 +745,10 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
             .or(current)
             .map(|c| s(c, "enunciado"))
             .filter(|x| !x.is_empty())
-            .unwrap_or("_Requisito removido por esta Change._");
+            .unwrap_or(l(
+                "_Requisito removido por esta Change._",
+                "_Requirement removed by this Change._",
+            ));
         let mut parts = vec![
             format!("### {name}"),
             format!("`{r}`"),
@@ -705,7 +760,8 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
                 .map(|p| format!("- {p}"))
                 .collect();
             parts.push(format!(
-                "**Cenário: {}** (`{}`)\n{}",
+                "**{}: {}** (`{}`)\n{}",
+                l("Cenário", "Scenario"),
                 s(sc, "nome"),
                 s(sc, "id"),
                 steps.join("\n")
@@ -714,7 +770,7 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         out.extend(md(&format!("{bid}-r{n}"), &parts.join("\n\n")));
     }
     if out.is_empty() {
-        empty(bid, "Nenhum requisito.")
+        empty(bid, l("Nenhum requisito.", "No requirement."))
     } else {
         out
     }
@@ -728,7 +784,7 @@ fn v_decisions(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         .filter_map(|id| all.iter().find(|d| s(d, "id") == id))
         .collect();
     if cited.is_empty() {
-        return empty(bid, "Nenhuma decisão.");
+        return empty(bid, l("Nenhuma decisão.", "No decision."));
     }
     if cited
         .iter()
@@ -798,8 +854,8 @@ fn v_tasks(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
                 json!(
                     op.get("nivel")
                         .and_then(Value::as_str)
-                        .map(str::to_string)
-                        .unwrap_or("não classificada".into())
+                        .map(label)
+                        .unwrap_or(l("não classificada", "not classified").into())
                 ),
                 json!(
                     op.get("justificativa")
@@ -819,21 +875,21 @@ fn v_tasks(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         bid,
         &[
             "ID",
-            "Tarefa",
-            "Nível",
-            "Motivo do nível",
-            "Estado",
-            "Depende de",
+            l("Tarefa", "Task"),
+            l("Nível", "Level"),
+            l("Motivo do nível", "Level reason"),
+            l("Estado", "State"),
+            l("Depende de", "Depends on"),
         ],
         rows,
-        "Nenhuma tarefa.",
+        l("Nenhuma tarefa.", "No task."),
     )
 }
 
 fn v_flow(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
     let tasks: Vec<&Value> = cited_tasks(items, ctx).into_iter().take(60).collect();
     if tasks.is_empty() {
-        return empty(bid, "Nenhuma tarefa.");
+        return empty(bid, l("Nenhuma tarefa.", "No task."));
     }
     let id_of = |id: &str| {
         tasks
@@ -847,8 +903,12 @@ fn v_flow(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         .map(|(i, t)| {
             let op = task_state(ctx, s(t, "id"));
             json!({"id": format!("t{i}"), "rotulo": clip(&json!(format!("{} · {}", s(t, "id"), s(t, "titulo"))), 90),
-                "natureza": clip(&json!(op.get("nivel").and_then(Value::as_str).unwrap_or("sem nível")), 40),
-                "detalhes": clip(&json!(format!("Estado: {}. {}", op.get("status").and_then(Value::as_str).unwrap_or("pendente"), s(t, "titulo"))), 1000)})
+                "natureza": clip(&json!(op.get("nivel").and_then(Value::as_str).map(label).unwrap_or(l("sem nível", "no level").into())), 40),
+                "detalhes": clip(&json!(if english() {
+                    format!("State: {}. {}", label(op.get("status").and_then(Value::as_str).unwrap_or("pendente")), s(t, "titulo"))
+                } else {
+                    format!("Estado: {}. {}", op.get("status").and_then(Value::as_str).unwrap_or("pendente"), s(t, "titulo"))
+                }), 1000)})
         })
         .collect();
     let edges: Vec<Value> = tasks
@@ -882,30 +942,44 @@ fn v_progress(bid: &str, ctx: &Context) -> Vec<Value> {
         vec![
             metric(
                 &format!("{bid}-estado"),
-                "Estado",
+                l("Estado", "State"),
                 label(s(ctx.state, "estado")),
-                Some(format!("revisão {}", ctx.revision)),
+                Some(format!("{} {}", l("revisão", "revision"), ctx.revision)),
             ),
             metric(
                 &format!("{bid}-tarefas"),
-                "Tarefas concluídas",
+                l("Tarefas concluídas", "Tasks concluded"),
                 format!("{done}/{}", tasks.len()),
                 Some(if tasks.is_empty() {
-                    "nenhuma tarefa no plano".into()
+                    l("nenhuma tarefa no plano", "no task in the plan").into()
                 } else {
-                    format!("{pct}% do plano")
+                    format!("{pct}% {}", l("do plano", "of the plan"))
                 }),
             ),
             metric(
                 &format!("{bid}-aprovacao"),
-                "Aprovação",
+                l("Aprovação", "Approval"),
                 approval
                     .map(|a| s(a, "aprovadoPor").to_string())
-                    .unwrap_or("pendente".into()),
+                    .unwrap_or(l("pendente", "pending").into()),
                 Some(
                     approval
-                        .map(|a| format!("revisão {} em {}", a["revisao"], s(a, "em")))
-                        .unwrap_or("nenhuma aprovação válida para a revisão atual".into()),
+                        .map(|a| {
+                            format!(
+                                "{} {} {} {}",
+                                l("revisão", "revision"),
+                                a["revisao"],
+                                l("em", "on"),
+                                s(a, "em")
+                            )
+                        })
+                        .unwrap_or(
+                            l(
+                                "nenhuma aprovação válida para a revisão atual",
+                                "no valid approval for the current revision",
+                            )
+                            .into(),
+                        ),
                 ),
             ),
         ],
@@ -914,7 +988,13 @@ fn v_progress(bid: &str, ctx: &Context) -> Vec<Value> {
 
 fn v_impact(bid: &str, ctx: &Context) -> Vec<Value> {
     let Some(r) = &ctx.impact else {
-        return empty(bid, "Relatório de impacto indisponível nesta leitura.");
+        return empty(
+            bid,
+            l(
+                "Relatório de impacto indisponível nesta leitura.",
+                "Impact report unavailable in this read.",
+            ),
+        );
     };
     let rows: Vec<Vec<Value>> = arr(r, "entidades")
         .iter()
@@ -941,49 +1021,78 @@ fn v_impact(bid: &str, ctx: &Context) -> Vec<Value> {
         vec![
             metric(
                 &format!("{bid}-r-ent"),
-                "Entidades alcançadas",
+                l("Entidades alcançadas", "Entities reached"),
                 arr(r, "entidades").len(),
-                Some(format!("profundidade {}", r["profundidade"])),
+                Some(format!(
+                    "{} {}",
+                    l("profundidade", "depth"),
+                    r["profundidade"]
+                )),
             ),
             metric(
                 &format!("{bid}-r-lac"),
-                "Lacunas",
+                l("Lacunas", "Gaps"),
                 gaps.len(),
                 Some(if gaps.is_empty() {
-                    "tudo ligado ao grafo".into()
+                    l("tudo ligado ao grafo", "everything linked to the graph").into()
                 } else {
-                    "requisitos sem ligação no grafo".into()
+                    l(
+                        "requisitos sem ligação no grafo",
+                        "requirements not linked to the graph",
+                    )
+                    .into()
                 }),
             ),
             metric(
                 &format!("{bid}-r-con"),
-                "Conflitos bloqueantes",
+                l("Conflitos bloqueantes", "Blocking conflicts"),
                 blocking,
                 Some(if conflicts.is_empty() {
-                    "nenhum conflito detectado".into()
+                    l("nenhum conflito detectado", "no conflict detected").into()
                 } else {
-                    format!("{} detectado(s) no total", conflicts.len())
+                    format!(
+                        "{} {}",
+                        conflicts.len(),
+                        l("detectado(s) no total", "detected in total")
+                    )
                 }),
             ),
         ],
     );
     out.extend(table(
         &format!("{bid}-e"),
-        &["Entidade", "Título", "Grau", "Caminho", "Motivo"],
+        &[
+            l("Entidade", "Entity"),
+            l("Título", "Title"),
+            l("Grau", "Degree"),
+            l("Caminho", "Path"),
+            l("Motivo", "Reason"),
+        ],
         rows,
-        "Nenhuma entidade ligada a esta Change.",
+        l(
+            "Nenhuma entidade ligada a esta Change.",
+            "No entity linked to this Change.",
+        ),
     ));
     out.extend(table(
         &format!("{bid}-l"),
-        &["Requisito ou item", "Lacuna"],
+        &[
+            l("Requisito ou item", "Requirement or item"),
+            l("Lacuna", "Gap"),
+        ],
         gaps.iter()
             .map(|x| vec![x["item"].clone(), x["motivo"].clone()])
             .collect(),
-        "Nenhuma lacuna identificada.",
+        l("Nenhuma lacuna identificada.", "No gap identified."),
     ));
     out.extend(table(
         &format!("{bid}-k"),
-        &["Conflito", "Gravidade", "Outras Changes", "Situação"],
+        &[
+            l("Conflito", "Conflict"),
+            l("Gravidade", "Severity"),
+            l("Outras Changes", "Other Changes"),
+            l("Situação", "Status"),
+        ],
         conflicts
             .iter()
             .map(|x| {
@@ -997,33 +1106,62 @@ fn v_impact(bid: &str, ctx: &Context) -> Vec<Value> {
                         others.join(", ")
                     }),
                     json!(if x["bloqueia"] == true {
-                        "bloqueia"
+                        l("bloqueia", "blocks")
                     } else if x.get("resolucao").is_some() {
-                        "resolvido"
+                        l("resolvido", "resolved")
                     } else {
-                        "aviso"
+                        l("aviso", "warning")
                     }),
                 ]
             })
             .collect(),
-        "Nenhum conflito detectado.",
+        l("Nenhum conflito detectado.", "No conflict detected."),
     ));
     out.push(json!({"id": format!("{bid}-n"), "tipo": "aviso", "variante": "info",
-        "texto": format!("Revisão {}, profundidade {}. A análise cobre só o que o grafo conhece: não é garantia de cobertura completa.", r["revisao"], r["profundidade"])}));
+        "texto": if english() {
+            format!("Revision {}, depth {}. The analysis only covers what the graph knows: it does not guarantee full coverage.", r["revisao"], r["profundidade"])
+        } else {
+            format!("Revisão {}, profundidade {}. A análise cobre só o que o grafo conhece: não é garantia de cobertura completa.", r["revisao"], r["profundidade"])
+        }}));
     out
 }
 
 fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
     let Some(m) = &ctx.conformance else {
-        return empty(bid, "Matriz de conformidade indisponível nesta leitura.");
+        return empty(
+            bid,
+            l(
+                "Matriz de conformidade indisponível nesta leitura.",
+                "Conformance matrix unavailable in this read.",
+            ),
+        );
     };
     let scen = arr(m, "cenarios");
     if scen.is_empty() {
-        return empty(bid, "Nenhum cenário aplicável.");
+        return empty(
+            bid,
+            l("Nenhum cenário aplicável.", "No applicable scenario."),
+        );
     }
     let proof = |e: &Value| {
         if s(e, "tipo") == "excecao" {
-            format!("exceção registrada por {}", s(e, "por"))
+            format!(
+                "{} {}",
+                l("exceção registrada por", "exception recorded by"),
+                s(e, "por")
+            )
+        } else if english() {
+            format!(
+                "{} {} by {} ({})",
+                if s(e, "tipo") == "teste" {
+                    "test"
+                } else {
+                    "inspection"
+                },
+                label(s(e, "resultado")),
+                s(e, "por"),
+                e.get("origem").and_then(Value::as_str).unwrap_or("None")
+            )
         } else {
             format!(
                 "{} {} por {} ({})",
@@ -1047,14 +1185,14 @@ fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
                 json!(
                     label(s(x, "estado"))
                         + if x.get("excecao").is_some() {
-                            " (exceção aprovada)"
+                            l(" (exceção aprovada)", " (approved exception)")
                         } else {
                             ""
                         }
                 ),
                 json!(x.get("motivo").and_then(Value::as_str).unwrap_or("—")),
                 json!(if evs.is_empty() {
-                    "nenhuma".into()
+                    l("nenhuma", "none").into()
                 } else {
                     evs.join("; ")
                 }),
@@ -1072,28 +1210,29 @@ fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
         vec![
             metric(
                 &format!("{bid}-r-total"),
-                "Cenários aplicáveis",
+                l("Cenários aplicáveis", "Applicable scenarios"),
                 scen.len(),
                 None,
             ),
             metric(
                 &format!("{bid}-r-ok"),
-                "Com evidência aprovada",
+                l("Com evidência aprovada", "With approved evidence"),
                 count("aprovado"),
                 Some(format!(
-                    "{}% dos cenários",
-                    (100.0 * count("aprovado") as f64 / scen.len() as f64).round() as i64
+                    "{}% {}",
+                    (100.0 * count("aprovado") as f64 / scen.len() as f64).round() as i64,
+                    l("dos cenários", "of the scenarios")
                 )),
             ),
             metric(
                 &format!("{bid}-r-exc"),
-                "Exceções aprovadas",
+                l("Exceções aprovadas", "Approved exceptions"),
                 exceptions,
                 None,
             ),
             metric(
                 &format!("{bid}-r-pend"),
-                "Sem verificação",
+                l("Sem verificação", "Not verified"),
                 scen.len() - count("aprovado") - pending_exceptions,
                 None,
             ),
@@ -1101,9 +1240,14 @@ fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
     );
     out.extend(table(
         bid,
-        &["Cenário", "Estado", "Motivo", "Evidências"],
+        &[
+            l("Cenário", "Scenario"),
+            l("Estado", "State"),
+            l("Motivo", "Reason"),
+            l("Evidências", "Evidence"),
+        ],
         rows,
-        "Nenhum cenário aplicável.",
+        l("Nenhum cenário aplicável.", "No applicable scenario."),
     ));
     out
 }
@@ -1116,7 +1260,7 @@ fn v_graph(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         .take(40)
         .collect();
     if ids.is_empty() {
-        empty(bid, "Nenhum nó ligado.")
+        empty(bid, l("Nenhum nó ligado.", "No linked node."))
     } else {
         vec![json!({"id": bid, "tipo": "grafo", "nos": ids, "profundidade": 1})]
     }
@@ -1139,6 +1283,27 @@ fn resolve_block(b: &Value, ctx: &Context) -> Vec<Value> {
         _ => vec![b.clone()],
     }
 }
+
+/// Section ids and titles `generate` writes, with the English shown at read time.
+const SECTION_TITLES: [(&str, &str, &str); 9] = [
+    ("visao-geral", "Objetivo e escopo", "Goal and scope"),
+    ("narrativa", "Explicação", "Explanation"),
+    ("mudancas", "Antes e depois", "Before and after"),
+    (
+        "requisitos",
+        "Requisitos e cenários",
+        "Requirements and scenarios",
+    ),
+    ("decisoes", "Decisões", "Decisions"),
+    ("tarefas", "Tarefas e fluxo", "Tasks and flow"),
+    ("progresso", "Progresso", "Progress"),
+    ("impacto", "Impacto e conflitos", "Impact and conflicts"),
+    (
+        "conformidade",
+        "Evidências e conformidade",
+        "Evidence and conformance",
+    ),
+];
 
 /// The canvas with every `norma` block replaced by ordinary blocks filled from the canonical source.
 pub fn resolve(canvas: &Value, ctx: &Context) -> Value {
@@ -1172,6 +1337,14 @@ pub fn resolve(canvas: &Value, ctx: &Context) -> Value {
     }
     if let Some(sections) = doc.get_mut("secoes").and_then(Value::as_array_mut) {
         for sec in sections.iter_mut() {
+            // the titles `generate` writes are presentation: they follow the reader; edited titles stay
+            if let Some(title) = SECTION_TITLES
+                .iter()
+                .find(|(id, pt, _)| s(sec, "id") == *id && s(sec, "titulo") == *pt)
+                .map(|(_, pt, en)| l(pt, en))
+            {
+                sec["titulo"] = title.into();
+            }
             if let Some(list) = sec.get("blocos").and_then(Value::as_array).cloned() {
                 sec["blocos"] = swap(&list, ctx).into();
             }

@@ -89,8 +89,8 @@ async fn missing_canvas_revision(baak: &Baak, project: &str, id: &str, revision:
         return (
             StatusCode::NOT_FOUND,
             Json(
-                json!({"codigo":"DSL_ESQUEMA_INVALIDO","mensagem":"revisão inválida: 0",
-            "caminho":"","dica":"Use o número da revisão"}),
+                json!({"codigo":"DSL_ESQUEMA_INVALIDO","mensagem":baak_core::locale::l("revisão inválida: 0", "invalid revision: 0"),
+            "caminho":"","dica":baak_core::locale::l("Use o número da revisão", "Use the revision number")}),
             ),
         )
             .into_response();
@@ -129,13 +129,13 @@ async fn missing_canvas_revision(baak: &Baak, project: &str, id: &str, revision:
     let hint = format!(
         "Guardadas: {listed}{}",
         current
-            .map(|r| format!("; a atual é {r}"))
+            .map(|r| baak_core::lf!("; a atual é {r}", "; the current one is {r}"))
             .unwrap_or_default()
     );
     (
         StatusCode::NOT_FOUND,
         Json(json!({"codigo":"REVISAO_INEXISTENTE",
-        "mensagem":format!("revisão {revision} de {id} não guardada"),"caminho":"","dica":hint})),
+        "mensagem":baak_core::lf!("revisão {revision} de {id} não guardada", "revision {revision} of {id} not stored"),"caminho":"","dica":hint})),
     )
         .into_response()
 }

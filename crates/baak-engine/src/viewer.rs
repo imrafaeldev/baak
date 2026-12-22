@@ -34,7 +34,9 @@ pub fn canvas_url(
     let enc = |s: &str| {
         s.bytes()
             .map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
                 _ => format!("%{b:02X}"),
             })
             .collect::<String>()
@@ -46,8 +48,17 @@ pub fn canvas_url(
     if focus {
         query.push("focus=1".to_string());
     }
-    let query = if query.is_empty() { String::new() } else { format!("?{}", query.join("&")) };
-    format!("{}/#/p/{}/canvas/{}{query}", base.trim_end_matches('/'), enc(project), enc(canvas))
+    let query = if query.is_empty() {
+        String::new()
+    } else {
+        format!("?{}", query.join("&"))
+    };
+    format!(
+        "{}/#/p/{}/canvas/{}{query}",
+        base.trim_end_matches('/'),
+        enc(project),
+        enc(canvas)
+    )
 }
 
 /// Host and port of an `http://host:port` address, when it is a loopback one.
@@ -88,10 +99,22 @@ pub fn change_url(base: &str, project: &str, change: Option<&str>) -> String {
     }
 }
 
+/// Page of a Work item (project task) with it active (`w`), relative to the app base: `#/p/<project>/tasks/<id>?w=<id>`.
+pub fn work_path(project: &str, id: &str) -> String {
+    format!(
+        "#/p/{}/tasks/{}?w={}",
+        urlenc(project),
+        urlenc(id),
+        urlenc(id)
+    )
+}
+
 fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -117,21 +140,32 @@ impl Baak {
             .hint("choose another port with 'port', or start `baak serve` there")
         };
         match probe(&client, &base, project).await {
-            Probe::Baak => return Ok(Viewer { base, started: false, pid: None }),
+            Probe::Baak => {
+                return Ok(Viewer {
+                    base,
+                    started: false,
+                    pid: None,
+                });
+            }
             Probe::Other => return Err(wrong_port(&base)),
             Probe::Nothing => {}
         }
         let Some(addr) = loopback(&base) else {
-            return Err(BaakError::new("VIEWER_UNAVAILABLE", format!("nothing answers at {base}"))
-                .at("port")
-                .hint("start the baak app there, or use a local port"));
+            return Err(
+                BaakError::new("VIEWER_UNAVAILABLE", format!("nothing answers at {base}"))
+                    .at("port")
+                    .hint("start the baak app there, or use a local port"),
+            );
         };
         let exe = std::env::current_exe()
             .ok()
             .filter(|p| p.file_stem().is_some_and(|n| n == "baak"))
             .ok_or_else(|| {
-                BaakError::new("VIEWER_UNAVAILABLE", "this process is not the baak binary, so it cannot start the app")
-                    .hint("run `baak serve` and call again")
+                BaakError::new(
+                    "VIEWER_UNAVAILABLE",
+                    "this process is not the baak binary, so it cannot start the app",
+                )
+                .hint("run `baak serve` and call again")
             })?;
         let child = Command::new(exe)
             .args(["serve", "--addr", &addr])
@@ -140,18 +174,32 @@ impl Baak {
             .stderr(Stdio::null())
             .process_group(0)
             .spawn()
-            .map_err(|e| BaakError::new("VIEWER_UNAVAILABLE", format!("could not start `baak serve`: {e}")))?;
+            .map_err(|e| {
+                BaakError::new(
+                    "VIEWER_UNAVAILABLE",
+                    format!("could not start `baak serve`: {e}"),
+                )
+            })?;
         let pid = child.id();
         for _ in 0..50 {
             tokio::time::sleep(Duration::from_millis(100)).await;
             match probe(&client, &base, project).await {
-                Probe::Baak => return Ok(Viewer { base, started: true, pid: Some(pid) }),
+                Probe::Baak => {
+                    return Ok(Viewer {
+                        base,
+                        started: true,
+                        pid: Some(pid),
+                    });
+                }
                 Probe::Other => return Err(wrong_port(&base)),
                 Probe::Nothing => {}
             }
         }
-        Err(BaakError::new("VIEWER_UNAVAILABLE", format!("`baak serve` did not answer at {base} within 5 s"))
-            .hint("look at the output of `baak serve` and call again"))
+        Err(BaakError::new(
+            "VIEWER_UNAVAILABLE",
+            format!("`baak serve` did not answer at {base} within 5 s"),
+        )
+        .hint("look at the output of `baak serve` and call again"))
     }
 
     /// The address of a canvas in the app, as JSON `{url, started, pid, port}`; the app is made to
@@ -167,10 +215,17 @@ impl Baak {
         self.canvas(project, canvas).await?;
         if let Some(s) = section {
             // a missing section lists the ones the canvas has
-            crate::response::select_sections(&self.canvas(project, canvas).await?, &[s.to_string()])?;
+            crate::response::select_sections(
+                &self.canvas(project, canvas).await?,
+                &[s.to_string()],
+            )?;
         }
         let viewer = self.ensure_viewer(base, project).await?;
-        let port = viewer.base.rsplit(':').next().and_then(|p| p.parse::<u16>().ok());
+        let port = viewer
+            .base
+            .rsplit(':')
+            .next()
+            .and_then(|p| p.parse::<u16>().ok());
         Ok(json!({
             "url": canvas_url(&viewer.base, project, canvas, section, focus),
             "started": viewer.started,
@@ -181,17 +236,30 @@ impl Baak {
 
     /// The address of a Change (or of the list) in the app, as `{url, started, pid, port}`; the app
     /// is made to serve first ([`Baak::ensure_viewer`]). The Change must exist.
-    pub async fn open_change(&self, project: &str, change: Option<&str>, base: &str) -> Result<Value> {
+    pub async fn open_change(
+        &self,
+        project: &str,
+        change: Option<&str>,
+        base: &str,
+    ) -> Result<Value> {
         if let Some(id) = change {
             crate::changes::check_id(id)?;
             self.change_read(
                 project,
-                &crate::changes::ReadOptions { id: id.to_string(), sections: vec!["objetivo".into()], ..Default::default() },
+                &crate::changes::ReadOptions {
+                    id: id.to_string(),
+                    sections: vec!["objetivo".into()],
+                    ..Default::default()
+                },
             )
             .await?;
         }
         let viewer = self.ensure_viewer(base, project).await?;
-        let port = viewer.base.rsplit(':').next().and_then(|p| p.parse::<u16>().ok());
+        let port = viewer
+            .base
+            .rsplit(':')
+            .next()
+            .and_then(|p| p.parse::<u16>().ok());
         Ok(json!({
             "url": change_url(&viewer.base, project, change),
             "started": viewer.started,

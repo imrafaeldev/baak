@@ -11,6 +11,7 @@ import { ExportMenu } from "../../components/ExportMenu";
 import { requestEdit } from "../../edit";
 import { Hl } from "../../components/Highlight";
 import { Icon } from "../../components/Icon";
+import { ContextPanel } from "../../components/ContextPanel";
 import { lookupNode, NodeRef, nodeStatus } from "../../components/NodeRef";
 import { SuspicionReasons, suspicionOf } from "../../components/common";
 import { ThemeDialog } from "../../components/ThemePicker";
@@ -380,6 +381,7 @@ function Reader({
             <ScriptPlayer doc={doc} />
           </CanvasCtx.Provider>
         )}
+        {id && <ContextPanel project={project} id={id} kind="canvas" />}
         <About project={project} doc={doc} diff={diff} />
       </div>
     </SemanticsContext.Provider>

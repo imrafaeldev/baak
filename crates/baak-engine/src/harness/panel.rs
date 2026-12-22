@@ -101,7 +101,7 @@ pub fn action(
             let Some(revision) = body.get("revisao").and_then(Value::as_i64) else {
                 return Err(harness_error(
                     "REVISAO_AUSENTE",
-                    "informe a revisão carregada",
+                    baak_core::locale::l("informe a revisão carregada", "give the revision you loaded"),
                     "revisao",
                     "",
                 ));
@@ -278,7 +278,7 @@ pub fn process_launcher(
         let fail = |e: std::io::Error| {
             harness_error(
                 "PAINEL_INDISPONIVEL",
-                format!("não foi possível iniciar o painel de configuração: {e}"),
+                baak_core::lf!("não foi possível iniciar o painel de configuração: {e}", "could not start the configuration panel: {e}"),
                 &request.log.display().to_string(),
                 "Rode 'baak config painel' no terminal para ver o erro",
             )
@@ -320,7 +320,7 @@ pub fn open(
         std::fs::create_dir_all(&dir).map_err(|e| {
             harness_error(
                 "PAINEL_INDISPONIVEL",
-                format!("não foi possível preparar {}: {e}", dir.display()),
+                baak_core::lf!("não foi possível preparar {}: {e}", "could not prepare {}: {e}", dir.display()),
                 &dir.display().to_string(),
                 "",
             )
@@ -357,8 +357,8 @@ pub fn open(
             }
             return Err(harness_error(
                 "PAINEL_INDISPONIVEL",
-                format!(
-                    "não foi possível iniciar o painel de configuração{}",
+                baak_core::lf!(
+                    "não foi possível iniciar o painel de configuração{}", "could not start the configuration panel{}",
                     if tail.is_empty() {
                         " (sem resposta em 10 s)".to_string()
                     } else {
@@ -380,7 +380,7 @@ pub fn open(
         "porta": session.port,
     });
     if !opened {
-        out["aviso"] = "o navegador não foi aberto: abra a URL à mão nesta máquina".into();
+        out["aviso"] = baak_core::locale::l("o navegador não foi aberto: abra a URL à mão nesta máquina", "the browser was not opened: open the URL by hand on this machine").into();
     }
     Ok(out)
 }

@@ -10,6 +10,7 @@ import type {
   SearchReport,
 } from "./api";
 import { changeEntry } from "./api";
+import { T } from "./i18n";
 import { taskId } from "./edit";
 import { noteResponse } from "./offline";
 import { localSearch } from "./searchOffline";
@@ -100,7 +101,7 @@ export function download(project: string): Promise<void> {
     const response = await fetch("/api/projects/" + encodeURIComponent(project) + "/offline", {
       cache: "no-store",
     });
-    if (!response.ok) throw new Error("Falha ao baixar projeto");
+    if (!response.ok) throw new Error(T.sync.errors.download);
     const snapshot: Snapshot = await response.json();
     if (
       !account ||
@@ -108,7 +109,7 @@ export function download(project: string): Promise<void> {
       snapshot.project.name !== project ||
       snapshot.graph.revision !== snapshot.project.revision
     )
-      throw new Error("Projeto alterado");
+      throw new Error(T.sync.errors.projectChanged);
     snapshot.saved = new Date().toISOString();
     const { api } = await import("./api");
     const [tasks, changes, specs, roadmap, pending] = await Promise.all(
@@ -121,7 +122,7 @@ export function download(project: string): Promise<void> {
       ].map((p) => p.catch(() => undefined)),
     );
     snapshot.lists = { tasks, changes, specs, roadmap, pending };
-    if (account !== owner) throw Error("Sessão alterada");
+    if (account !== owner) throw Error(T.sync.errors.session);
     await db.replace(key(project), snapshot);
     if (owner === account) {
       localStorage.setItem(OWNER, account);
@@ -151,14 +152,30 @@ function taskReport(s: Snapshot, id: string) {
     revision: c.revisao,
     status: c.estado,
   }));
+  const recordedSpecs: string[] = Array.isArray((record as Row | undefined)?.specs) ? (record as Row).specs : [];
   const specs = Object.values(s.specs)
-    .filter(linked)
+    .filter((c: Row) => linked(c) || recordedSpecs.includes(c.capacidade))
     .map((c) => ({
       capability: c.capacidade,
+      linked: true,
+      exists: true,
       purpose: c.proposito,
       revision: c.revisao,
+      // the copy has the requirements but not the server's index of which of them cite the task's nodes
+      requirements: Array.isArray(c.requisitos) ? c.requisitos.length : 0,
+      cites: [],
       project: s.project.name,
     }));
+  // Changes vinculadas ao Trabalho (`changes` do registro), resumidas pelo índice de Changes guardado
+  const changeRows: Row[] = s.lists?.changes ?? [];
+  const changes = (((record as Row | undefined)?.changes as string[] | undefined) ?? []).map((cid) => {
+    const c = changeRows.find((row) => row.id === cid);
+    return c
+      ? { id: cid, exists: true, title: c.title, goal: c.goal, state: c.state, revision: c.revision,
+          tasks: { total: c.tasks?.total ?? 0, completed: c.tasks?.done ?? 0 }, phase: c.phase, blockingConflicts: c.blockingConflicts,
+          updatedAt: c.updatedAt, project: s.project.name }
+      : { id: cid, exists: false, title: cid, project: s.project.name };
+  });
   const pending = nodes.filter((n) => n.status === "suspect"),
     obsolete = nodes.filter((n) => n.status === "obsolete");
   const byType: Record<string, number> = Object.create(null);
@@ -175,6 +192,7 @@ function taskReport(s: Snapshot, id: string) {
       edges: edges.length,
       canvases: canvases.length,
       specs: specs.length,
+      changes: changes.length,
       pending: pending.length,
       obsolete: obsolete.length,
       byType,
@@ -185,6 +203,7 @@ function taskReport(s: Snapshot, id: string) {
     knowledge: nodes.filter((n) => !["flow", "business-rule", "decision"].includes(n.type)),
     canvases,
     specs,
+    changes,
     pending,
     obsolete,
   };
@@ -309,7 +328,11 @@ async function search(data: Snapshot, term: string, filters: SearchFilters, limi
       snapshot:
         indexed === data
           ? undefined
-          : { graph: { nodes: data.graph.nodes }, schema: data.schema, canvasTexts: data.canvasTexts },
+          : {
+              graph: { nodes: data.graph.nodes }, schema: data.schema, canvasTexts: data.canvasTexts,
+              // busca transversal offline: Changes e Trabalhos têm cópia local nas listas
+              lists: { changes: data.lists?.changes, tasks: data.lists?.tasks },
+            },
     });
     indexed = data;
   });
@@ -499,7 +522,7 @@ export async function read(project: string): Promise<Snapshot | undefined> {
 }
 export async function queue(project: string, op: Mutation, replace?: string) {
   const k = key(project);
-  if (!owner || !(await db.get("projects", k))) throw Error("Baixe o projeto primeiro");
+  if (!owner || !(await db.get("projects", k))) throw Error(T.sync.errors.downloadFirst);
   let saved = false;
   await db.updateQueue(k, (items) => {
     if (replace) {
@@ -521,7 +544,7 @@ export async function queue(project: string, op: Mutation, replace?: string) {
       .map(({ op }) => op.operationId);
     return [...items, { op: { ...op, dependencies } }];
   });
-  if (!saved) throw Error("A pendência mudou em outra aba. Confira a fila.");
+  if (!saved) throw Error(T.sync.errors.otherTab);
   changed(project);
   schedule(project);
 }
@@ -579,7 +602,7 @@ export function refreshSnapshot(project: string): Promise<void> {
     localStorage.setItem("baak.device", deviceId);
     const valid = () => key(project) === k && owner === localStorage.getItem(OWNER);
     const request = async (path: string, body?: Row) => {
-      if (!valid()) throw Error("Sessão alterada");
+      if (!valid()) throw Error(T.sync.errors.session);
       const response = await fetch(base + path, {
         cache: "no-store",
         signal: AbortSignal.timeout(45000),
@@ -591,7 +614,7 @@ export function refreshSnapshot(project: string): Promise<void> {
             }
           : {}),
       });
-      if (!valid()) throw Error("Sessão alterada");
+      if (!valid()) throw Error(T.sync.errors.session);
       if (response.status === 409 && path.startsWith("pull")) return null;
       if (path === "push" && response.status === 413 && body) {
         return {
@@ -599,13 +622,13 @@ export function refreshSnapshot(project: string): Promise<void> {
             id: op.operationId,
             result: {
               status: "invalid",
-              error: { message: "Edição grande demais para o servidor. Reduza o conteúdo." },
+              error: { message: T.sync.errors.tooLarge },
             },
           })),
         };
       }
       if (!response.ok)
-        throw Error(response.status === 401 ? "Entre novamente" : "Sincronização HTTP " + response.status);
+        throw Error(response.status === 401 ? T.sync.errors.signIn : T.sync.errors.http(response.status));
       return response.status === 204 ? {} : response.json();
     };
     let meta = await db.get<Snapshot>("projects", k);
@@ -617,7 +640,7 @@ export function refreshSnapshot(project: string): Promise<void> {
     if (privateSession()) {
       const session = await fetch("/api/auth/session", { cache: "no-store" }).then((r) => r.json());
       if (!session.authenticated || JSON.stringify(session.account) !== owner)
-        throw Error("Entre com a conta que criou esta cópia");
+        throw Error(T.sync.errors.owner);
     }
     const database = meta.database;
     let cursor = meta.cursor;
@@ -634,7 +657,7 @@ export function refreshSnapshot(project: string): Promise<void> {
         ) {
           const status = await request("status");
           if (status.database !== database)
-            throw Error("O banco mudou. Exporte as pendências antes de trocar de banco.");
+            throw Error(T.sync.errors.database);
           await download(project);
           cursor = (await db.get<Snapshot>("projects", k))!.cursor;
           dirty = true;
@@ -691,7 +714,7 @@ export function refreshSnapshot(project: string): Promise<void> {
           const remote = await db.confirmed(k, op);
           const merged = reconcile(op, remote);
           next = merged.conflicts.length
-            ? { op, remote, conflicts: merged.conflicts, error: "Alterações simultâneas" }
+            ? { op, remote, conflicts: merged.conflicts, error: T.sync.errors.concurrent }
             : { op: merged.op, sent: true };
         }
         bytes += new Blob([JSON.stringify(next.op)]).size;
@@ -712,7 +735,7 @@ export function refreshSnapshot(project: string): Promise<void> {
       const before = cursor;
       const { results } = await request("push", { database, cursor, operations: batch });
       if (!Array.isArray(results) || results.length !== batch.length)
-        throw Error("Resposta incompleta do servidor");
+        throw Error(T.sync.errors.incomplete);
       await pull();
       let retry = false;
       const outcomes = new Map<string, Row>(results.map(({ id, result }: Row) => [id, result]));
@@ -735,12 +758,12 @@ export function refreshSnapshot(project: string): Promise<void> {
             return [item];
           }
           if (result.status === "conflict" && before !== cursor) return [{ op }];
-          return [{ op, error: result.error?.message ?? "Edição inválida", field: result.error?.path || undefined }];
+          return [{ op, error: result.error?.message ?? T.sync.errors.invalid, field: result.error?.path || undefined }];
         }),
         () => receipts,
       );
       changed(project);
-      if (retry) throw Error("Aguardando confirmação");
+      if (retry) throw Error(T.sync.errors.waiting);
     }
     if (dirty || localStorage.getItem("baak.ack." + database + k) !== String(cursor)) {
       await request("ack", { database, cursor });

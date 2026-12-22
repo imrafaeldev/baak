@@ -17,10 +17,11 @@ export default defineConfig({
       injectRegister: "auto",
       injectManifest: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"], rollupFormat: "iife" },
       manifest: {
-        name: "baak — grafo de conhecimento",
+        // one static manifest serves both interface languages: the name is the product name and the description
+        // is bilingual; every screen of the installed app follows the chosen locale
+        name: "baak",
         short_name: "baak",
-        description: "O que os agentes sabem dos seus projetos: grafo, canvases, Changes e tarefas.",
-        lang: "pt-BR",
+        description: "Grafo de conhecimento dos agentes · Agents' knowledge graph: graph, canvases, Changes, work items.",
         theme_color: "#0f141d",
         background_color: "#0f141d",
         display: "standalone",

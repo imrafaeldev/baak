@@ -365,3 +365,235 @@ a.projeto-cartao code {
 .in-atalho:hover { background: var(--sup-2); }
 .in-atalho strong { display: inline-flex; gap: 6px; align-items: center; }
 .in-saude { margin: 0; }
+
+/* ---- retomada do trabalho (Change em destaque) */
+.in-retomar h2 {
+  display: grid;
+  gap: 2px;
+}
+.in-retomar-rot {
+  color: var(--texto-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.in-retomar-dica {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+.in-destaque {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.in-destaque p {
+  margin: 0;
+}
+.in-destaque-titulo {
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.in-destaque-objetivo {
+  color: var(--texto-2);
+  overflow-wrap: anywhere;
+}
+.in-destaque-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.inicio [data-estado] {
+  --c: var(--borda-forte);
+  --c-fundo: var(--sup-2);
+}
+.inicio [data-estado="proposta"] {
+  --c: var(--info);
+  --c-fundo: var(--info-fundo);
+}
+.inicio [data-estado="em-implementacao"] {
+  --c: var(--atencao);
+  --c-fundo: var(--atencao-fundo);
+}
+.selo.in-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--texto);
+  background: var(--c-fundo);
+  border: 1px solid var(--c);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.in-ponto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  flex: none;
+}
+.in-progresso {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.in-progresso progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 96px;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sup-3);
+}
+.in-progresso progress::-webkit-progress-bar {
+  background: var(--sup-3);
+  border-radius: 999px;
+}
+.in-progresso progress::-webkit-progress-value {
+  background: var(--acento);
+  border-radius: 999px;
+}
+.in-progresso progress::-moz-progress-bar {
+  background: var(--acento);
+  border-radius: 999px;
+}
+.in-progresso[data-completo] progress::-webkit-progress-value {
+  background: var(--ok);
+}
+.in-progresso[data-completo] progress::-moz-progress-bar {
+  background: var(--ok);
+}
+.in-situacao {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--borda-forte);
+  background: var(--sup-2);
+  border-radius: 0 6px 6px 0;
+  overflow-wrap: anywhere;
+}
+.in-situacao[data-situacao="blocked"] {
+  border-left-color: var(--perigo);
+}
+.in-situacao[data-situacao="pending"] {
+  border-left-color: var(--atencao);
+}
+.in-situacao[data-situacao="available"] {
+  border-left-color: var(--ok);
+}
+.in-situacao ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.in-situacao a,
+.in-retomar-links a,
+.in-outras a {
+  color: var(--azul-forte);
+}
+.in-situacao button,
+.in-retomar-falha button {
+  justify-self: start;
+}
+.in-destaque-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.in-outras {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.in-outras li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.in-outras li a {
+  overflow-wrap: anywhere;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.in-retomar-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+}
+.in-retomar-links a {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.in-retomar-falha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px dashed var(--borda);
+  border-radius: 8px;
+}
+.in-retomar-falha p {
+  margin: 0;
+}
+.in-retomar,
+.in-retomar-falha {
+  margin-bottom: 16px;
+}
+
+/* Revisar depois das Changes concluídas (changes#revisao-apos-conclusao) */
+.in-revisar h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.in-revisar h2 svg {
+  width: 16px;
+  height: 16px;
+}
+.in-revisar-change + .in-revisar-change {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--borda);
+}
+.in-revisar-change h3 {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.in-revisar-change ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.in-revisar-change li {
+  overflow-wrap: anywhere;
+}
+.in-revisar-falha {
+  margin: 0 0 12px;
+}
+.in-revisar-change a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+/* alvos de toque de pelo menos 24 px na retomada (título da Change em destaque e ação da situação) */
+.in-destaque-titulo a,
+.in-situacao a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}

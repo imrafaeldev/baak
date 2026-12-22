@@ -192,7 +192,7 @@ impl Baak {
             "attention": [], "gaps": {"terms": [], "files": []}, "omitted": [],
             "estimatedTokens": 20000, "etag": "0000000000000000",
             "truncated": {"nodes": usize::MAX, "relations": usize::MAX,
-                          "attention": usize::MAX, "gaps": usize::MAX}
+                          "attention": usize::MAX, "gaps": usize::MAX, "work": usize::MAX}
         });
         if let Some(group) = group {
             out["group"] = json!(group)
@@ -205,6 +205,22 @@ impl Baak {
         let (mut g, _) = self.graph(project).await?;
         let schema = self.schema(project).await?;
         let now = time::now();
+        // the Work item comes before the nodes: what to do next matters more than what is known
+        let mut work_cut = 0;
+        if let Some(id) = task
+            .and_then(|t| baak_core::tasks::task_id(t).ok())
+            .map(|(id, _)| id)
+            && let Some(mut work) = self.work_section(project, &g, &id, now).await?
+        {
+            if work.to_string().len() + 10 > budget.left * 2 / 5 {
+                work_cut += summarize_work(&mut work, false);
+            }
+            if work.to_string().len() + 10 > budget.left / 2 {
+                work_cut += summarize_work(&mut work, true);
+            }
+            budget.left = budget.left.saturating_sub(work.to_string().len() + 10);
+            out["work"] = work;
+        }
         let files_normalized: Vec<_> = files.iter().map(|f| f.replace('\\', "/")).collect();
         let root = if files.is_empty() {
             Default::default()
@@ -366,8 +382,7 @@ impl Baak {
                 gaps += 1
             }
         }
-        out["truncated"] =
-            json!({"nodes":omitted.len(),"relations":skipped,"attention":hidden,"gaps":gaps});
+        out["truncated"] = json!({"nodes":omitted.len(),"relations":skipped,"attention":hidden,"gaps":gaps,"work":work_cut});
         for id in omitted {
             if !budget.push(&mut out["omitted"], json!(id), 0) {
                 break;
@@ -386,6 +401,101 @@ impl Baak {
                 .deliver(project, out, options.if_none_match.as_deref()));
         }
         Ok(out)
+    }
+}
+
+/// Most recent sessions of the journal that wrote with this task (up to `SESSIONS`).
+const SESSIONS: usize = 3;
+const WORK_CHANGES: usize = 3;
+
+/// Shortens the work section in place and returns how many items left it. First pass: drops the goals, keeps three
+/// Changes and one session, blockers without messages. `minimal`: only the featured Change and its next step.
+fn summarize_work(work: &mut Value, minimal: bool) -> usize {
+    let mut cut = 0;
+    let mut trim = |key: &str, keep: usize, work: &mut Value| {
+        if let Some(list) = work[key].as_array_mut()
+            && list.len() > keep
+        {
+            cut += list.len() - keep;
+            list.truncate(keep);
+        }
+    };
+    if minimal {
+        trim("changes", 0, work);
+        trim("sessions", 0, work);
+        trim("missing", 0, work);
+    } else {
+        trim("changes", WORK_CHANGES, work);
+        trim("sessions", 1, work);
+    }
+    for c in work["changes"].as_array_mut().into_iter().flatten() {
+        if let Some(o) = c.as_object_mut()
+            && o.remove("goal").is_some()
+        {
+            cut += 1;
+        }
+    }
+    for key in ["blockers", "notes"] {
+        for b in work["featured"]["next"][key]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(o) = b.as_object_mut() {
+                o.remove("message");
+            }
+        }
+    }
+    work["summarized"] = json!(true);
+    cut
+}
+
+impl Baak {
+    /// `work` of `baak_context task=<id>`: the Work item state (`work_state`: Changes, featured next step) plus the
+    /// knowledge to review (suspect or expired items with the task tag) and the latest journal sessions of the task.
+    async fn work_section(
+        &self,
+        project: &str,
+        g: &Graph,
+        id: &str,
+        now: Timestamp,
+    ) -> Result<Option<Value>> {
+        let Some(mut work) = self.work_state(project, g, id).await? else {
+            return Ok(None);
+        };
+        let review: Vec<Value> = g
+            .nodes
+            .iter()
+            .filter(|n| baak_core::tasks::has_task_tag(&n.tags, id))
+            .filter(|n| {
+                matches!(
+                    effective_status(&n.cycle, now),
+                    Status::Suspect | Status::Expired
+                )
+            })
+            .map(|n| json!(n.id))
+            .collect();
+        work["pending"] =
+            json!({"review": review.len(), "ids": review.into_iter().take(5).collect::<Vec<_>>()});
+        let mut sessions: Vec<Value> = Vec::new();
+        for e in self.journal(project, 2000).await? {
+            let Some(t) = &e.task else { continue };
+            if baak_core::tasks::task_id(t).ok().map(|(t, _)| t).as_deref() != Some(id) {
+                continue;
+            }
+            let key = e.session.clone().unwrap_or_default();
+            if let Some(s) = sessions.iter_mut().find(|s| s["session"] == key.as_str()) {
+                s["writes"] = json!(s["writes"].as_u64().unwrap_or(0) + 1);
+                s["from"] = json!(time::format(e.at));
+                continue;
+            }
+            if sessions.len() == SESSIONS {
+                continue;
+            }
+            sessions.push(json!({"session": key, "by": e.by, "from": time::format(e.at), "to": time::format(e.at), "writes": 1}));
+        }
+        work["sessions"] = json!(sessions);
+        Ok(Some(work))
     }
 }
 
@@ -455,6 +565,7 @@ mod tests {
                 sources: vec![],
                 proximity: None,
                 note: None,
+                validity: None,
             },
             &meta,
         )
@@ -547,5 +658,160 @@ mod tests {
         );
         assert!(unicode.to_string().len() <= 2000);
         assert!(baak.context("p", &"🧭".repeat(500), &[], 500).await.is_err());
+    }
+
+    fn work_input(id: &str, goal: &str) -> crate::changes::ChangeInput {
+        crate::changes::ChangeInput {
+            contract: json!({"esquema":1,"id":id,"titulo":format!("Change {id}"),"objetivo":goal,"escopo":["x"],"naoObjetivos":["y"],
+            "design":"d","decisoes":[],"deltas":[{"id":"d1","capacidade":format!("teste/{id}"),"operacao":"adicionar","requisito":"req",
+            "nome":"Req","conteudo":{"enunciado":"O sistema DEVE testar.","cenarios":[{"id":"c1","nome":"c1","obrigatorio":true,
+            "passos":["WHEN algo","THEN outra coisa"]}],"nos":[],"fontes":[],"depende":[]}}],
+            "tarefas":[{"id":"t1","titulo":"T","obrigatoria":true,"depende":[],"cenarios":[format!("teste/{id}#req#c1")],"escopo":["x"],"criterios":["y"]}]}),
+            canvas: None,
+            classifications: json!({"t1":{"nivel":"simples","justificativa":"teste"}}),
+            note: None,
+        }
+    }
+
+    fn work_meta(session: &str) -> WriteMeta {
+        WriteMeta {
+            by: Some("agente".into()),
+            task: Some("trab".into()),
+            session: Some(session.into()),
+            ..Default::default()
+        }
+    }
+
+    /// agentes/retomada#estado-do-trabalho#retomar: one baak_context task=<id> call brings the Changes with their goal,
+    /// the next step and blockers of the featured one, the knowledge to review and the latest sessions.
+    #[tokio::test]
+    async fn task_context_brings_the_work_state() {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &Default::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store);
+        baak.changes_write("p", &work_meta("s1"), false, |tx| {
+            tx.create(&work_input("um", "Objetivo da primeira"), false)
+        })
+        .await
+        .unwrap();
+        baak.changes_write("p", &work_meta("s2"), false, |tx| {
+            tx.create(&work_input("dois", "Objetivo da segunda"), false)
+        })
+        .await
+        .unwrap();
+        baak.changes_write("p", &work_meta("s2"), false, |tx| tx.start("dois", Some(1)))
+            .await
+            .unwrap();
+        // without task, no work section; a task with nothing, neither
+        let plain = baak.read_context("p", "algo", &[], None, 3000).await.unwrap();
+        assert!(plain.get("work").is_none());
+        let none = baak
+            .read_context("p", "", &[], Some("vazio"), 3000)
+            .await
+            .unwrap();
+        assert!(none.get("work").is_none());
+
+        let out = baak
+            .read_context("p", "", &[], Some("trab"), 3000)
+            .await
+            .unwrap();
+        let w = &out["work"];
+        assert_eq!(w["id"], "trab");
+        assert_eq!(w["url"], "#/p/p/tasks/trab?w=trab");
+        let ids: Vec<_> = w["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["dois", "um"], "in implementation first");
+        assert_eq!(w["changes"][0]["goal"], "Objetivo da segunda");
+        assert_eq!(
+            w["changes"][0]["tasks"],
+            json!({"total": 1, "completed": 0})
+        );
+        assert_eq!(w["featured"]["id"], "dois");
+        assert_eq!(w["featured"]["next"]["action"], "archive");
+        let notes: Vec<_> = w["featured"]["next"]["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["code"].as_str().unwrap())
+            .collect();
+        assert!(notes.contains(&"TAREFA_PENDENTE"), "{notes:?}");
+        assert!(w["featured"]["next"]["blockers"].is_array());
+        assert_eq!(w["pending"]["review"], 0);
+        let sessions: Vec<_> = w["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["session"].as_str().unwrap())
+            .collect();
+        assert_eq!(sessions, ["s2", "s1"], "latest session first");
+        assert_eq!(w["sessions"][0]["by"], "agente");
+        assert_eq!(out["truncated"]["work"], 0);
+        assert!(w.get("summarized").is_none());
+    }
+
+    /// agentes/retomada#estado-do-trabalho#orcamento: with 1000 tokens the work section is summarized, the cut is
+    /// counted in truncated.work and the whole answer stays inside the budget.
+    #[tokio::test]
+    async fn short_budget_summarizes_the_work() {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &Default::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store);
+        let long =
+            "Objetivo longo da Change, com bastante texto para ocupar o orçamento do briefing. "
+                .repeat(4);
+        for n in 1..=6 {
+            let id = format!("c{n}");
+            baak.changes_write("p", &work_meta(&format!("s{n}")), false, |tx| {
+                tx.create(&work_input(&id, &long), false)
+            })
+            .await
+            .unwrap();
+        }
+        let full = baak
+            .read_context("p", "", &[], Some("trab"), 20000)
+            .await
+            .unwrap();
+        assert_eq!(full["work"]["changes"].as_array().unwrap().len(), 6);
+        assert_eq!(full["truncated"]["work"], 0);
+
+        let short = baak
+            .read_context("p", "", &[], Some("trab"), 1000)
+            .await
+            .unwrap();
+        let w = &short["work"];
+        assert_eq!(w["summarized"], true);
+        assert!(short["truncated"]["work"].as_u64().unwrap() > 0);
+        assert!(w["changes"].as_array().unwrap().len() <= 3);
+        assert!(
+            w["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|c| c.get("goal").is_none())
+        );
+        assert!(
+            w["featured"]["next"]["action"].is_string(),
+            "the next step survives the cut"
+        );
+        assert!(
+            short.to_string().len() <= 4000,
+            "inside the budget: {}",
+            short.to_string().len()
+        );
+        assert!(short["estimatedTokens"].as_u64().unwrap() <= 1000);
     }
 }

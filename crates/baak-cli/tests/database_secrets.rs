@@ -2,23 +2,27 @@ use std::process::Command;
 
 #[test]
 fn failed_connection_does_not_print_credentials() {
-    let output = Command::new(env!("CARGO_BIN_EXE_baak"))
-        .env(
-            "BAAK_CONFIG_DIR",
-            std::env::temp_dir().join(format!("baak-errors-test-{}", std::process::id())),
-        )
-        .args([
-            "--database-url",
-            "postgres://user:secret-password@localhost/db?sslmode=invalid-secret",
-            "migrate",
-        ])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("opening database"));
-    assert!(!stderr.contains("secret-password"));
-    assert!(!stderr.contains("invalid-secret"));
+    // the message follows the installation language; the credentials never show in either
+    for (language, expected) in [("en-US", "opening database"), ("pt-BR", "abrindo o banco")] {
+        let output = Command::new(env!("CARGO_BIN_EXE_baak"))
+            .env(
+                "BAAK_CONFIG_DIR",
+                std::env::temp_dir().join(format!("baak-errors-test-{}", std::process::id())),
+            )
+            .env("BAAK_LANG", language)
+            .args([
+                "--database-url",
+                "postgres://user:secret-password@localhost/db?sslmode=invalid-secret",
+                "migrate",
+            ])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(expected), "{language}: {stderr}");
+        assert!(!stderr.contains("secret-password"));
+        assert!(!stderr.contains("invalid-secret"));
+    }
 }
 
 #[test]

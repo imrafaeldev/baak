@@ -385,8 +385,11 @@ fn routes_in_file(
                             file: rel.into(),
                             line,
                             snippet: scanned.snippet(line, 120),
-                            reason: "rota montada a partir de uma expressão, não de um literal"
-                                .into(),
+                            reason: baak_core::locale::l(
+                                "rota montada a partir de uma expressão, não de um literal",
+                                "route built from an expression, not from a literal",
+                            )
+                            .into(),
                         });
                         continue;
                     }
@@ -496,7 +499,7 @@ fn disambiguate(items: Vec<Item>, uninterpreted: &mut Vec<Uninterpreted>) -> Vec
             file: item.path.clone(),
             line: item.lines[0],
             snippet: item.title.clone(),
-            reason: format!("id ambíguo mesmo com sufixo de hash: {}", item.key),
+            reason: baak_core::lf!("id ambíguo mesmo com sufixo de hash: {}", "ambiguous id even with a hash suffix: {}", item.key),
         });
     }
     kept.into_iter().filter(|i| !ambiguous.contains(&i.key)).collect()

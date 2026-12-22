@@ -1,10 +1,10 @@
-// Peças da tela Tarefas: contadores, selo de estado e os cartões de nó, canvas e spec da página da tarefa.
+// Peças da tela Trabalhos: contadores, selo de estado e os cartões de nó, canvas, spec e Change da página do Trabalho.
 import type { CSSProperties } from "react";
-import type { TaskCounts, TaskItem, TaskSpec } from "../../api";
+import type { TaskChange, TaskCounts, TaskItem, TaskSpec } from "../../api";
 import { Icon, type IconName, typeIcon } from "../../components/Icon";
-import { fmt, statusLabel, T, typeLabel } from "../../i18n";
+import { changeStateLabel, fmt, statusLabel, T, typeLabel } from "../../i18n";
 import { typeColor, STATUS_VAR } from "../../theme";
-import { canvasGraphHref, canvasReaderHref, itemNodeHref, specHref, stateLabel } from "./model";
+import { canvasGraphHref, canvasReaderHref, changeHref, itemNodeHref, specHref, stateLabel } from "./model";
 
 const U = T.tasks.unit;
 
@@ -25,7 +25,7 @@ function Counter({ icon, n, label, alert }: CounterProps) {
   );
 }
 
-type Counts = Pick<TaskCounts, "nodes" | "canvases" | "specs" | "pending"> & Partial<Pick<TaskCounts, "edges" | "obsolete">>;
+type Counts = Pick<TaskCounts, "nodes" | "canvases" | "specs" | "pending"> & Partial<Pick<TaskCounts, "edges" | "obsolete" | "changes">>;
 
 /** Nós, canvases e specs (e relações, pendentes e obsoletos quando houver), como os contadores do viewer. */
 export function Counters({ counts, label, className = "" }: { counts: Counts; label: string; className?: string }) {
@@ -34,6 +34,7 @@ export function Counters({ counts, label, className = "" }: { counts: Counts; la
       <Counter icon="atomo" n={counts.nodes} label={U.nodes(counts.nodes)} />
       <Counter icon="camadas" n={counts.canvases} label={U.canvases(counts.canvases)} />
       <Counter icon="documento" n={counts.specs} label={U.specs(counts.specs)} />
+      {!!counts.changes && <Counter icon="garfo" n={counts.changes} label={U.changes(counts.changes)} />}
       {counts.edges !== undefined && <Counter icon="rede" n={counts.edges} label={U.edges(counts.edges)} />}
       {counts.pending > 0 && <Counter icon="alerta" n={counts.pending} label={U.pending(counts.pending)} alert />}
       {!!counts.obsolete && <Counter icon="redefinir" n={counts.obsolete} label={U.obsolete(counts.obsolete)} />}
@@ -108,7 +109,7 @@ export function CanvasCard({ project, item }: { project: string; item: TaskItem 
 }
 
 export function SpecCard({ project, spec }: { project: string; spec: TaskSpec }) {
-  const meta = [spec.requirements ? T.tasks.requirements(spec.requirements) : "", spec.cites.length ? T.tasks.specCites(spec.cites.length) : ""].filter(Boolean);
+  const meta = [spec.requirements ? T.tasks.requirements(spec.requirements) : "", spec.cites?.length ? T.tasks.specCites(spec.cites.length) : ""].filter(Boolean);
   return (
     <li className="pt-no pt-no-spec">
       <div className="pt-no-topo">
@@ -126,6 +127,48 @@ export function SpecCard({ project, spec }: { project: string; spec: TaskSpec })
       <h3>{spec.exists ? <a href={specHref(project, spec)}>{spec.capability}</a> : spec.capability}</h3>
       {spec.purpose && <p className="pt-no-resumo">{spec.purpose}</p>}
       {meta.length > 0 && <small className="pt-id">{meta.join(" · ")}</small>}
+    </li>
+  );
+}
+
+/** Change vinculada ao Trabalho: estado, revisão, progresso das tarefas da Change, fase e bloqueios. */
+export function ChangeCard({ project, change: c }: { project: string; change: TaskChange }) {
+  const K = T.tasks;
+  const done = c.tasks?.completed ?? 0;
+  const total = c.tasks?.total ?? 0;
+  const blocking = c.blockingConflicts ?? 0;
+  return (
+    <li className="pt-no pt-no-change" data-change={c.id}>
+      <div className="pt-no-topo">
+        <Tag icon="garfo" color="var(--est-change, var(--roxo, var(--azul)))">
+          {c.state ? changeStateLabel(c.state) : K.changeKind}
+        </Tag>
+        {c.revision != null && <span className="pt-rev">{K.revision(c.revision)}</span>}
+        {c.phase?.id && <span className="pt-rev">{K.changePhase(c.phase.id)}</span>}
+        {!c.exists && (
+          <span className="pt-status" style={{ "--cor-status": "var(--st-suspeito)" } as CSSProperties}>
+            {K.changeGone}
+          </span>
+        )}
+        {blocking > 0 && (
+          <span className="pt-status" style={{ "--cor-status": "var(--st-vencido, var(--st-suspeito))" } as CSSProperties}>
+            {K.changeBlocking(blocking)}
+          </span>
+        )}
+        {c.project && c.project !== project && <span className="pt-rev">{c.project}</span>}
+      </div>
+      <h3>{c.exists ? <a href={changeHref(project, c)}>{c.title || c.id}</a> : c.id}</h3>
+      {c.goal && <p className="pt-no-resumo">{c.goal}</p>}
+      {c.exists && total > 0 && (
+        <small className="pt-id" title={K.changeTasksLabel(done, total)}>
+          {K.changeTasks(done, total)}
+        </small>
+      )}
+      {c.exists && (
+        <div className="pt-acoes">
+          <a href={changeHref(project, c)}>{K.openChange}</a>
+        </div>
+      )}
     </li>
   );
 }

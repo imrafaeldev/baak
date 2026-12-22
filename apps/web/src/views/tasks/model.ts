@@ -85,7 +85,7 @@ export function highlightOf(r: TaskReport): string {
   return (nodes.find((n) => syntheses.has(n.id)) ?? r.decisions[0] ?? nodes[0])?.title ?? "";
 }
 
-export type SectionId = "decisions" | "rulesAndFlows" | "knowledge" | "nodes" | "canvases" | "specs" | "pending" | "edges" | "obsolete";
+export type SectionId = "decisions" | "rulesAndFlows" | "knowledge" | "nodes" | "changes" | "canvases" | "specs" | "pending" | "edges" | "obsolete";
 
 export interface Section {
   id: SectionId;
@@ -93,10 +93,12 @@ export interface Section {
   count: number;
 }
 
-/** Seções que a página mostra, na ordem do viewer: grupos de nós com itens (ou "Nós" vazio), canvases, specs, pendentes, relações. */
+/** Seções que a página mostra: Changes vinculadas (quando houver), grupos de nós com itens (ou "Nós" vazio), canvases, specs, pendentes, relações. */
 export function sectionsOf(r: TaskReport): Section[] {
   const groups = (["decisions", "rulesAndFlows", "knowledge"] as const).filter((k) => r[k].length > 0);
-  const sections: Section[] = groups.map((id) => ({ id, label: T.tasks.groups[id], count: r[id].length }));
+  const sections: Section[] = [];
+  if (r.changes.length) sections.push({ id: "changes", label: T.tasks.groups.changes, count: r.changes.length });
+  sections.push(...groups.map((id) => ({ id, label: T.tasks.groups[id], count: r[id].length })));
   if (!groups.length) sections.push({ id: "nodes", label: T.tasks.groups.nodes, count: 0 });
   sections.push({ id: "canvases", label: T.tasks.groups.canvases, count: r.canvases.length });
   sections.push({ id: "specs", label: T.tasks.groups.specs, count: r.specs.length });
@@ -118,6 +120,7 @@ export const itemNodeHref = (project: string, item: { id: string; project?: stri
 export const canvasReaderHref = (project: string, item: { id: string; project?: string }) => href(projectOf(project, item), "canvas", item.id);
 export const canvasGraphHref = (project: string, item: { id: string; project?: string }) =>
   href(projectOf(project, item), "graph", undefined, { c: item.id });
+export const changeHref = (project: string, change: { id: string; project?: string }) => href(projectOf(project, change), "changes", change.id);
 export const specHref = (project: string, spec: { capability: string; project?: string }) => href(projectOf(project, spec), "specs", spec.capability);
 
 /** Todos os nós da tarefa no grafo: o filtro por tag da tarefa. */

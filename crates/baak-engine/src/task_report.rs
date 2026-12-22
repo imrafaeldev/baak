@@ -14,6 +14,7 @@ const GROUPS: &[&str] = &[
     "knowledge",
     "canvases",
     "specs",
+    "changes",
     "pending",
     "obsolete",
 ];
@@ -227,6 +228,29 @@ impl Baak {
                 .get_mut("specs")
                 .unwrap()
                 .extend(spec_items.into_values());
+            let linked_changes = tasks::linked_changes(graph, &id);
+            if !linked_changes.is_empty() {
+                // one index read per project, whatever the number of linked Changes
+                let index = self.changes_listing(project).await?;
+                for cid in linked_changes {
+                    let item = match index
+                        .iter()
+                        .find(|c| c["id"].as_str() == Some(cid.as_str()))
+                    {
+                        Some(c) => {
+                            json!({"id": cid, "nature": "change", "exists": true, "title": c["titulo"],
+                            "goal": c["objetivo"], "state": c["estado"], "revision": c["revisao"],
+                            "tasks": {"total": c["tarefas"]["total"], "completed": c["tarefas"]["concluidas"]},
+                            "phase": c["fase"], "blockingConflicts": c["conflitosBloqueantes"],
+                            "updatedAt": c["atualizadoEm"], "project": project})
+                        }
+                        None => {
+                            json!({"id": cid, "nature": "change", "exists": false, "title": cid, "project": project})
+                        }
+                    };
+                    groups.get_mut("changes").unwrap().push(item);
+                }
+            }
         }
         if present.is_empty() {
             return Err(BaakError::new(
@@ -258,6 +282,19 @@ impl Baak {
                 i["project"].as_str().unwrap_or("").to_string(),
             )
         });
+        groups.get_mut("changes").unwrap().sort_by(|a, b| {
+            let rank = |i: &Value| match i["state"].as_str() {
+                Some("em-implementacao") => 0,
+                Some("proposta") => 1,
+                Some("concluida") => 2,
+                Some(_) => 3,
+                None => 4,
+            };
+            rank(a)
+                .cmp(&rank(b))
+                .then_with(|| b["updatedAt"].as_str().cmp(&a["updatedAt"].as_str()))
+                .then_with(|| a["id"].as_str().cmp(&b["id"].as_str()))
+        });
         let record = if registered.len() == 1 {
             registered.pop().unwrap()
         } else if registered.is_empty() {
@@ -274,11 +311,11 @@ impl Baak {
                     .into_iter()
                     .collect()
             };
-            json!({"state": if all_closed {"closed"} else {"open"}, "syntheses": merged("syntheses"), "specs": merged("specs")})
+            json!({"state": if all_closed {"closed"} else {"open"}, "syntheses": merged("syntheses"), "specs": merged("specs"), "changes": merged("changes")})
         };
         let mut data = json!({"task": id, "tag": tag, "period": {"from": dates.iter().min(), "to": dates.iter().max()},
             "authors": authors, "counts": {"nodes": nodes.len(), "obsolete": groups["obsolete"].len(),
-            "edges": edges.len(), "canvases": groups["canvases"].len(), "specs": groups["specs"].len(),
+            "edges": edges.len(), "canvases": groups["canvases"].len(), "specs": groups["specs"].len(), "changes": groups["changes"].len(),
             "pending": groups["pending"].len(), "byType": types}, "excerpt": {"nodes": nodes, "edges": edges},
             "record": record, "project": if present.len() == 1 {present.iter().next()} else {None}, "projects": present});
         for (name, items) in groups {
@@ -355,50 +392,53 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
     let fallback = data["project"].as_str();
     let array = |key: &str| data[key].as_array().expect("report group");
     let mut lines = vec![
-        format!("# Tarefa {}", data["task"].as_str().unwrap_or("")),
+        baak_core::lf!("# Trabalho {}", "# Work {}", data["task"].as_str().unwrap_or("")),
         String::new(),
     ];
-    lines.push(format!(
-        "**Período:** {} — {}",
-        data["period"]["from"].as_str().unwrap_or("desconhecido"),
-        data["period"]["to"].as_str().unwrap_or("desconhecido")
+    lines.push(baak_core::lf!(
+        "**Período:** {} — {}", "**Period:** {} — {}",
+        data["period"]["from"].as_str().unwrap_or(baak_core::locale::l("desconhecido", "unknown")),
+        data["period"]["to"].as_str().unwrap_or(baak_core::locale::l("desconhecido", "unknown"))
     ));
     let authors: Vec<&str> = array("authors").iter().filter_map(Value::as_str).collect();
-    lines.push(format!(
+    lines.push(baak_core::lf!(
         "**Autores:** {}",
+        "**Authors:** {}",
         if authors.is_empty() {
-            "não registrados".into()
+            baak_core::locale::l("não registrados", "not recorded").into()
         } else {
             authors.join(", ")
         }
     ));
     if let Some(state) = data["record"]["state"].as_str() {
-        lines.push(format!(
+        lines.push(baak_core::lf!(
             "**Estado:** {}",
+            "**State:** {}",
             match state {
-                "open" => "aberta",
-                "closed" => "encerrada",
+                "open" => baak_core::locale::l("aberta", "open"),
+                "closed" => baak_core::locale::l("encerrada", "closed"),
                 other => other,
             }
         ));
     }
     let c = &data["counts"];
-    lines.push(format!(
-        "**Contagens:** {} nós, {} obsoletos, {} arestas, {} canvases, {} specs",
-        c["nodes"], c["obsolete"], c["edges"], c["canvases"], c["specs"]
+    lines.push(baak_core::lf!(
+        "**Contagens:** {} nós, {} obsoletos, {} arestas, {} canvases, {} specs, {} Changes", "**Counts:** {} nodes, {} obsolete, {} edges, {} canvases, {} specs, {} Changes",
+        c["nodes"], c["obsolete"], c["edges"], c["canvases"], c["specs"], c["changes"]
     ));
     lines.extend([
         String::new(),
-        format!(
-            "[Abrir página da tarefa]({}tarefa.html?t={})",
+        baak_core::lf!(
+            "[Abrir página do trabalho]({}tarefa.html?t={})",
+            "[Open the work page]({}tarefa.html?t={})",
             base(fallback),
             encode(data["task"].as_str().unwrap_or(""))
         ),
     ]);
     for (group, title) in [
-        ("decisions", "Decisões"),
-        ("rulesAndFlows", "Regras e fluxos"),
-        ("knowledge", "Conhecimento"),
+        ("decisions", baak_core::locale::l("Decisões", "Decisions")),
+        ("rulesAndFlows", baak_core::locale::l("Regras e fluxos", "Rules and flows")),
+        ("knowledge", baak_core::locale::l("Conhecimento", "Knowledge")),
     ] {
         let items = array(group);
         lines.extend([String::new(), format!("## {title} ({})", items.len())]);
@@ -411,21 +451,21 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
                         .or_else(|| s["url"].as_str())
                         .or_else(|| s["reference"].as_str())
                 })
-                .unwrap_or("não registrada");
+                .unwrap_or(baak_core::locale::l("não registrada", "not recorded"));
             lines.extend([
                 String::new(),
                 format!("### {}", item["title"].as_str().unwrap_or("")),
                 format!("- ID: `{}`", item["id"].as_str().unwrap_or("")),
-                format!("- Resumo: {}", item["summary"].as_str().unwrap_or("")),
-                format!("- Fonte: {source}"),
+                baak_core::lf!("- Resumo: {}", "- Summary: {}", item["summary"].as_str().unwrap_or("")),
+                baak_core::lf!("- Fonte: {source}", "- Source: {source}"),
             ]);
         }
         if items.len() > 30 {
             lines.extend([
                 String::new(),
-                format!("_Exibidos 30 de {}; veja todos no grafo._", items.len()),
-                format!(
-                    "[Ver nós da tarefa]({}index.html#tags={})",
+                baak_core::lf!("_Exibidos 30 de {}; veja todos no grafo._", "_Showing 30 of {}; see them all in the graph._", items.len()),
+                baak_core::lf!(
+                    "[Ver nós da tarefa]({}index.html#tags={})", "[See the task's nodes]({}index.html#tags={})",
                     base(items[0]["project"].as_str().or(fallback)),
                     encode(data["tag"].as_str().unwrap_or(""))
                 ),
@@ -450,16 +490,16 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
     ]);
     for item in array("specs") {
         let mut origin = if item["linked"] == true {
-            "vinculada".to_string()
+            baak_core::locale::l("vinculada", "linked").to_string()
         } else {
-            "citada pelos requisitos".to_string()
+            baak_core::locale::l("citada pelos requisitos", "cited by the requirements").to_string()
         };
         if item["exists"] == false {
-            origin.push_str(", não existe mais");
+            origin.push_str(baak_core::locale::l(", não existe mais", ", no longer exists"));
         }
         let cites = item["cites"].as_array().map_or(0, Vec::len);
         if cites > 0 {
-            origin.push_str(&format!("; {cites} requisito(s) citam nós da tarefa"));
+            origin.push_str(&baak_core::lf!("; {cites} requisito(s) citam nós da tarefa", "; {cites} requirement(s) cite nodes of the task"));
         }
         let capability = item["capability"].as_str().unwrap_or("");
         lines.push(format!(
@@ -470,7 +510,45 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
     }
     lines.extend([
         String::new(),
-        format!("## Pendentes ({})", array("pending").len()),
+        format!("## Changes ({})", array("changes").len()),
+    ]);
+    for item in array("changes") {
+        let id = item["id"].as_str().unwrap_or("");
+        let link = format!(
+            "{}#/p/{}/change/{}",
+            base(None),
+            encode(item["project"].as_str().or(fallback).unwrap_or("")),
+            encode(id)
+        );
+        if item["exists"] == false {
+            lines.push(baak_core::lf!("- `{id}` — não existe mais no projeto", "- `{id}` — no longer exists in the project"));
+            continue;
+        }
+        let mut info = baak_core::lf!(
+            "{}, revisão {}, {}/{} tarefas", "{}, revision {}, {}/{} tasks",
+            item["state"].as_str().unwrap_or(""),
+            item["revision"],
+            item["tasks"]["completed"],
+            item["tasks"]["total"]
+        );
+        if let Some(phase) = item["phase"]["id"].as_str() {
+            info.push_str(&baak_core::lf!(", fase {phase}", ", phase {phase}"));
+        }
+        if item["blockingConflicts"].as_i64().unwrap_or(0) > 0 {
+            info.push_str(&baak_core::lf!(
+                ", {} conflito(s) bloqueante(s)",
+                ", {} blocking conflict(s)",
+                item["blockingConflicts"]
+            ));
+        }
+        lines.push(format!(
+            "- [{}]({link}) — {info}",
+            item["title"].as_str().unwrap_or(id)
+        ));
+    }
+    lines.extend([
+        String::new(),
+        baak_core::lf!("## Pendentes ({})", "## Pending ({})", array("pending").len()),
     ]);
     for item in array("pending") {
         lines.push(format!(
@@ -478,8 +556,8 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
             item["id"].as_str().unwrap_or(""),
             item["title"].as_str().unwrap_or(""),
             match item["status"].as_str().unwrap_or("") {
-                "expired" => "vencido",
-                "suspect" => "suspeito",
+                "expired" => baak_core::locale::l("vencido", "expired"),
+                "suspect" => baak_core::locale::l("suspeito", "suspect"),
                 other => other,
             }
         ));
@@ -488,7 +566,7 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
         .as_array()
         .filter(|s| !s.is_empty())
     {
-        lines.extend([String::new(), "## Sínteses".into()]);
+        lines.extend([String::new(), baak_core::locale::l("## Sínteses", "## Syntheses").into()]);
         lines.extend(
             syntheses
                 .iter()
@@ -497,4 +575,237 @@ pub fn markdown(data: &Value, base_url: Option<&str>) -> String {
         );
     }
     lines.join("\n").trim_end().to_string() + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::changes::ChangeInput;
+    use crate::{Baak, WriteMeta};
+    use baak_core::tasks::LinkRequest;
+    use serde_json::{Value, json};
+
+    fn input(id: &str) -> ChangeInput {
+        ChangeInput {
+            contract: json!({"esquema":1,"id":id,"titulo":format!("Change {id}"),"objetivo":"a","escopo":["x"],"naoObjetivos":["y"],
+            "design":"d","decisoes":[],"deltas":[{"id":"d1","capacidade":format!("teste/{id}"),"operacao":"adicionar","requisito":"req",
+            "nome":"Req","conteudo":{"enunciado":"O sistema DEVE testar.","cenarios":[{"id":"c1","nome":"c1","obrigatorio":true,
+            "passos":["WHEN algo","THEN outra coisa"]}],"nos":[],"fontes":[],"depende":[]}}],
+            "tarefas":[{"id":"t1","titulo":"T","obrigatoria":true,"depende":[],"cenarios":[format!("teste/{id}#req#c1")],"escopo":["x"],"criterios":["y"]}]}),
+            canvas: None,
+            classifications: json!({"t1":{"nivel":"simples","justificativa":"teste"}}),
+            note: None,
+        }
+    }
+
+    async fn baak() -> Baak {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &Default::default())
+            .await
+            .unwrap();
+        Baak::new(store)
+    }
+
+    fn meta(task: Option<&str>) -> WriteMeta {
+        WriteMeta {
+            by: Some("tester".into()),
+            task: task.map(str::to_string),
+            ..Default::default()
+        }
+    }
+
+    fn link(changes: &[&str], remove: &[&str]) -> LinkRequest {
+        LinkRequest {
+            changes: changes.iter().map(|c| c.to_string()).collect(),
+            remove: (!remove.is_empty()).then(|| {
+                Box::new(LinkRequest {
+                    changes: remove.iter().map(|c| c.to_string()).collect(),
+                    ..Default::default()
+                })
+            }),
+            ..Default::default()
+        }
+    }
+
+    async fn record_changes(baak: &Baak, task: &str) -> Vec<String> {
+        let (graph, _) = baak.graph("p").await.unwrap();
+        baak_core::tasks::linked_changes(&graph, task)
+    }
+
+    /// trabalho#vinculo-com-changes: creation under a task, link, repeat, invalid input and unlink.
+    #[tokio::test]
+    async fn work_item_links_changes() {
+        let baak = baak().await;
+        let created = baak
+            .changes_write("p", &meta(Some("Trab-X")), false, |tx| {
+                tx.create(&input("um"), false)
+            })
+            .await
+            .unwrap();
+        assert_eq!(created["projectTasks"], json!(["trab-x"]));
+        assert_eq!(record_changes(&baak, "trab-x").await, ["um"]);
+        // a simulated creation links nothing; a creation without task neither
+        baak.changes_write("p", &meta(Some("outro")), false, |tx| {
+            tx.create(&input("sim"), true)
+        })
+        .await
+        .unwrap();
+        assert!(record_changes(&baak, "outro").await.is_empty());
+        let plain = baak
+            .changes_write("p", &meta(None), false, |tx| {
+                tx.create(&input("dois"), false)
+            })
+            .await
+            .unwrap();
+        assert!(plain.get("projectTasks").is_none());
+
+        let plan = baak
+            .task_link("p", "trab-x", &link(&["dois"], &[]), &meta(None), false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(plan.add_changes, ["dois"]);
+        assert_eq!(record_changes(&baak, "trab-x").await, ["um", "dois"]);
+        let again = baak
+            .task_link("p", "trab-x", &link(&["dois"], &[]), &meta(None), false)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(again.add_changes.is_empty());
+        assert_eq!(again.unchanged, ["dois"]);
+        // linking keeps the Change revision
+        let next = baak.change_next("p", "dois").await.unwrap();
+        assert_eq!(next["revision"], 1);
+
+        let errors = baak
+            .task_link(
+                "p",
+                "trab-x",
+                &link(&["nada", "um", "um"], &[]),
+                &meta(None),
+                false,
+            )
+            .await
+            .unwrap()
+            .unwrap_err();
+        let paths: Vec<_> = errors
+            .iter()
+            .map(|e| e.path.clone().unwrap_or_default())
+            .collect();
+        assert_eq!(paths, ["changes[0]", "changes[2]"]);
+        assert_eq!(record_changes(&baak, "trab-x").await, ["um", "dois"]);
+
+        baak.task_link(
+            "p",
+            "trab-x",
+            &link(&[], &["um", "dois"]),
+            &meta(None),
+            false,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(record_changes(&baak, "trab-x").await.is_empty());
+        let (graph, _) = baak.graph("p").await.unwrap();
+        assert!(graph.tasks.contains_key("trab-x"));
+    }
+
+    /// trabalho#changes-no-relatorio and trabalho#trabalho-na-change: the report lists linked Changes, a missing one
+    /// is marked, and the Change points back to its work items.
+    #[tokio::test]
+    async fn report_and_change_point_to_each_other() {
+        let baak = baak().await;
+        for id in ["um", "dois"] {
+            baak.changes_write("p", &meta(Some("trab")), false, |tx| {
+                tx.create(&input(id), false)
+            })
+            .await
+            .unwrap();
+        }
+        baak.changes_write("p", &meta(None), false, |tx| tx.start("dois", Some(1)))
+            .await
+            .unwrap();
+        baak.changes_write("p", &meta(None), false, |tx| {
+            tx.create(&input("avulsa"), false)
+        })
+        .await
+        .unwrap();
+        baak.write("p", &meta(None), false, |g, _| {
+            let t = g.tasks.get_mut("trab").unwrap();
+            t.extra
+                .insert("changes".into(), json!(["um", "dois", "sumiu"]));
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+        let report = baak
+            .task_report_multi(&["p".into()], "trab", None)
+            .await
+            .unwrap();
+        let changes = report["data"]["changes"].as_array().unwrap();
+        let ids: Vec<_> = changes.iter().map(|c| c["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["dois", "um", "sumiu"]);
+        assert_eq!(changes[0]["state"], "em-implementacao");
+        assert_eq!(changes[0]["tasks"], json!({"total": 1, "completed": 0}));
+        assert_eq!(changes[0]["revision"], 1);
+        assert_eq!(changes[0]["blockingConflicts"], 0);
+        assert_eq!(changes[2]["exists"], false);
+        assert_eq!(report["data"]["counts"]["changes"], 3);
+        let md = report["markdown"].as_str().unwrap();
+        assert!(md.starts_with("# Trabalho trab"));
+        assert!(md.contains("## Changes (3)"));
+        assert!(md.contains("[Change dois]("));
+        assert!(md.contains("`sumiu` — não existe mais no projeto"));
+
+        let read = baak
+            .change_read(
+                "p",
+                &crate::changes::ReadOptions {
+                    id: "um".into(),
+                    sections: vec!["estado".into()],
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(read["projectTasks"], json!(["trab"]));
+        let view = baak.change_view("p", "avulsa", None).await.unwrap();
+        assert_eq!(view["projectTasks"], json!([]));
+        let index = baak.changes_index("p", &[]).await.unwrap();
+        let row = |id: &str| index.iter().find(|c| c["id"] == id).unwrap().clone();
+        assert_eq!(row("dois")["projectTasks"], json!(["trab"]));
+        assert_eq!(row("avulsa")["projectTasks"], json!([]));
+        // the listing index (HTTP list) does not load the graph and so carries no projectTasks
+        let listing = baak.changes_listing("p").await.unwrap();
+        assert!(listing.iter().all(|c| c.get("projectTasks").is_none()));
+        let _: Vec<Value> = listing;
+    }
+
+    /// trabalho#changes-no-relatorio#custo: thirty linked Changes come from the same single index read.
+    #[tokio::test]
+    async fn report_with_many_changes() {
+        let baak = baak().await;
+        for i in 0..30 {
+            baak.changes_write("p", &meta(Some("grande")), false, |tx| {
+                tx.create(&input(&format!("c{i:02}")), false)
+            })
+            .await
+            .unwrap();
+        }
+        let report = baak
+            .task_report_multi(&["p".into()], "grande", None)
+            .await
+            .unwrap();
+        assert_eq!(report["data"]["changes"].as_array().unwrap().len(), 30);
+        assert!(
+            report["data"]["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|c| c["exists"] == true)
+        );
+    }
 }

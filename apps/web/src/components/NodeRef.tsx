@@ -6,6 +6,7 @@ import { statusLabel } from "../i18n";
 import { nodeHref } from "../router";
 import { effectiveStatus } from "../views/graph/model";
 import { Icon, typeIcon } from "./Icon";
+import { usePreview } from "./ObjectPreview";
 
 export function lookupNode(ctx: Pick<CanvasContext, "nodes" | "idMap">, id: string): Node | undefined {
   return ctx.nodes?.get(currentId(id, ctx.idMap));
@@ -22,8 +23,22 @@ export function NodeRef({ ctx, id, label }: { ctx: Pick<CanvasContext, "nodes" |
   const node = ctx.nodes?.get(cur);
   const st = nodeStatus(ctx, id);
   const type = node?.type ?? nodeType(id.split(":")[0] || "outro");
+  // visualizador/selecao: na tela que oferece prévia, o clique abre o objeto no lugar; Ctrl/Cmd, Shift e o botão do
+  // meio mantêm o link para o Grafo
+  const preview = usePreview();
   return (
-    <a className="no-link" href={nodeHref(ctx.project, cur)} title={id} data-no={cur}>
+    <a
+      className="no-link"
+      href={nodeHref(ctx.project, cur)}
+      title={id}
+      data-no={cur}
+      aria-haspopup={preview ? "dialog" : undefined}
+      onClick={preview ? (e) => {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        preview.open(cur, e.currentTarget);
+      } : undefined}
+    >
       <Icon name={typeIcon(type)} />
       <span>{label ?? node?.title ?? id}</span>
       {st !== "active" && st !== "absent" && <span className={`selo st-${st}`}>{statusLabel(st)}</span>}

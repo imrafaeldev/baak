@@ -34,8 +34,14 @@ impl Baak {
             }
         }
         // Earlier pages and quarantine notices are not fresh deliveries.
-        report.results = report.results.into_iter().skip(position)
-            .filter(|hit| !options.statuses.is_empty() || hit.status.is_none_or(|s| s == baak_core::Status::Active))
+        report.results = report
+            .results
+            .into_iter()
+            .skip(position)
+            .filter(|hit| {
+                !options.statuses.is_empty()
+                    || hit.status.is_none_or(|s| s == baak_core::Status::Active)
+            })
             .collect();
         self.record_search(project, query, &report).await;
         if read.is_paged() {
@@ -59,7 +65,15 @@ impl Baak {
         task: Option<&str>,
         budget_tokens: usize,
     ) -> Result<Value> {
-        self.read_context_with(project, query, files, task, budget_tokens, &crate::ContextOptions::default()).await
+        self.read_context_with(
+            project,
+            query,
+            files,
+            task,
+            budget_tokens,
+            &crate::ContextOptions::default(),
+        )
+        .await
     }
 
     pub async fn read_context_with(
@@ -72,14 +86,24 @@ impl Baak {
         options: &crate::ContextOptions,
     ) -> Result<Value> {
         if !options.also.is_empty() {
-            return self.combined_context(project,query,files,task,budget_tokens,options).await;
+            return self
+                .combined_context(project, query, files, task, budget_tokens, options)
+                .await;
         }
-        let briefing = self.briefing_for(project, query, files, task, budget_tokens, options).await?;
+        let briefing = self
+            .briefing_for(project, query, files, task, budget_tokens, options)
+            .await?;
         // Alerts and cache hits are not evidence delivered to the caller.
         let mut ids = ids_in(&briefing["nodes"]);
         ids.extend(ids_in(&briefing["relations"]));
         if !ids.is_empty() {
-            self.record_usage(project, UsageEvent::Returned, &ids.into_iter().collect::<Vec<_>>(), None).await;
+            self.record_usage(
+                project,
+                UsageEvent::Returned,
+                &ids.into_iter().collect::<Vec<_>>(),
+                None,
+            )
+            .await;
         }
         Ok(briefing)
     }
@@ -93,7 +117,8 @@ impl Baak {
         session: Option<&str>,
     ) -> Result<Value> {
         let item = self.item_details(project, id).await?;
-        self.record_usage(project, UsageEvent::Read, &[id.to_string()], session).await;
+        self.record_usage(project, UsageEvent::Read, &[id.to_string()], session)
+            .await;
         Ok(response::apply_item(&item, read))
     }
 
@@ -108,13 +133,53 @@ impl Baak {
         let mut hood = self.neighbors_with(project, id, options).await?;
         let now = baak_core::time::now();
         for node in std::iter::once(&mut hood.center).chain(&mut hood.nodes) {
-            node.extra.insert("effectiveStatus".into(), json!(baak_core::lifecycle::effective_status(&node.cycle, now)));
+            node.extra.insert(
+                "effectiveStatus".into(),
+                json!(baak_core::lifecycle::effective_status(&node.cycle, now)),
+            );
+            node.extra.insert(
+                "validityReading".into(),
+                json!(baak_core::validity::reading(&node.extra, now)),
+            );
         }
         for edge in &mut hood.edges {
-            edge.extra.insert("effectiveStatus".into(), json!(baak_core::lifecycle::effective_status(&edge.cycle, now)));
+            edge.extra.insert(
+                "effectiveStatus".into(),
+                json!(baak_core::lifecycle::effective_status(&edge.cycle, now)),
+            );
+            // grafo-conhecimento/confianca: how it was recorded and the period it holds
+            edge.extra.insert("recordedAs".into(), json!(crate::recorded_as(edge)));
+            edge.extra.insert(
+                "validityReading".into(),
+                json!(baak_core::validity::reading(&edge.extra, now)),
+            );
         }
-        let page = response::read_neighborhood(json!(hood), read, self.revision(project).await?)?;
-        self.record_usage(project, UsageEvent::Returned, &ids_in(&page).into_iter().collect::<Vec<_>>(), None).await;
+        let mut page = response::read_neighborhood(json!(hood), read, self.revision(project).await?)?;
+        // grafo-conhecimento/ontologia#catalogo-de-verbos: the contract of every verb in the page
+        let schema = self.schema(project).await?;
+        let kinds: std::collections::BTreeSet<String> = page["edges"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["type"].as_str().map(str::to_string))
+            .collect();
+        if let Some(obj) = page.as_object_mut() {
+            let verbs: serde_json::Map<String, Value> = kinds
+                .into_iter()
+                .map(|k| {
+                    let spec = baak_core::ontology::spec_for(&schema, &k);
+                    (k, json!(spec))
+                })
+                .collect();
+            obj.insert("verbs".into(), Value::Object(verbs));
+        }
+        self.record_usage(
+            project,
+            UsageEvent::Returned,
+            &ids_in(&page).into_iter().collect::<Vec<_>>(),
+            None,
+        )
+        .await;
         Ok(page)
     }
 
@@ -125,7 +190,33 @@ impl Baak {
         options: &PendingOptions,
         read: &ReadOptions,
     ) -> Result<Value> {
-        let items: Vec<Value> = self.pending_with(project, options).await?.iter().map(|i| json!(i)).collect();
+        let mut items: Vec<Value> = self
+            .pending_with(project, options)
+            .await?
+            .iter()
+            .map(|i| json!(i))
+            .collect();
+        // what concluded Changes left to review (changes#revisao-apos-conclusao), after the graph's own items; only
+        // in the unfiltered read, since those filters speak of nodes and relations
+        let unfiltered = options.types.is_empty()
+            && options.tags.is_empty()
+            && options.task.is_none()
+            && options.repos.is_empty()
+            && options.domains.is_empty()
+            && options.by.is_empty();
+        if unfiltered {
+            for group in self.change_reviews(project).await? {
+                for item in group["items"].as_array().into_iter().flatten() {
+                    let mut entry = json!({"id": item["id"], "nature": "review", "type": item["tipo"], "title": item["titulo"],
+                        "status": "review", "origin": {"change": group["change"], "title": group["title"], "at": group["em"]},
+                        "reason": item["motivo"], "file": item.get("arquivo"), "nodes": item.get("nos"), "change": item.get("change")});
+                    if let Some(o) = entry.as_object_mut() {
+                        o.retain(|_, v| !v.is_null());
+                    }
+                    items.push(entry);
+                }
+            }
+        }
         response::read_list(items, read, self.revision(project).await?)
     }
 
@@ -137,7 +228,12 @@ impl Baak {
         tags: &[String],
         read: &ReadOptions,
     ) -> Result<Value> {
-        let items: Vec<Value> = self.canvas_list(project, node, tags).await?.iter().map(|c| json!(c)).collect();
+        let items: Vec<Value> = self
+            .canvas_list(project, node, tags)
+            .await?
+            .iter()
+            .map(|c| json!(c))
+            .collect();
         response::read_list(items, read, self.revision(project).await?)
     }
 
@@ -151,8 +247,11 @@ impl Baak {
         read: &ReadOptions,
         session: Option<&str>,
     ) -> Result<Value> {
-        let doc = self.canvas_get_revision(project, id, revision, sections).await?;
-        self.record_usage(project, UsageEvent::Read, &[id.to_string()], session).await;
+        let doc = self
+            .canvas_get_revision(project, id, revision, sections)
+            .await?;
+        self.record_usage(project, UsageEvent::Read, &[id.to_string()], session)
+            .await;
         Ok(response::apply_item(&doc, read))
     }
 }

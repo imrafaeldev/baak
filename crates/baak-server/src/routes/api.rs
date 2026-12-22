@@ -1,9 +1,9 @@
 //! `/api/...`: the JSON API consumed by the PWA and the desktop app.
 
-use axum::extract::{Json as ExtractJson, Path, Query, State};
-use axum::routing::{get, post};
-use axum::response::IntoResponse;
 use axum::Router;
+use axum::extract::{Json as ExtractJson, Path, Query, State};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
 use baak_core::BaakError;
 use baak_engine::{Baak, SearchMode, SearchOptions, store_error};
 use serde::Deserialize;
@@ -28,8 +28,13 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/graph/page", get(graph_page))
         .route("/api/projects/{p}/nodes/{id}", get(node))
         .route("/api/projects/{p}/nodes/{id}/neighbors", get(neighbors))
+        .route("/api/projects/{p}/items/{id}", get(item))
+        .route("/api/projects/{p}/paths", get(paths))
+        .route("/api/projects/{p}/handoff", get(handoff))
+        .route("/api/projects/{p}/references", get(references))
         .route("/api/projects/{p}/search", get(search))
         .route("/api/projects/{p}/pending", get(pending))
+        .route("/api/projects/{p}/change-reviews", get(pending_changes))
         .route("/api/projects/{p}/journal", get(journal))
         .route("/api/projects/{p}/documents", get(documents))
         .route("/api/projects/{p}/document", get(document))
@@ -38,7 +43,8 @@ pub fn router() -> Router<Baak> {
 }
 
 async fn locale() -> axum::Json<Value> {
-    let setup = baak_engine::harness::setup::SetupStore::new(baak_engine::harness::HarnessEnv::from_process());
+    let setup =
+        baak_engine::harness::setup::SetupStore::new(baak_engine::harness::HarnessEnv::from_process());
     let language = setup.read().ok().flatten().and_then(|setup| setup.language);
     axum::Json(json!({ "language": language }))
 }
@@ -51,8 +57,13 @@ struct Login {
 
 async fn auth_session(request: axum::extract::Request) -> axum::response::Response {
     let config = crate::auth::Config::from_env();
-    let authenticated = config.as_ref().is_none_or(|config| config.valid_cookie(&request));
-    let account = config.as_ref().filter(|_| authenticated).map(|c| c.user.as_str());
+    let authenticated = config
+        .as_ref()
+        .is_none_or(|config| config.valid_cookie(&request));
+    let account = config
+        .as_ref()
+        .filter(|_| authenticated)
+        .map(|c| c.user.as_str());
     axum::Json(json!({ "authenticated": authenticated, "account": account })).into_response()
 }
 
@@ -60,7 +71,7 @@ async fn auth_login(ExtractJson(login): ExtractJson<Login>) -> axum::response::R
     let Some(config) = crate::auth::Config::from_env() else {
         return (
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            axum::Json(json!({"error": {"code": "AUTH_NOT_CONFIGURED", "message": "autenticação não configurada"}})),
+            axum::Json(json!({"error": {"code": "AUTH_NOT_CONFIGURED", "message": baak_core::locale::l("autenticação não configurada", "authentication not configured")}})),
         ).into_response();
     };
     if config.valid_credentials(&login.user, &login.password) {
@@ -68,8 +79,11 @@ async fn auth_login(ExtractJson(login): ExtractJson<Login>) -> axum::response::R
     } else {
         (
             axum::http::StatusCode::UNAUTHORIZED,
-            axum::Json(json!({"error": {"code": "AUTH_INVALID", "message": "usuário ou senha inválidos"}})),
-        ).into_response()
+            axum::Json(
+                json!({"error": {"code": "AUTH_INVALID", "message": "usuário ou senha inválidos"}}),
+            ),
+        )
+            .into_response()
     }
 }
 
@@ -133,9 +147,14 @@ struct ProjectsQuery {
     light: bool,
 }
 
-async fn projects(State(baak): State<Baak>, Query(query): Query<ProjectsQuery>) -> ApiResult<Vec<Value>> {
+async fn projects(
+    State(baak): State<Baak>,
+    Query(query): Query<ProjectsQuery>,
+) -> ApiResult<Vec<Value>> {
     if query.light {
-        return Ok(Json(baak.projects().await?.into_iter().map(|p| json!(p)).collect()));
+        return Ok(Json(
+            baak.projects().await?.into_iter().map(|p| json!(p)).collect(),
+        ));
     }
     Ok(Json(super::data::project_summaries(&baak).await?))
 }
@@ -147,16 +166,115 @@ mod project_tests {
 
     #[tokio::test]
     async fn light_projects_preserves_existing_summary_contract() {
-        let store = baak_store::open("sqlite::memory:", OpenOptions::default()).await.unwrap();
-        store.create_project("example", None, &baak_core::Schema::default()).await.unwrap();
+        let store = baak_store::open("sqlite::memory:", OpenOptions::default())
+            .await
+            .unwrap();
+        store
+            .create_project("example", None, &baak_core::Schema::default())
+            .await
+            .unwrap();
         let baak = Baak::new(store);
-        let Json(light) = projects(State(baak.clone()), Query(ProjectsQuery { light: true })).await.ok().unwrap();
-        let Json(full) = projects(State(baak), Query(ProjectsQuery { light: false })).await.ok().unwrap();
+        let Json(light) = projects(State(baak.clone()), Query(ProjectsQuery { light: true }))
+            .await
+            .ok()
+            .unwrap();
+        let Json(full) = projects(State(baak), Query(ProjectsQuery { light: false }))
+            .await
+            .ok()
+            .unwrap();
         assert_eq!(light[0]["name"], "example");
         assert!(light[0].get("nodes").is_none());
         assert_eq!(full[0]["name"], light[0]["name"]);
         assert_eq!(full[0]["nodes"], 0);
         assert_eq!(full[0]["canvases"], 0);
+    }
+
+    /// grafo-conhecimento/ontologia: the catalog in /schema, the verbs of baak_neighbors (MCP and CLI read the same
+    /// `read_neighbors`) and the verb of an edge in baak_show agree; a link outside the expected types is written
+    /// with a warning; an edge outside them stays readable and revalidable.
+    #[tokio::test]
+    async fn relation_catalog_is_the_same_in_every_read_and_only_warns() {
+        let store = baak_store::open("sqlite::memory:", OpenOptions::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &baak_core::Schema::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store);
+        let meta = baak_engine::WriteMeta {
+            by: Some("tester".into()),
+            ..Default::default()
+        };
+        let batch = json!([
+            {"op":"create_node","type":"service","title":"Billing","summary":"bills","sources":[{"kind":"conversation","reference":"t"}],"isolatedAllowed":"fixture"},
+            {"op":"create_node","type":"event","title":"Invoice issued","summary":"event","sources":[{"kind":"conversation","reference":"t"}],"isolatedAllowed":"fixture"},
+            {"op":"create_node","type":"decision","title":"Bill monthly","summary":"decision","sources":[{"kind":"conversation","reference":"t"}],"isolatedAllowed":"fixture"}
+        ]);
+        let ops: Vec<baak_engine::BatchOperation> = serde_json::from_value(batch).unwrap();
+        baak.record("p", ops, &meta, false).await.ok().unwrap();
+        let edge = |from: &str, kind: &str, to: &str| baak_core::ops::NewEdge {
+            from: from.into(),
+            kind: kind.into(),
+            to: to.into(),
+            description: "test relation".into(),
+            proximity: None,
+            sources: vec![],
+            note: None,
+            validity: None,
+        };
+        let type_warning = |w: &[String]| w.iter().any(|w| w.contains("persists-to") || w.contains("'consumes'"));
+        // dentro: service publishes event
+        let inside = baak
+            .link("p", edge("service:billing", "publishes", "event:invoice-issued"), &meta)
+            .await
+            .unwrap();
+        assert!(!type_warning(&inside.warnings), "{:?}", inside.warnings);
+        // fora: a decision cannot persist to an event, but the edge is written
+        let outside = baak
+            .link("p", edge("decision:bill-monthly", "persists-to", "event:invoice-issued"), &meta)
+            .await
+            .unwrap();
+        assert!(outside.created);
+        assert!(type_warning(&outside.warnings), "{:?}", outside.warnings);
+
+        let Json(schema) = schema(State(baak.clone()), Path("p".into())).await.ok().unwrap();
+        let from_route = |kind: &str| {
+            schema["relations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == kind)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(from_route("consumes")["inverse"], "consumed-by");
+        let hood = baak
+            .read_neighbors(
+                "p",
+                "event:invoice-issued",
+                &baak_engine::NeighborOptions { depth: 1, ..Default::default() },
+                &Default::default(),
+            )
+            .await
+            .unwrap();
+        for kind in ["publishes", "persists-to"] {
+            assert_eq!(hood["verbs"][kind], from_route(kind), "{kind}");
+        }
+        let shown = baak
+            .item_details("p", "decision:bill-monthly|persists-to|event:invoice-issued")
+            .await
+            .unwrap();
+        assert_eq!(shown["verb"], from_route("persists-to"));
+        // legado: the edge outside the expected types is revalidated without error
+        baak.revalidate(
+            "p",
+            "decision:bill-monthly|persists-to|event:invoice-issued",
+            baak_core::ReviewResult::Unchanged,
+            &meta,
+        )
+        .await
+        .unwrap();
     }
 }
 
@@ -165,16 +283,30 @@ async fn stats(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<baa
 }
 
 async fn offline(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
-    let (database,cursor,version)=tokio::try_join!(baak.store().cache_identity(),baak.store().sync_cursor(&p),baak.store().read_version(&p)).map_err(store_error)?;
-    let journal=baak.store().journal(&p,10000).await.map_err(store_error)?;
-    let (contracts, specs)=baak.changes_read(&p,|tx|Ok((tx.all_changes()?,tx.read_specs()?))).await?;
+    let (database, cursor, version) = tokio::try_join!(
+        baak.store().cache_identity(),
+        baak.store().sync_cursor(&p),
+        baak.store().read_version(&p)
+    )
+    .map_err(store_error)?;
+    let journal = baak.store().journal(&p, 10000).await.map_err(store_error)?;
+    let (contracts, specs) = baak
+        .changes_read(&p, |tx| Ok((tx.all_changes()?, tx.read_specs()?)))
+        .await?;
     let (project, (graph, revision), schema, ids, canvases, home) = tokio::try_join!(
-        baak.project(&p), baak.graph(&p), baak.schema(&p), baak.id_map(&p), baak.canvases(&p), baak.home(&p, 14)
+        baak.project(&p),
+        baak.graph(&p),
+        baak.schema_view(&p),
+        baak.id_map(&p),
+        baak.canvases(&p),
+        baak.home(&p, 14)
     )?;
     let projected = crate::legacy_view::graph(&graph, None, Some(json!(ids)))?;
     let docs = canvases.into_iter().map(|(_, doc)| doc).collect::<Vec<_>>();
     let (index, texts) = crate::legacy_view::canvas_indexes(&docs, &projected);
-    if cursor!=baak.store().sync_cursor(&p).await.map_err(store_error)? || version != baak.store().read_version(&p).await.map_err(store_error)? {
+    if cursor != baak.store().sync_cursor(&p).await.map_err(store_error)?
+        || version != baak.store().read_version(&p).await.map_err(store_error)?
+    {
         return Err(BaakError::new("CONFLICT", "project changed during download").into());
     }
     Ok(Json(json!({
@@ -187,18 +319,24 @@ async fn offline(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<V
 
 async fn version(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
     let (revision, generation) = baak.store().read_version(&p).await.map_err(store_error)?;
-    Ok(Json(json!({"revision": revision, "generation": generation})))
+    Ok(Json(
+        json!({"revision": revision, "generation": generation}),
+    ))
 }
 
-async fn schema(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<baak_core::Schema> {
-    Ok(Json(baak.schema(&p).await?))
+async fn schema(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
+    Ok(Json(baak.schema_view(&p).await?))
 }
 
 async fn graph(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<serde_json::Value> {
     let (g, revision) = baak.graph(&p).await?;
     let start = std::time::Instant::now();
-    let value = json!({ "revision": revision, "nodes": g.nodes, "edges": g.edges, "tasks": g.tasks });
-    tracing::debug!(graph_value_us = start.elapsed().as_micros() as u64, "graph JSON value built");
+    let value =
+        json!({ "revision": revision, "nodes": g.nodes, "edges": g.edges, "tasks": g.tasks });
+    tracing::debug!(
+        graph_value_us = start.elapsed().as_micros() as u64,
+        "graph JSON value built"
+    );
     Ok(Json(value))
 }
 
@@ -215,7 +353,11 @@ async fn graph_page(
     Path(project): Path<String>,
     Query(query): Query<GraphPageQuery>,
 ) -> ApiResult<Value> {
-    let mut page = baak.store().graph_page(&project, query.offset as usize).await.map_err(store_error)?;
+    let mut page = baak
+        .store()
+        .graph_page(&project, query.offset as usize)
+        .await
+        .map_err(store_error)?;
     if query.preview && page.next_offset.is_some() {
         for node in &mut page.graph.nodes {
             node.details = None;
@@ -256,6 +398,47 @@ async fn node(
     Ok(Json(baak.node(&p, &id).await?))
 }
 
+/// A node or an edge (`from|type|to`) with what is calculated on read: effective status, how the
+/// relation was recorded, the validity reading and the type suggestion (grafo-conhecimento/confianca).
+async fn item(
+    State(baak): State<Baak>,
+    Path((p, id)): Path<(String, String)>,
+) -> ApiResult<serde_json::Value> {
+    Ok(Json(baak.item_details(&p, &id).await?))
+}
+
+#[derive(Deserialize)]
+struct PathsQuery {
+    from: String,
+    to: String,
+    max: Option<u32>,
+}
+
+/// Recorded paths between two nodes (visualizador/selecao#caminho-entre-dois), the same `Baak::paths` of the MCP and CLI.
+async fn paths(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<PathsQuery>) -> ApiResult<serde_json::Value> {
+    Ok(Json(baak.paths(&p, &q.from, &q.to, q.max).await?))
+}
+
+#[derive(Deserialize)]
+struct HandoffQuery {
+    /// node ids separated by commas
+    sel: String,
+    pergunta: Option<String>,
+    desde: Option<String>,
+}
+
+/// The question package of a selection (agentes/delegacao#pacote-da-selecao), the same as baak_context with `selection`.
+async fn handoff(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<HandoffQuery>) -> ApiResult<serde_json::Value> {
+    let selection: Vec<String> = q.sel.split(',').map(str::to_string).collect();
+    let since = match q.desde.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+        None => None,
+        Some(v) => Some(
+            baak_core::time::parse(v).map_err(|_| baak_core::BaakError::invalid(format!("invalid instant: {v:?}")).at("desde"))?,
+        ),
+    };
+    Ok(Json(baak.handoff(&p, &selection, q.pergunta.as_deref(), since).await?))
+}
+
 async fn neighbors(
     State(baak): State<Baak>,
     Path((p, id)): Path<(String, String)>,
@@ -264,6 +447,21 @@ async fn neighbors(
     Ok(Json(
         baak.neighbors(&p, &id, d.depth.unwrap_or(1).min(3)).await?,
     ))
+}
+
+#[derive(serde::Deserialize)]
+struct ReferencesQuery {
+    id: String,
+    kind: Option<String>,
+}
+
+/// Who cites a node, canvas, Change, capability or requirement (`Baak::references`, same answer as `baak_references`).
+async fn references(
+    State(baak): State<Baak>,
+    Path(p): Path<String>,
+    Query(q): Query<ReferencesQuery>,
+) -> ApiResult<Value> {
+    Ok(Json(baak.references(&p, &q.id, q.kind.as_deref()).await?))
 }
 
 async fn search(
@@ -308,6 +506,11 @@ async fn pending(
     Path(p): Path<String>,
 ) -> ApiResult<Vec<baak_engine::PendingItem>> {
     Ok(Json(baak.pending(&p).await?))
+}
+
+/// What concluded Changes left to review, still open (`Baak::change_reviews`; changes#revisao-apos-conclusao).
+async fn pending_changes(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Vec<Value>> {
+    Ok(Json(baak.change_reviews(&p).await?))
 }
 
 #[derive(Deserialize)]

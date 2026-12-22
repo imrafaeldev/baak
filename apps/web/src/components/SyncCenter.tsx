@@ -26,17 +26,7 @@ import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
 import "./sync.css";
 
 // Vocabulário visível e estável dos estados de uma escrita (EDT-04): o mesmo no indicador, na fila e nos recibos.
-const STATES: Record<WriteState, { label: string; hint: string }> = {
-  rascunho: { label: "Rascunho local", hint: "Só neste formulário; ainda não entrou na fila de envio." },
-  fila: { label: "Aguarda envio", hint: "Guardada neste dispositivo; vai ao projeto quando houver conexão." },
-  enviada: {
-    label: "Enviada, aguarda confirmação",
-    hint: "O servidor ainda não confirmou; não compartilhe como publicada.",
-  },
-  confirmada: { label: "Confirmada no projeto", hint: "O servidor aplicou; já está disponível no projeto." },
-  falhou: { label: "Falhou", hint: "O servidor recusou. Corrija ou descarte a edição." },
-  conflito: { label: "Conflito", hint: "Outra pessoa mudou os mesmos campos. Escolha qual versão fica." },
-};
+const STATES = T.sync.states as Record<WriteState, { label: string; hint: string }>;
 function StateTag({ state }: { state: WriteState }) {
   return (
     <span className="estado-escrita" data-estado={state}>
@@ -44,9 +34,9 @@ function StateTag({ state }: { state: WriteState }) {
     </span>
   );
 }
-const actionNames: Record<Mutation["action"], string> = { create: "criação", update: "alteração", delete: "remoção" };
+const actionNames = T.sync.actionNames as Record<Mutation["action"], string>;
 const actionName = (entity: string, action: Mutation["action"]) =>
-  action === "delete" ? (removal[entity]?.noun ?? actionNames.delete) : entity === "tasks" && action === "update" ? "vínculo" : actionNames[action];
+  action === "delete" ? (removal[entity]?.noun ?? actionNames.delete) : entity === "tasks" && action === "update" ? T.sync.linkAction : actionNames[action];
 /** Onde ver o registro depois de confirmado (nada quando ele deixou de existir). */
 function receiptHref(project: string, r: Receipt): string | undefined {
   if (r.action === "delete" && !["nodes", "edges", "tasks", "changes", "specs"].includes(r.entity)) return;
@@ -64,37 +54,27 @@ function receiptHref(project: string, r: Receipt): string | undefined {
       return href(project, "changes", r.entityId);
   }
 }
-const creating: Record<string, string> = {
-  nodes: "Novo nó",
-  edges: "Nova relação",
-  canvases: "Novo Canvas",
-  tasks: "Nova tarefa",
-  domains: "Novo domínio",
-};
+const creating = T.sync.creating;
 /** O que a tela pediu, em palavras (aparece enquanto falta a cópia local). */
 function describe(i: EditIntent): string {
   const action = intentAction(i);
   if (action === "create") {
-    const base = creating[i.entity] ?? "Criar " + (labels[i.entity] ?? i.entity).toLowerCase();
-    return i.entity === "edges" && i.fields?.from ? `${base} a partir de ${i.fields.from}` : base;
+    const base = creating[i.entity] ?? T.sync.createOther(labels[i.entity] ?? i.entity);
+    return i.entity === "edges" && i.fields?.from ? T.sync.fromNode(base, String(i.fields.from)) : base;
   }
-  if (action === "delete") return `${removal[i.entity]?.label ?? "Remover"}: ${i.id}`;
-  return `${i.entity === "tasks" ? "Vincular" : "Editar"} ${(labels[i.entity] ?? i.entity).toLowerCase()}: ${i.id}`;
+  if (action === "delete") return T.sync.intentDelete(removal[i.entity]?.label ?? T.sync.removeOther, String(i.id));
+  return (i.entity === "tasks" ? T.sync.intentLink : T.sync.intentEdit)(labels[i.entity] ?? i.entity, String(i.id));
 }
-const opening: Record<string, string> = {
-  canvases: "Abrir no leitor",
-  tasks: "Abrir a tarefa",
-  nodes: "Ver no Grafo",
-  edges: "Ver no Grafo",
-  changes: "Abrir a Change",
-};
+const opening = T.sync.opening;
 /** O que já está ligado à tarefa (tags `task-<id>` ou `tarefa-<id>`), para mostrar que continua ligado. */
 function linkedTo(s: Snapshot, id: string): Record<LinkKind, string[]> {
   const has = (r: Row) => r.tags?.includes("task-" + id) || r.tags?.includes("tarefa-" + id);
+  // Specs carry no task tag: the link lives in the work item's record (`specs`)
+  const recorded = s.graph.tasks?.[id]?.specs ?? [];
   return {
     nodes: s.graph.nodes.filter(has).map((n) => n.id),
     canvases: s.documents.filter(has).map((c) => String(c.id)),
-    specs: Object.values(s.specs).filter(has).map((c: Row) => c.capacidade),
+    specs: Object.values(s.specs).filter((c: Row) => has(c) || recorded.includes(c.capacidade)).map((c: Row) => c.capacidade),
   };
 }
 /** Nome legível do campo apontado por um erro do servidor. */
@@ -106,69 +86,22 @@ function fieldLabel(entity: string, path: string) {
 function summary(items: Pending[], draft: boolean, online: boolean, issue: string): { text: string; state?: WriteState } {
   const count: Record<string, number> = {};
   for (const p of items) count[pendingState(p)] = (count[pendingState(p)] ?? 0) + 1;
-  const n = (k: WriteState, one: string, many: string) => `${count[k]} ${count[k] === 1 ? one : many}`;
-  if (count.conflito) return { text: n("conflito", "em conflito", "em conflito"), state: "conflito" };
-  if (count.falhou) return { text: n("falhou", "falhou", "falharam"), state: "falhou" };
+  if (count.conflito) return { text: T.sync.count.conflict(count.conflito), state: "conflito" };
+  if (count.falhou) return { text: T.sync.count.failed(count.falhou), state: "falhou" };
   const waiting = (count.fila ?? 0) + (count.enviada ?? 0);
   if (waiting) {
-    const text = count.fila
-      ? n("fila", "aguarda envio", "aguardam envio")
-      : n("enviada", "aguarda confirmação", "aguardam confirmação");
-    return { text: (online ? "" : "Sem rede · ") + text, state: count.fila ? "fila" : "enviada" };
+    const text = count.fila ? T.sync.count.queued(count.fila) : T.sync.count.sent(count.enviada);
+    return { text: (online ? "" : T.sync.offlinePrefix) + text, state: count.fila ? "fila" : "enviada" };
   }
   if (draft) return { text: STATES.rascunho.label, state: "rascunho" };
-  if (issue) return { text: "Sincronização com problema" };
-  return { text: "Tudo confirmado", state: "confirmada" };
+  if (issue) return { text: T.sync.problem };
+  return { text: T.sync.allConfirmed, state: "confirmada" };
 }
 
-const labels: Record<string, string> = {
-  nodes: "Nó",
-  edges: "Relação",
-  domains: "Domínio",
-  canvases: "Canvas e blocos",
-  tasks: "Tarefa",
-  metrics: "Métrica",
-  measurements: "Medição",
-  changes: "Change",
-  workflow: "Fluxo de Change",
-  specs: "Spec via Change",
-};
+const labels = T.sync.labels;
 // Um rótulo e um efeito por operação destrutiva (EDT-02): invalidar não é apagar, fechar e cancelar mantêm histórico.
 // `noun` nomeia a operação na fila e nos recibos.
-const removal: Record<string, { label: string; effect: string; noun: string }> = {
-  nodes: {
-    label: "Invalidar nó",
-    effect: "O nó será marcado como obsoleto, sem apagar seu histórico.",
-    noun: "invalidação",
-  },
-  edges: {
-    label: "Invalidar relação",
-    effect: "A relação será marcada como obsoleta, sem apagar seu histórico.",
-    noun: "invalidação",
-  },
-  domains: {
-    label: "Remover domínio",
-    effect: "O domínio será retirado do vocabulário do projeto.",
-    noun: "remoção",
-  },
-  canvases: { label: "Remover Canvas", effect: "O Canvas e suas revisões serão removidos.", noun: "remoção" },
-  tasks: { label: "Fechar tarefa", effect: "A tarefa será encerrada, mantendo seu dossiê.", noun: "fechamento" },
-  measurements: {
-    label: "Remover medição",
-    effect: "A medição selecionada será removida do nó.",
-    noun: "remoção",
-  },
-  changes: {
-    label: "Cancelar Change",
-    effect: "A Change será cancelada, mantendo seu histórico.",
-    noun: "cancelamento",
-  },
-  specs: {
-    label: "Cancelar Change",
-    effect: "A Change será cancelada; a especificação vigente não será alterada.",
-    noun: "cancelamento",
-  },
-};
+const removal = T.sync.removal;
 const templates: Record<string, Row> = {
   nodes: {
     type: "concept",
@@ -178,7 +111,7 @@ const templates: Record<string, Row> = {
     domain: "",
     tags: [],
     aliases: [],
-    sources: [{ kind: "conversation", reference: "Edição no PWA" }],
+    sources: [{ kind: "conversation", reference: T.sync.defaultSource }],
   },
   edges: { from: "", type: "related-to", to: "", description: "", proximity: 0.5, sources: [] },
   domains: { name: "", description: "" },
@@ -187,7 +120,7 @@ const templates: Record<string, Row> = {
     descricao: "",
     tags: [],
     nos: [],
-    blocos: [{ id: "introducao", tipo: "destaque", titulo: "Introdução" }],
+    blocos: [{ id: "introducao", tipo: "destaque", titulo: T.sync.introBlock }],
   },
   tasks: { nodes: [], canvases: [], specs: [], remove: { nodes: [], canvases: [], specs: [] } },
   metrics: { name: "", unit: "ms", direction: "lower-better" },
@@ -220,31 +153,7 @@ const templates: Record<string, Row> = {
   },
 };
 templates.specs = templates.changes;
-const names: Record<string, string> = {
-  type: "Tipo",
-  title: "Título",
-  summary: "Resumo",
-  domain: "Domínio",
-  details: "Detalhes",
-  tags: "Tags",
-  aliases: "Apelidos",
-  sources: "Fontes",
-  description: "Descrição",
-  from: "Origem",
-  to: "Destino",
-  name: "Nome",
-  titulo: "Título",
-  descricao: "Descrição",
-  reason: "Motivo",
-  approvedBy: "Pessoa que aprovou",
-  confirmation: "Confirmação expressa",
-  task: "ID da tarefa",
-  note: "Nota",
-  evidence: "Evidência em JSON",
-  contract: "Contrato",
-  blocos: "Blocos",
-  proximity: "Proximidade",
-};
+const names = T.sync.fields;
 const print = (x: unknown) => JSON.stringify(x, null, 2);
 type Form = {
   replace?: string;
@@ -260,14 +169,7 @@ type Form = {
  * Comandos do Fluxo de Change aceitos em cada estado (os `require_state` das transições em
  * crates/baak-engine/src/changes.rs): proposta só inicia (ou registra aprovação); concluir só aparece em implementação.
  */
-const WORKFLOW_COMMANDS: Record<string, string> = {
-  approve: "Registrar aprovação humana",
-  start: "Iniciar",
-  task: "Atualizar tarefa",
-  evidence: "Registrar evidência",
-  verify: "Registrar verificação",
-  archive: "Concluir e consolidar",
-};
+const WORKFLOW_COMMANDS = T.sync.workflow;
 // três estados: aprovação e verificação são registros (não mudam o estado); concluir consolida nas specs
 const WORKFLOW_STATES: Record<string, string[]> = {
   approve: ["proposta", "em-implementacao"],
@@ -294,7 +196,8 @@ function form(entity: string, action: Form["action"], base: Row | null): Form {
     Object.entries(data)
       .filter(([k]) => action !== "update" || !["from", "type", "to"].includes(k))
       .map(([k, v]) => {
-        const value = base?.[k] ?? v;
+        // a work item's fields are additions and removals, never a copy of what is already linked
+        const value = entity === "tasks" ? v : base?.[k] ?? v;
         return [k, typeof value === "string" ? value : print(value)];
       }),
   );
@@ -311,7 +214,7 @@ function mutation(f: Form): Mutation {
       data[k] = template !== undefined && typeof template !== "string" ? JSON.parse(v) : v;
       if (Array.isArray(template) && !Array.isArray(data[k])) throw Error();
     } catch {
-      throw Error("Confira o JSON de " + (names[k] ?? k));
+      throw Error(T.sync.errors.json(names[k] ?? k));
     }
   }
   let id = f.id.trim();
@@ -319,11 +222,11 @@ function mutation(f: Form): Mutation {
   if (entity === "edges" && action === "create") id = [data.from, data.type, data.to].join("|");
   // "tarefa-ui", "task-ui" e "UI" são a tarefa "ui": a fila e o recibo usam o ID canônico do servidor
   if (entity === "tasks" && action === "create") id = taskId(id);
-  if (!id) throw Error("Informe o identificador");
-  if (action !== "create" && !base) throw Error("Escolha um registro");
+  if (!id) throw Error(T.sync.errors.id);
+  if (action !== "create" && !base) throw Error(T.sync.errors.pick);
   // o servidor exige o motivo do cancelamento: perguntar antes da confirmação, não depois da fila
   if (action === "delete" && ["changes", "specs"].includes(entity) && !String(data.reason ?? "").trim())
-    throw Error("Informe o motivo do cancelamento.");
+    throw Error(T.sync.errors.reason);
   if (entity === "measurements" && base) {
     base = { ...base };
     delete base.node;
@@ -343,7 +246,7 @@ function mutation(f: Form): Mutation {
     }
   if (entity === "workflow") {
     if (base && !workflowCommands(base.state).includes(data.command))
-      throw Error(`Esta ação não vale para uma Change em ${base.state}: escolha uma das ações oferecidas.`);
+      throw Error(T.sync.errors.wrongState(String(base.state)));
     const allowed: Record<string, string[]> = {
       task: ["task", "status", "note"],
       approve: ["approvedBy", "confirmation"],
@@ -351,25 +254,17 @@ function mutation(f: Form): Mutation {
     };
     for (const k of Object.keys(data)) if (k !== "command" && !allowed[data.command]?.includes(k)) delete data[k];
     if (data.command === "approve" && (!data.approvedBy.trim() || !data.confirmation.trim()))
-      throw Error("Informe a pessoa e a confirmação expressa da revisão.");
+      throw Error(T.sync.errors.approval);
     if (
       ["archive", "approve"].includes(data.command) &&
-      !confirm(
-        "Confirmar " +
-          (data.command === "approve" ? "aprovação" : "arquivamento") +
-          " de " +
-          id +
-          " na revisão " +
-          base?.revision +
-          "?",
-      )
+      !confirm(T.sync.confirmWorkflow(data.command === "approve", id, String(base?.revision)))
     )
-      throw Error("Operação cancelada");
+      throw Error(T.sync.errors.cancelled);
   }
   const patch = action === "update" && base && entity !== "tasks" ? difference(base, data) : data;
   if (entity === "measurements" && action === "update" && fields.source?.startsWith("{") && data.source)
     patch.source = JSON.parse(fields.source);
-  if (!Object.keys(patch).length && action === "update") throw Error("Nenhuma alteração");
+  if (!Object.keys(patch).length && action === "update") throw Error(T.sync.errors.noChanges);
   return { entity, entityId: id, action, patch, base, operationId: uuid(), dependencies: [] };
 }
 
@@ -397,11 +292,11 @@ function Resolution({
       </p>
       {item.field && (
         <p>
-          Campo: <code>{fieldLabel(op.entity, item.field)}</code>
+          {T.sync.field} <code>{fieldLabel(op.entity, item.field)}</code>
         </p>
       )}
       <p className="dica">
-        {blocked && state === "fila" ? "Espera outra pendência desta fila que falhou." : STATES[state].hint}
+        {blocked && state === "fila" ? T.sync.blocked : STATES[state].hint}
       </p>
       {conflicts
         ?.filter((path) => path !== "registro")
@@ -411,7 +306,7 @@ function Resolution({
             <fieldset key={path}>
               <legend>{names[path] ?? path}</legend>
               <details>
-                <summary>Antes</summary>
+                <summary>{T.sync.before}</summary>
                 <pre>{print(op.base?.[field])}</pre>
               </details>
               {(["local", "remote"] as const).map((side) => (
@@ -421,25 +316,22 @@ function Resolution({
                     name={op.operationId + path}
                     onChange={() => choose({ ...choices, [path]: side })}
                   />
-                  {side === "local" ? "Minha edição" : "Servidor"}
-                  <pre>{print((side === "local" ? op.patch : remote)?.[field]) ?? "Removido"}</pre>
+                  {side === "local" ? T.sync.mine : T.sync.server}
+                  <pre>{print((side === "local" ? op.patch : remote)?.[field]) ?? T.sync.removed}</pre>
                 </label>
               ))}
             </fieldset>
           );
         })}
       {conflicts?.includes("registro") && (
-        <p>
-          O registro foi criado, removido ou alterado por outra pessoa. Confira os dados antes de refazer a
-          operação.
-        </p>
+        <p>{T.sync.recordChanged}</p>
       )}
       <details>
-        <summary>Ver operação</summary>
+        <summary>{T.sync.viewOperation}</summary>
         <pre>{print({ op, remote })}</pre>
       </details>
       {conflicts && Object.keys(choices).length === conflicts.length && (
-        <button onClick={() => void decide(project, item, choices)}>Aplicar escolhas</button>
+        <button onClick={() => void decide(project, item, choices)}>{T.sync.applyChoices}</button>
       )}
       {item.error && !item.sent && !conflicts?.length && (
         <button
@@ -455,16 +347,16 @@ function Resolution({
             );
           }}
         >
-          Corrigir edição
+          {T.sync.fix}
         </button>
       )}
       {!item.sent && (
         <button
           onClick={() => {
-            if (confirm("Descartar esta edição local?")) void decide(project, item);
+            if (confirm(T.sync.discardConfirm)) void decide(project, item);
           }}
         >
-          Descartar edição
+          {T.sync.discard}
         </button>
       )}
     </article>
@@ -497,7 +389,7 @@ export function SyncCenter({ project }: { project: string }) {
     const list = [...history.slice(0, index + 1), next].slice(-80);
     save(list);
     at(list.length - 1);
-    void draft(key(project), next).catch(() => say("Falha ao guardar rascunho"));
+    void draft(key(project), next).catch(() => say(T.sync.errors.draftFailed));
   };
   const reset = () => {
     save([]);
@@ -522,7 +414,7 @@ export function SyncCenter({ project }: { project: string }) {
     }
     const base = records(s, next.entity).find((r) => r.id === next.id);
     if (!base) {
-      say("Registro não encontrado na cópia local: " + next.id);
+      say(T.sync.errors.notFound(String(next.id)));
       return;
     }
     if (next.expected && (
@@ -580,8 +472,14 @@ export function SyncCenter({ project }: { project: string }) {
       const next = (e as CustomEvent<EditIntent>).detail;
       show();
       say("");
-      const s = await read(project).catch(() => undefined);
+      let s = await read(project).catch(() => undefined);
       if (stopped) return;
+      // a tela veio do servidor e pode mostrar um registro que a cópia ainda não recebeu: atualiza antes de abrir
+      if (s && intentAction(next) !== "create" && navigator.onLine && !records(s, next.entity).some((r) => r.id === next.id)) {
+        await refreshSnapshot(project).catch(() => {});
+        s = await read(project).catch(() => s);
+        if (stopped) return;
+      }
       // sem cópia local: explica o requisito e guarda a intenção para depois do download
       if (!s) aim(next);
       else begin.current(next, s);
@@ -656,7 +554,7 @@ export function SyncCenter({ project }: { project: string }) {
   return (
     <>
       <button className="baak-edit" aria-haspopup="dialog" onClick={() => show()}>
-        Editar
+        {T.sync.edit}
       </button>
       {(snapshot || f) && (
         <button
@@ -664,7 +562,7 @@ export function SyncCenter({ project }: { project: string }) {
           className="baak-sync-indicador"
           data-estado={status.state}
           aria-haspopup="dialog"
-          aria-label={"Sincronização: " + status.text}
+          aria-label={T.sync.indicator(status.text)}
           title={issue || undefined}
           onClick={() => show(true)}
         >
@@ -681,17 +579,14 @@ export function SyncCenter({ project }: { project: string }) {
           if (e.target instanceof Element && e.target.closest("a[href^='#/']")) dialog.current?.close();
         }}>
         <div className="sync-bar">
-          <h2 id={titleId}>{project} · Edição local</h2>
-          <button onClick={() => dialog.current?.close()}>Fechar</button>
+          <h2 id={titleId}>{T.sync.heading(project)}</h2>
+          <button onClick={() => dialog.current?.close()}>{T.sync.close}</button>
         </div>
         {!snapshot && intent ? (
           <section className="intencao" aria-labelledby={titleId + "-intencao"}>
             <h3 id={titleId + "-intencao"}>{describe(intent)}</h3>
-            <p>
-              Para criar ou editar, guarde antes uma cópia local deste projeto. As edições entram na fila deste
-              dispositivo e só ficam disponíveis no projeto depois que o servidor confirmar.
-            </p>
-            <p className="dica">Depois do download, este mesmo formulário abre já preenchido.</p>
+            <p>{T.sync.intentText}</p>
+            <p className="dica">{T.sync.intentHint}</p>
             <div className="sync-bar">
               <button
                 disabled={busy || !online}
@@ -704,25 +599,25 @@ export function SyncCenter({ project }: { project: string }) {
                   })
                 }
               >
-                Baixar e continuar
+                {T.sync.downloadContinue}
               </button>
               <button type="button" onClick={() => aim(undefined)}>
-                Agora não
+                {T.sync.notNow}
               </button>
             </div>
           </section>
         ) : !snapshot ? (
           <button disabled={busy} onClick={() => void run(() => download(project))}>
-            Baixar para editar offline
+            {T.sync.download}
           </button>
         ) : (
           <>
             <div className="sync-bar">
               <span>
-                {items.length} pendente(s) · posição {snapshot.cursor ?? "inicial"}
+                {T.sync.pendingCount(items.length, String(snapshot.cursor ?? T.sync.initialCursor))}
               </span>
               <button disabled={busy || !online} onClick={() => void run(() => refreshSnapshot(project))}>
-                Sincronizar
+                {T.sync.syncNow}
               </button>
               <button
                 onClick={() => {
@@ -732,18 +627,18 @@ export function SyncCenter({ project }: { project: string }) {
                       type: "application/json",
                     }),
                   );
-                  a.download = project + "-pendencias.json";
+                  a.download = T.sync.exportFile(project);
                   a.click();
                   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
                 }}
               >
-                Exportar pendências
+                {T.sync.exportPending}
               </button>
             </div>
             <h3 ref={queueHeading} tabIndex={-1}>
-              Fila de sincronização
+              {T.sync.queue}
             </h3>
-            {!items.length && <p className="dica">Nada aguarda envio neste dispositivo.</p>}
+            {!items.length && <p className="dica">{T.sync.queueEmpty}</p>}
             {items.map((p) => (
               <Resolution
                 key={p.op.operationId}
@@ -755,7 +650,7 @@ export function SyncCenter({ project }: { project: string }) {
             ))}
             {receipts.length > 0 && (
               <details className="recibos" open={!items.length}>
-                <summary>Confirmadas recentemente ({receipts.length})</summary>
+                <summary>{T.sync.receipts(receipts.length)}</summary>
                 <ul>
                   {receipts.map((r) => {
                     const link = receiptHref(project, r);
@@ -771,32 +666,30 @@ export function SyncCenter({ project }: { project: string }) {
               </details>
             )}
             {!f ? (
-              <button onClick={() => start("nodes", "create")}>Nova edição</button>
+              <button onClick={() => start("nodes", "create")}>{T.sync.newEdit}</button>
             ) : (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   void run(async () => {
                     if (taskGuided && !additions(f.fields))
-                      throw Error("Escolha ao menos um nó, Canvas ou Spec para vincular.");
+                      throw Error(T.sync.errors.pickLink);
                     if (guided) {
                       const problem = checkCanvas(f.fields, new Set(records(snapshot, "nodes").map((n) => n.id)));
                       if (problem) {
                         setFieldError(problem);
-                        throw Error(`Confira o campo ${CANVAS_FIELD_LABEL[problem.field]}: ${problem.message}`);
+                        throw Error(T.sync.errors.checkField(CANVAS_FIELD_LABEL[problem.field], problem.message));
                       }
                     }
                     const op = mutation(guided && !f.id.trim() ? { ...f, id: slug(f.fields.titulo) } : f);
                     // a cópia local já inclui a fila: criar de novo o mesmo registro nunca enfileira duas vezes
                     // (ao corrigir uma criação recusada, o registro local é a própria operação substituída)
                     if (f.action === "create" && !f.replace && rows.some((r) => r.id === op.entityId))
-                      throw Error(
-                        `${labels[f.entity]} ${op.entityId} já existe nesta cópia ou aguarda envio. Abra o registro para editar.`,
-                      );
+                      throw Error(T.sync.errors.exists(labels[f.entity], op.entityId));
                     if (f.entity === "edges" && f.action === "create")
                       for (const end of [op.patch.from, op.patch.to])
                         if (!records(snapshot, "nodes").some((n) => n.id === end))
-                          throw Error("Nó não encontrado na cópia local: " + (end || "(vazio)"));
+                          throw Error(T.sync.errors.nodeNotFound(end || T.sync.errors.empty));
                     if (removalAction) {
                       const revision = f.base?.revision ?? f.base?.revisao;
                       const target = f.entity === "measurements"
@@ -804,9 +697,9 @@ export function SyncCenter({ project }: { project: string }) {
                         : op.entityId;
                       const details = [
                         `${removalAction.label}: ${target}`,
-                        `Projeto: ${project}`,
-                        ...(revision == null ? [] : [`Revisão: ${revision}`]),
-                        ...(op.patch.reason ? [`Motivo: ${op.patch.reason}`] : []),
+                        T.sync.confirmProject(project),
+                        ...(revision == null ? [] : [T.sync.confirmRevision(String(revision))]),
+                        ...(op.patch.reason ? [T.sync.confirmReason(String(op.patch.reason))] : []),
                         removalAction.effect,
                       ];
                       if (!confirm(details.join("\n"))) return;
@@ -820,13 +713,13 @@ export function SyncCenter({ project }: { project: string }) {
                     reset();
                     say(
                       (removalAction ? `${removalAction.label}: ${op.entityId}. ${removalAction.effect} ` : "") +
-                        "Salvo neste dispositivo. Aguarda envio: só fica disponível no projeto quando aparecer como confirmada.",
+                        T.sync.saved,
                     );
                   });
                 }}
               >
                 <div className="sync-bar">
-                  <select aria-label="Entidade" value={f.entity} onChange={(e) => start(e.target.value, "create")}>
+                  <select aria-label={T.sync.entity} value={f.entity} onChange={(e) => start(e.target.value, "create")}>
                     {Object.entries(labels).map(([k, label]) => (
                       <option key={k} value={k}>
                         {label}
@@ -834,13 +727,13 @@ export function SyncCenter({ project }: { project: string }) {
                     ))}
                   </select>
                   <select
-                    aria-label="Operação"
+                    aria-label={T.sync.operation}
                     value={f.action}
                     onChange={(e) => start(f.entity, e.target.value as Form["action"])}
                   >
-                    {f.entity !== "workflow" && <option value="create">Criar</option>}
+                    {f.entity !== "workflow" && <option value="create">{T.sync.create}</option>}
                     {f.entity !== "metrics" && (
-                      <option value="update">{f.entity === "tasks" ? "Vincular" : "Editar"}</option>
+                      <option value="update">{f.entity === "tasks" ? T.sync.link : T.sync.editOp}</option>
                     )}
                     {removal[f.entity] && <option value="delete">{removal[f.entity].label}</option>}
                   </select>
@@ -849,14 +742,12 @@ export function SyncCenter({ project }: { project: string }) {
                   <StateTag state="rascunho" /> {STATES.rascunho.hint}
                 </p>
                 {f.entity === "specs" && (
-                  <p>
-                    Edite os deltas no contrato da Change. A aprovação e a consolidação continuam no fluxo do Baak.
-                  </p>
+                  <p>{T.sync.specsHint}</p>
                 )}
                 {f.action === "create" ? (
                   f.entity !== "edges" && (
                     <label>
-                      {f.entity === "measurements" ? "ID do nó" : "Identificador"}
+                      {f.entity === "measurements" ? T.sync.nodeId : T.sync.identifier}
                       <input
                         required={!guided}
                         value={f.id}
@@ -864,21 +755,21 @@ export function SyncCenter({ project }: { project: string }) {
                           f.entity === "nodes"
                             ? "concept:meu-conceito"
                             : guided
-                              ? "gerado do título: " + (slug(f.fields.titulo ?? "") || "…")
+                              ? T.sync.generated(slug(f.fields.titulo ?? "") || "…")
                               : ""
                         }
                         onChange={(e) => update({ ...f, id: e.target.value })}
                       />
                       {f.entity === "tasks" && f.id.trim() && taskId(f.id) !== f.id.trim() && (
                         <span className="dica">
-                          ID canônico: <code>{taskId(f.id) || "(vazio)"}</code>
+                          {T.sync.canonical} <code>{taskId(f.id) || T.sync.errors.empty}</code>
                         </span>
                       )}
                     </label>
                   )
                 ) : (
                   <label>
-                    Registro
+                    {T.sync.record}
                     <select
                       required
                       value={
@@ -893,7 +784,7 @@ export function SyncCenter({ project }: { project: string }) {
                       onChange={(e) => update(form(f.entity, f.action, rows[Number(e.target.value)]))}
                     >
                       <option value="" disabled>
-                        Selecione…
+                        {T.sync.select}
                       </option>
                       {rows.map((r, i) => (
                         <option key={i} value={i}>
@@ -908,15 +799,15 @@ export function SyncCenter({ project }: { project: string }) {
                     {f.base && (
                       <details>
                         <summary>
-                          Revisão {f.base.revision} · {f.base.state} · ler contrato
+                          {T.sync.revisionSummary(String(f.base.revision), String(f.base.state))}
                         </summary>
                         <pre>{print(snapshot.contracts.find((c) => c.contrato.id === f.id)?.contrato)}</pre>
                       </details>
                     )}
                     <label>
-                      Ação
+                      {T.sync.action}
                       <select
-                        aria-label="Ação"
+                        aria-label={T.sync.action}
                         value={f.fields.command}
                         onChange={(e) => update({ ...f, fields: { ...f.fields, command: e.target.value } })}
                       >
@@ -932,7 +823,7 @@ export function SyncCenter({ project }: { project: string }) {
                 {f.entity === "tasks" && f.action === "update" && f.base && (
                   <div className="sync-bar">
                     <button type="button" onClick={() => update({ ...f, guided: !taskGuided })}>
-                      {taskGuided ? "Modo avançado (JSON)" : "Modo guiado"}
+                      {taskGuided ? T.sync.advanced : T.sync.guided}
                     </button>
                   </div>
                 )}
@@ -953,16 +844,14 @@ export function SyncCenter({ project }: { project: string }) {
                   <div className="sync-bar">
                     {guided ? (
                       <button type="button" onClick={() => update({ ...f, guided: false })}>
-                        Modo avançado (JSON)
+                        {T.sync.advanced}
                       </button>
                     ) : canGuide ? (
                       <button type="button" onClick={() => update({ ...f, guided: true })}>
-                        Modo guiado
+                        {T.sync.guided}
                       </button>
                     ) : (
-                      <p className="dica">
-                        Este Canvas tem blocos ou seções avançados: edite no modo avançado para não perder nada.
-                      </p>
+                      <p className="dica">{T.sync.advancedOnly}</p>
                     )}
                   </div>
                 )}
@@ -1054,7 +943,7 @@ export function SyncCenter({ project }: { project: string }) {
                       void draft(key(project), history[index - 1]);
                     }}
                   >
-                    Desfazer
+                    {T.sync.undo}
                   </button>
                   <button
                     type="button"
@@ -1064,13 +953,13 @@ export function SyncCenter({ project }: { project: string }) {
                       void draft(key(project), history[index + 1]);
                     }}
                   >
-                    Refazer
+                    {T.sync.redo}
                   </button>
                   <button type="button" onClick={reset}>
-                    Descartar rascunho
+                    {T.sync.discardDraft}
                   </button>
                   <button disabled={busy} type="submit">
-                    {removalAction?.label ?? "Salvar localmente"}
+                    {removalAction?.label ?? T.sync.saveLocal}
                   </button>
                 </div>
               </form>
@@ -1079,17 +968,16 @@ export function SyncCenter({ project }: { project: string }) {
         )}
         <p role="status">
           {busy ? (
-            "Aguarde…"
+            T.sync.wait
           ) : arrived && arrivedHref ? (
             <>
-              Confirmada no projeto: {actionName(arrived.entity, arrived.action)} de {labels[arrived.entity]}{" "}
-              {arrived.entityId}.{" "}
+              {T.sync.confirmed(actionName(arrived.entity, arrived.action), labels[arrived.entity], arrived.entityId)}{" "}
               <a className="abrir-confirmado" href={arrivedHref}>
-                {opening[arrived.entity] ?? "Abrir"}
+                {opening[arrived.entity] ?? T.sync.open}
               </a>
             </>
           ) : (
-            issue || message || (!online ? "Sem rede. Suas edições ficam neste dispositivo." : "")
+            issue || message || (!online ? T.sync.offline : "")
           )}
         </p>
       </dialog>

@@ -321,7 +321,7 @@ try {
 
     // fechar tarefa e cancelar Change com rede: rótulo, efeito e recibo próprios
     for (const [entity, id, label, effect, noun, check] of [
-      ["tasks", "fixture-fechar", "Fechar tarefa", "mantendo seu dossiê", "fechamento",
+      ["tasks", "fixture-fechar", "Fechar Trabalho", "mantendo seu dossiê", "fechamento",
         async () => (await graph()).tasks["fixture-fechar"]?.state === "closed"],
       ["changes", "change-descartavel", "Cancelar Change", "mantendo seu histórico", "cancelamento",
         async () => JSON.stringify(await (await fetch(`${api}/changes/change-descartavel`)).json()).includes("cancelada")],
@@ -429,28 +429,37 @@ try {
   // ------------------------------------------------------------------ EDT-05
   {
     const list = `${origin}/#/p/${project}/tasks?estado=open`;
+    // abrir um Trabalho o ativa (visualizador/trabalho-ativo): os endereços seguintes levam `w`, que aqui não importa
+    const noWork = (want) => (url) => {
+      const u = new URL(url);
+      const [path, query = ""] = u.hash.split("?");
+      const q = new URLSearchParams(query);
+      q.delete("w");
+      const rest = q.toString();
+      return `${u.origin}/${path}${rest ? `?${rest}` : ""}` === want;
+    };
     await page.goto(list);
-    await page.getByRole("button", { name: "Nova tarefa" }).click();
+    await page.getByRole("button", { name: "Novo Trabalho" }).click();
     const idInput = dialog.getByLabel("Identificador", { exact: true });
     await idInput.fill("Tarefa-UI");
     await dialog.getByText("ID canônico:").waitFor();
     await dialog.locator("code", { hasText: /^ui$/ }).waitFor();
     await button("Salvar localmente").click();
-    const openTask = dialog.getByRole("link", { name: "Abrir a tarefa" });
+    const openTask = dialog.getByRole("link", { name: "Abrir o Trabalho" });
     await openTask.waitFor({ timeout: 20000 });
-    await dialog.getByText("Confirmada no projeto: criação de Tarefa ui.").waitFor();
+    await dialog.getByText("Confirmada no projeto: criação de Trabalho ui.").waitFor();
     let tasks = (await graph()).tasks;
     assert.equal(tasks.ui?.state, "open");
     assert.equal(tasks["tarefa-ui"], undefined, "sem tarefa com o prefixo");
     // um vínculo que já existe, feito por outra pessoa, precisa continuar depois do novo
     await remote("tasks", "ui", "update", tasks.ui, { nodes: ["concept:b"], canvases: [], specs: [], remove: { nodes: [], canvases: [], specs: [] } });
     await openTask.click();
-    await page.waitForURL(`**/#/p/${project}/tasks/ui`);
+    await page.waitForURL(noWork(`${origin}/#/p/${project}/tasks/ui`));
     await page.getByRole("heading", { name: "ui", level: 1 }).waitFor();
 
     // vincular conhecimento e Canvas no dossiê, sem JSON, e reler as seções
     await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
-    await dialog.getByRole("group", { name: "Vincular à tarefa ui" }).waitFor();
+    await dialog.getByRole("group", { name: "Vincular ao Trabalho ui" }).waitFor();
     await button("Sincronizar").click();
     await dialog.getByText("1 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
     await button("Salvar localmente").click();
@@ -462,7 +471,7 @@ try {
     await button("Vincular").click();
     await dialog.getByRole("button", { name: "Retirar guia-de-retencao" }).waitFor();
     await button("Salvar localmente").click();
-    await dialog.getByText("Confirmada no projeto: vínculo de Tarefa ui.").waitFor({ timeout: 20000 });
+    await dialog.getByText("Confirmada no projeto: vínculo de Trabalho ui.").waitFor({ timeout: 20000 });
     await button("Fechar").click();
     const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Conhecimento/ }) });
     await knowledge.getByRole("link", { name: "Armazenamento de eventos" }).waitFor();
@@ -475,11 +484,11 @@ try {
     // fechar com efeito explícito; cancelar não enfileira
     await page.getByRole("button", { name: "Fechar dossiê" }).click();
     let prompt = new Promise((resolve) => page.once("dialog", async (c) => { resolve(c.message()); await c.dismiss(); }));
-    await button("Fechar tarefa").click();
-    assert.match(await prompt, /^Fechar tarefa: ui\nProjeto: escrita\n.*mantendo seu dossiê/s);
+    await button("Fechar Trabalho").click();
+    assert.match(await prompt, /^Fechar Trabalho: ui\nProjeto: escrita\n.*mantendo seu dossiê/s);
     assert.equal(await dialog.locator("article[data-estado]").count(), 0);
     prompt = new Promise((resolve) => page.once("dialog", async (c) => { resolve(c.message()); await c.accept(); }));
-    await button("Fechar tarefa").click();
+    await button("Fechar Trabalho").click();
     await prompt;
     await dialog.locator(".recibos li").filter({ hasText: "fechamento · ui" }).waitFor({ timeout: 20000 });
     assert.equal((await graph()).tasks.ui.state, "closed");
@@ -487,13 +496,13 @@ try {
     await page.getByRole("button", { name: "Fechar dossiê" }).waitFor({ state: "detached" });
 
     // voltar com o filtro anterior
-    await page.getByRole("button", { name: "Voltar para Tarefas" }).click();
-    await page.waitForURL(list);
-    assert.equal(await page.getByRole("button", { name: /^Abertas/ }).getAttribute("aria-pressed"), "true");
+    await page.getByRole("button", { name: "Voltar para Trabalhos" }).click();
+    await page.waitForURL(noWork(list));
+    assert.equal(await page.getByRole("button", { name: /^Abertos/ }).getAttribute("aria-pressed"), "true");
 
     // aliases: endereço e busca com tarefa-… chegam ao ID canônico
     await page.goto(`${origin}/#/p/${project}/tasks/tarefa-ui`);
-    await page.waitForURL(`**/#/p/${project}/tasks/ui`);
+    await page.waitForURL(noWork(`${origin}/#/p/${project}/tasks/ui`));
     await page.getByRole("heading", { name: "ui", level: 1 }).waitFor();
     await page.goto(`${origin}/#/p/${project}/tasks?q=tarefa-ui`);
     await page.locator(".pt-cartao", { hasText: "ui" }).first().waitFor();
@@ -524,7 +533,7 @@ try {
     seed(["change", "verify", "esc-spec", "--revision", "1"]);
     seed(["change", "archive", "esc-spec", "--revision", "1"]);
     await remote("tasks", "vinc", "create", null, {});
-    const linkForm = dialog.getByRole("group", { name: "Vincular à tarefa vinc" });
+    const linkForm = dialog.getByRole("group", { name: "Vincular ao Trabalho vinc" });
     const specsRow = linkForm.locator(".vinculos", { hasText: "Specs" });
     const nodesRow = linkForm.locator(".vinculos", { hasText: "Conhecimento (nós)" });
 
@@ -545,7 +554,7 @@ try {
       await button("Vincular").click();
     }
     await button("Salvar localmente").click();
-    await dialog.getByText("Confirmada no projeto: vínculo de Tarefa vinc.").waitFor({ timeout: 20000 });
+    await dialog.getByText("Confirmada no projeto: vínculo de Trabalho vinc.").waitFor({ timeout: 20000 });
     let task = (await graph()).tasks.vinc;
     assert.deepEqual(task.specs, [spec], "Spec vinculada no servidor");
     await button("Fechar").click();
@@ -560,7 +569,7 @@ try {
     assert.equal(await linkForm.getByRole("button", { name: /^Retirar / }).count(), 0, "nada novo escolhido ao reabrir");
     await dialog.getByLabel("Tipo de vínculo").selectOption("specs");
     await dialog.getByLabel("Spec a vincular", { exact: true }).fill(spec);
-    await dialog.getByText("Já vinculado a esta tarefa.").waitFor();
+    await dialog.getByText("Já vinculado a este Trabalho.").waitFor();
     assert.ok(await button("Vincular").isDisabled(), "não vincula de novo");
 
     // modo avançado (JSON): retirar a Spec e um nó; o outro nó continua
@@ -568,7 +577,7 @@ try {
     await dialog.getByLabel("Vínculos a retirar", { exact: true }).fill(JSON.stringify({ nodes: ["concept:a"], canvases: [], specs: [spec] }));
     assert.equal(await dialog.getByLabel("Specs a vincular", { exact: true }).inputValue(), "[]", "o modo avançado não repete os vínculos atuais");
     await button("Salvar localmente").click();
-    await dialog.getByText("Confirmada no projeto: vínculo de Tarefa vinc.").waitFor({ timeout: 20000 });
+    await dialog.getByText("Confirmada no projeto: vínculo de Trabalho vinc.").waitFor({ timeout: 20000 });
     task = (await graph()).tasks.vinc;
     assert.equal(task.specs, undefined, "Spec retirada no servidor");
     const nodes = (await graph()).nodes;

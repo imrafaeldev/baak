@@ -177,7 +177,7 @@ try {
   await cold.close();
 
   // PERF-01: a entrada fria de Projetos não pede o Grafo nem o Canvas durante o carregamento; a pré-carga vem depois do
-  // `load` e da primeira tela, em ociosidade. Com economia de dados ou 2G, nada sem pedido; passar sobre Explorar baixa.
+  // `load` e da primeira tela, em ociosidade. Com economia de dados ou 2G, nada sem pedido; passar sobre Conhecimento baixa.
   const heavy = /\/assets\/(?:GraphView|canvas)-[^/]+\.js$/;
   const firstScreen = () => {
     new MutationObserver(() => {
@@ -216,11 +216,11 @@ try {
     await sleep(4000);
     assert.deepEqual(asked, [], `sem pré-carga ociosa com ${JSON.stringify(connection)}`);
     if (connection.saveData) {
-      // intenção: o ponteiro sobre Explorar baixa Grafo e Canvas antes do clique
+      // intenção: o ponteiro sobre Conhecimento baixa Grafo e Canvas antes do clique
       const graphChunk = entry.waitForRequest((r) => /\/assets\/GraphView-[^/]+\.js$/.test(new URL(r.url()).pathname));
-      await entry.getByRole("navigation", { name: "Seções", exact: true }).locator("summary", { hasText: "Explorar" }).hover();
+      await entry.getByRole("navigation", { name: "Seções", exact: true }).locator("summary", { hasText: "Conhecimento" }).hover();
       await graphChunk;
-      await entry.getByRole("navigation", { name: "Seções", exact: true }).locator("summary", { hasText: "Explorar" }).click();
+      await entry.getByRole("navigation", { name: "Seções", exact: true }).locator("summary", { hasText: "Conhecimento" }).click();
       await entry.getByRole("navigation", { name: "Seções", exact: true }).getByRole("link", { name: "Grafo" }).click();
       await entry.locator(".grafo-barra").waitFor();
     }

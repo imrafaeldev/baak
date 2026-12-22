@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches, Parser};
 use baak_engine::Baak;
 use baak_engine::harness::{
     HarnessEnv,
@@ -9,6 +9,7 @@ use baak_store::OpenOptions;
 use std::{io::IsTerminal, path::Path};
 
 mod commands;
+mod help_locale;
 mod install;
 mod wizard;
 
@@ -44,7 +45,11 @@ async fn main() -> std::process::ExitCode {
             }
             // an engine error keeps its code, path and hint: agents read it as JSON
             match e.downcast_ref::<baak_core::BaakError>() {
-                Some(baak) => eprintln!("{}", serde_json::to_string(baak).unwrap_or_else(|_| baak.to_string())),
+                Some(baak) => {
+                    let mut body = serde_json::to_value(baak).unwrap_or_default();
+                    baak_core::messages::localize(&mut body);
+                    eprintln!("{}", serde_json::to_string(&body).unwrap_or_else(|_| baak.to_string()))
+                }
                 None => eprintln!("baak: {e:#}"),
             }
             std::process::ExitCode::from(1)
@@ -61,7 +66,9 @@ async fn run() -> Result<()> {
         // stdout belongs to the MCP protocol
         .with_writer(std::io::stderr)
         .init();
-    let cli = Cli::parse();
+    let locale = baak_engine::harness::setup::install_locale();
+    let matches = help_locale::localize(Cli::command(), locale).get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     let setup_store = SetupStore::new(HarnessEnv::from_process());
     setup_store.recover()?;
     if let Command::Setup(commands::setup::Cmd::Wizard { web: false }) = &cli.command {
@@ -97,12 +104,12 @@ async fn run() -> Result<()> {
             if Path::new(path).exists() {
                 let store = baak_store::open(&default_url, OpenOptions::from_env())
                     .await
-                    .context("opening database")?;
+                    .context(help_locale::tr("abrindo o banco", "opening database"))?;
                 // A migration or a previous CLI command may have created the default file.
                 let empty = store
                     .list_projects()
                     .await
-                    .context("listing projects")?
+                    .context(help_locale::tr("listando os projetos", "listing projects"))?
                     .is_empty();
                 if !empty {
                     preopened = Some(store);
@@ -125,7 +132,12 @@ async fn run() -> Result<()> {
                 setup_store
                     .read()?
                     .filter(|s| s.complete)
-                    .context("configuração inicial ainda não concluída")?,
+                    .context(baak_core::locale::scoped(locale, || {
+                        baak_core::locale::l(
+                            "configuração inicial ainda não concluída",
+                            "initial setup not finished yet",
+                        )
+                    }))?,
             );
         }
     }
@@ -157,12 +169,12 @@ async fn run() -> Result<()> {
         Err(e) => {
             if let Some(neutral) = neutral {
                 if std::env::var("BAAK_DEBUG").is_ok() {
-                    eprintln!("baak: opening database: {e}");
+                    eprintln!("baak: {}: {e}", help_locale::tr("abrindo o banco", "opening database"));
                 }
                 print!("{neutral}");
                 return Ok(());
             }
-            return Err(e).context("opening database");
+            return Err(e).context(help_locale::tr("abrindo o banco", "opening database"));
         }
     };
     let ctx = Ctx {

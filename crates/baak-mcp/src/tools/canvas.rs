@@ -136,7 +136,7 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
                     let format: String = arg(args, "format")?.unwrap_or_else(|| "md".into());
                     let section: Option<String> = arg(args, "section")?;
                     let base_url: Option<String> = arg(args, "baseUrl")?;
-                    baak.canvas_export(p, &id, &format, section.as_deref(), base_url.as_deref()).await?
+                    baak.canvas_export(p, &id, &format, section.as_deref(), base_url.as_deref(), baak_engine::harness::setup::presentation_locale()).await?
                 },
             _ => return Ok(None),
         }))

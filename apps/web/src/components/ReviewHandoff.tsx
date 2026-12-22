@@ -12,7 +12,10 @@ import { announce, writeClipboard } from "./ui";
 
 export type Reviewable = Node | Edge;
 export type ReviewResult = "unchanged" | "changed" | "invalid";
-const RESULTS: ReviewResult[] = ["unchanged", "changed", "invalid"];
+/** grafo-conhecimento/confianca#alerta-localizado: além de revisar, delimitar quando a afirmação valeu sem apagá-la. */
+export type Decision = ReviewResult | "bounded";
+const RESULTS: Decision[] = ["unchanged", "changed", "invalid", "bounded"];
+const today = () => new Date().toISOString().slice(0, 10);
 
 /** O que muda quando alguém revisa ou edita o item: a comparação usa só isso (não o objeto inteiro). */
 const fingerprint = (i: Reviewable) => JSON.stringify([i.provenance.updatedAt ?? null, i.cycle.validatedAt, i.cycle.status, i.cycle.reviews, i.cycle.history.length]);
@@ -37,6 +40,19 @@ const quote = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 export function revalidateCommand(project: string, id: string, result: ReviewResult, note: string) {
   const parts = ["baak revalidate", quote(id), "--result", result, "--project", quote(project), '--by "$USER"'];
   if (note.trim()) parts.push("--note", quote(note.trim()));
+  return parts.join(" ");
+}
+
+/**
+ * Delimitar a validade (grafo-conhecimento/confianca#validade): nó por `baak update-node`, relação por `baak link` com a
+ * descrição atual (a escrita atualiza a aresta existente). A nota é obrigatória e a CLI recusa sem ela.
+ */
+export function boundCommand(project: string, item: Reviewable, until: string, note: string) {
+  const edge = "from" in item ? item : null;
+  const parts = edge
+    ? ["baak link", quote(edge.from), quote(edge.type), quote(edge.to), "--description", quote(edge.description)]
+    : ["baak update-node", quote(item.id)];
+  parts.push("--valid-until", quote(until), "--project", quote(project), '--by "$USER"', "--note", quote(note.trim()));
   return parts.join(" ");
 }
 
@@ -75,8 +91,9 @@ export function ReviewHandoff({
   const R = T.review;
   const ids = useId();
   const [base, setBase] = useState(item);
-  const [result, setResult] = useState<ReviewResult>("unchanged");
+  const [result, setResult] = useState<Decision>("unchanged");
   const [note, setNote] = useState("");
+  const [until, setUntil] = useState(today);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
   // outro item (ou a mesma revisão relida pela tela): recomeça
   useEffect(() => {
@@ -84,7 +101,10 @@ export function ReviewHandoff({
     setOutcome({ kind: "idle" });
   }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const command = revalidateCommand(project, item.id, result, note);
+  const bounding = result === "bounded";
+  const command = bounding ? boundCommand(project, base, until, note) : revalidateCommand(project, item.id, result, note);
+  // delimitar sem nota ou sem data seria recusado pela escrita: o botão espera os dois
+  const blocked = bounding && (!note.trim() || !until);
   const status = base.cycle.status;
 
   const load = async () => {
@@ -176,7 +196,7 @@ export function ReviewHandoff({
       <fieldset className="revisao-decisao">
         <legend>{R.decision}</legend>
         {RESULTS.map((r) => (
-          <label key={r}>
+          <label key={r} data-decisao={r}>
             <input type="radio" name={`${ids}-r`} value={r} checked={result === r} onChange={() => setResult(r)} aria-describedby={`${ids}-${r}`} />
             <span>
               <strong>{R.results[r].label}</strong>
@@ -187,10 +207,17 @@ export function ReviewHandoff({
           </label>
         ))}
       </fieldset>
+      {bounding && (
+        <label className="revisao-ate">
+          {R.boundUntil}
+          <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+        </label>
+      )}
       <label className="revisao-nota">
-        {R.note}
-        <input type="text" value={note} maxLength={280} onChange={(e) => setNote(e.target.value)} />
+        {bounding ? R.boundNote : R.note}
+        <input type="text" value={note} maxLength={280} required={bounding} onChange={(e) => setNote(e.target.value)} />
       </label>
+      {blocked && <p className="muted revisao-falta-nota">{R.boundNeedsNote}</p>}
       <p className="revisao-rotulo" id={`${ids}-cmd`}>
         {R.command}
       </p>
@@ -199,7 +226,7 @@ export function ReviewHandoff({
       </pre>
       <p className="muted">{R.sourcesCheck}</p>
       <div className="revisao-acoes">
-        <button type="button" className="primario" onClick={copy} disabled={outcome.kind === "checking"}>
+        <button type="button" className="primario" onClick={copy} disabled={outcome.kind === "checking" || blocked}>
           {R.copy}
         </button>
         <button type="button" onClick={refresh} disabled={outcome.kind === "checking"}>

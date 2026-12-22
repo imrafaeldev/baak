@@ -121,6 +121,7 @@ fn result(s: &str) -> &str {
         "invalido" => "invalid",
         "criado" => "created",
         "distinto" => "distinct",
+        "delimitado" => "bounded",
         other => other,
     }
 }

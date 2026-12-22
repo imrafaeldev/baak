@@ -153,10 +153,25 @@ pub fn analyze(
         .unwrap_or(DEFAULT_DEPTH);
     let nodes: HashMap<&str, &crate::Node> =
         graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    // grafo-conhecimento/confianca#validade: a statement that held only until a past instant leaves the current
+    // impact (it stays readable and is reported as a gap)
+    let ended: HashMap<&str, String> = graph
+        .nodes
+        .iter()
+        .filter(|n| crate::validity::ended(&n.extra, now))
+        .map(|n| {
+            let until = crate::validity::of(&n.extra)
+                .and_then(|v| v.until)
+                .map(crate::time::format)
+                .unwrap_or_default();
+            (n.id.as_str(), until)
+        })
+        .collect();
     let alive: HashSet<&str> = graph
         .nodes
         .iter()
         .filter(|n| lifecycle::effective_status(&n.cycle, now) != Status::Obsolete)
+        .filter(|n| !ended.contains_key(n.id.as_str()))
         .map(|n| n.id.as_str())
         .collect();
     let mut alive_sorted: Vec<&str> = alive.iter().copied().collect();
@@ -247,7 +262,9 @@ pub fn analyze(
 
     let mut adjacent: HashMap<&str, Vec<(&str, &'static str, &crate::Edge)>> = HashMap::new();
     for e in &graph.edges {
-        if lifecycle::effective_status(&e.cycle, now) == Status::Obsolete {
+        if lifecycle::effective_status(&e.cycle, now) == Status::Obsolete
+            || crate::validity::ended(&e.extra, now)
+        {
             continue;
         }
         for (side, degree) in directions(&e.kind) {
@@ -297,8 +314,7 @@ pub fn analyze(
         if declared.is_empty() && req_files.is_empty() {
             gaps.push((
                 r.clone(),
-                "requisito sem vínculo de implementação (nenhum nó nem fonte): impacto desconhecido"
-                    .into(),
+                crate::locale::l("requisito sem vínculo de implementação (nenhum nó nem fonte): impacto desconhecido", "requirement without an implementation link (no node or source): unknown impact").into(),
             ));
         }
         for name in &req_files {
@@ -306,7 +322,7 @@ pub fn analyze(
                 &mut files,
                 name,
                 "direto",
-                format!("fonte do requisito {r}"),
+                crate::lf!("fonte do requisito {r}", "source of requirement {r}"),
                 r,
             );
             if let Some(root) = root {
@@ -331,7 +347,13 @@ pub fn analyze(
                     at: None,
                 };
                 if !sources::resolve(root, &src).exists() {
-                    gaps.push((r.clone(), format!("fonte ausente no workspace: {name}")));
+                    gaps.push((
+                        r.clone(),
+                        crate::lf!(
+                            "fonte ausente no workspace: {name}",
+                            "source missing from the workspace: {name}"
+                        ),
+                    ));
                 }
             }
             for nid in &alive_sorted {
@@ -347,7 +369,10 @@ pub fn analyze(
                         nid,
                         "inferido",
                         vec![format!("{r} → {name}")],
-                        format!("cita o mesmo arquivo do requisito: {name}"),
+                        crate::lf!(
+                            "cita o mesmo arquivo do requisito: {name}",
+                            "cites the same file as the requirement: {name}"
+                        ),
                         r,
                         None,
                         None,
@@ -364,12 +389,19 @@ pub fn analyze(
                     nid,
                     "desconhecido",
                     vec![r.clone()],
-                    "nó citado pelo requisito não existe no grafo".into(),
+                    crate::locale::l(
+                        "nó citado pelo requisito não existe no grafo",
+                        "node cited by the requirement does not exist in the graph",
+                    )
+                    .into(),
                     r,
                     None,
                     None,
                 );
-                gaps.push((r.clone(), format!("nó inexistente: {nid}")));
+                gaps.push((
+                    r.clone(),
+                    crate::lf!("nó inexistente: {nid}", "missing node: {nid}"),
+                ));
                 continue;
             }
             register(
@@ -378,18 +410,37 @@ pub fn analyze(
                 nid,
                 "direto",
                 vec![r.clone()],
-                "vínculo declarado no requisito".into(),
+                crate::locale::l(
+                    "vínculo declarado no requisito",
+                    "link declared in the requirement",
+                )
+                .into(),
                 r,
                 None,
                 None,
             );
-            if !alive.contains(nid.as_str()) {
-                gaps.push((r.clone(), format!("nó obsoleto: {nid}")));
+            if let Some(until) = ended.get(nid.as_str()) {
+                gaps.push((
+                    r.clone(),
+                    crate::lf!(
+                        "validade encerrada em {until}: {nid} fica fora do impacto atual",
+                        "validity ended on {until}: {nid} is left out of the current impact"
+                    ),
+                ));
+            } else if !alive.contains(nid.as_str()) {
+                gaps.push((
+                    r.clone(),
+                    crate::lf!("nó obsoleto: {nid}", "obsolete node: {nid}"),
+                ));
             }
             if !adjacent.contains_key(nid.as_str()) && !touches.contains(nid.as_str()) {
                 gaps.push((
                     nid.clone(),
-                    "nó sem relações no grafo: consumidores desconhecidos".into(),
+                    crate::locale::l(
+                        "nó sem relações no grafo: consumidores desconhecidos",
+                        "node without relations in the graph: unknown consumers",
+                    )
+                    .into(),
                 ));
             }
             queue.push_back((nid.clone(), "direto", vec![r.clone(), nid.clone()], 0));
@@ -410,6 +461,16 @@ pub fn analyze(
                 continue;
             }
             for (affected, g, edge) in neighbors {
+                if let Some(until) = ended.get(affected) {
+                    let gap = crate::lf!(
+                        "validade encerrada em {until}: {affected} fica fora do impacto atual",
+                        "validity ended on {until}: {affected} is left out of the current impact"
+                    );
+                    if !gaps.iter().any(|(_, g)| *g == gap) {
+                        gaps.push((r.clone(), gap));
+                    }
+                    continue;
+                }
                 if !alive.contains(affected) || declared.iter().any(|d| d == affected) {
                     continue;
                 }
@@ -464,7 +525,10 @@ pub fn analyze(
                     &dep,
                     "transitivo",
                     vec![r.clone(), "depende".into(), dep.clone()],
-                    format!("requisito vigente que depende de {target}"),
+                    crate::lf!(
+                        "requisito vigente que depende de {target}",
+                        "current requirement that depends on {target}"
+                    ),
                     r,
                     Some("requisito"),
                     Some(&name),
@@ -484,14 +548,18 @@ pub fn analyze(
                 &mut files,
                 name,
                 degree,
-                format!("fonte de {}", e.id),
+                crate::lf!("fonte de {}", "source of {}", e.id),
                 &e.requirements[0],
             );
         }
         if e.kind != "requisito" && e.degree != "desconhecido" && e.files.is_empty() {
             gaps.push((
                 e.id.clone(),
-                "nó afetado sem fonte: implementação não localizada".into(),
+                crate::locale::l(
+                    "nó afetado sem fonte: implementação não localizada",
+                    "affected node without a source: implementation not located",
+                )
+                .into(),
             ));
         }
     }
@@ -499,14 +567,21 @@ pub fn analyze(
         if arr(t, "escopo").is_empty() {
             gaps.push((
                 format!("tarefa:{}", s(t, "id")),
-                "tarefa sem escopo de arquivos declarado".into(),
+                crate::locale::l(
+                    "tarefa sem escopo de arquivos declarado",
+                    "task without a declared file scope",
+                )
+                .into(),
             ));
         }
     }
     if truncated {
         gaps.push((
             s(contract, "id").into(),
-            format!("análise cortada na profundidade {depth}"),
+            crate::lf!(
+                "análise cortada na profundidade {depth}",
+                "analysis cut at depth {depth}"
+            ),
         ));
     }
     // unique by (item, reason), keeping the position of the first and the value of the last (like a dict)
@@ -528,7 +603,7 @@ pub fn analyze(
         "lacunas": unique.iter().map(|(i, m)| json!({"item": i, "motivo": m})).collect::<Vec<_>>(),
         "truncado": truncated,
         "completo": if unique.is_empty() { Value::Null } else { Value::Bool(false) },
-        "aviso": "A análise cobre só o que o grafo e as specs conhecem; ausência de resultado não prova ausência de impacto.",
+        "aviso": crate::locale::l("A análise cobre só o que o grafo e as specs conhecem; ausência de resultado não prova ausência de impacto.", "The analysis only covers what the graph and the specs know; no result does not prove there is no impact."),
     })
 }
 
@@ -659,7 +734,7 @@ pub fn conflicts(
             && severity == "bloqueante"
         {
             severity = "aviso".into();
-            message.push_str(" (a outra Change ainda é proposta)");
+            message.push_str(crate::locale::l(" (a outra Change ainda é proposta)", " (the other Change is still a proposal)"));
         }
         let mut item = Map::new();
         item.insert("id".into(), id.clone().into());
@@ -699,8 +774,9 @@ pub fn conflicts(
                     "baseline-divergente",
                     "bloqueante",
                     &r,
-                    format!(
+                    crate::lf!(
                         "{r} mudou na baseline (revisão vigente {}): exige rebase",
+                        "{r} changed in the baseline (current revision {}): needs a rebase",
                         cur["revisao"]
                     ),
                     None,
@@ -716,7 +792,10 @@ pub fn conflicts(
                 "baseline-divergente",
                 "bloqueante",
                 &r,
-                format!("{r} foi removido da baseline: exige rebase"),
+                crate::lf!(
+                    "{r} foi removido da baseline: exige rebase",
+                    "{r} was removed from the baseline: needs a rebase"
+                ),
                 None,
                 Some(&r),
             );
@@ -775,21 +854,27 @@ pub fn conflicts(
                     "identidade-duplicada",
                     "bloqueante",
                     r,
-                    format!("{oid} também usa a identidade {r}"),
+                    crate::lf!(
+                        "{oid} também usa a identidade {r}",
+                        "{oid} also uses the identity {r}"
+                    ),
                     Some(other),
                     Some(r),
                 );
             } else if a.contains("remover") || b.contains("remover") {
                 let who = if a.contains("remover") {
-                    "esta Change remove".to_string()
+                    crate::locale::l("esta Change remove", "this Change removes").to_string()
                 } else {
-                    format!("{oid} remove")
+                    crate::lf!("{oid} remove", "{oid} removes")
                 };
                 add(
                     "remocao-incompativel",
                     "bloqueante",
                     r,
-                    format!("{r}: {who} um requisito que a outra altera (com {oid})"),
+                    crate::lf!(
+                        "{r}: {who} um requisito que a outra altera (com {oid})",
+                        "{r}: {who} a requirement the other one changes (with {oid})"
+                    ),
                     Some(other),
                     Some(r),
                 );
@@ -798,7 +883,10 @@ pub fn conflicts(
                     "requisito-concorrente",
                     "bloqueante",
                     r,
-                    format!("{oid} altera o mesmo requisito {r}"),
+                    crate::lf!(
+                        "{oid} altera o mesmo requisito {r}",
+                        "{oid} changes the same requirement {r}"
+                    ),
                     Some(other),
                     Some(r),
                 );
@@ -819,7 +907,12 @@ pub fn conflicts(
                     "identidade-duplicada",
                     "bloqueante",
                     &format!("{}:{}", k.0, k.1),
-                    format!("{oid} usa o mesmo nome de requisito em {}: '{}'", k.0, k.1),
+                    crate::lf!(
+                        "{oid} usa o mesmo nome de requisito em {}: '{}'",
+                        "{oid} uses the same requirement name in {}: '{}'",
+                        k.0,
+                        k.1
+                    ),
                     Some(other),
                     None,
                 );
@@ -839,8 +932,9 @@ pub fn conflicts(
                     "dependencia-removida",
                     "bloqueante",
                     r,
-                    format!(
+                    crate::lf!(
                         "esta Change remove {r}, do qual {} ({oid}) depende",
+                        "this Change removes {r}, which {} ({oid}) depends on",
                         w.join(", ")
                     ),
                     Some(other),
@@ -862,7 +956,11 @@ pub fn conflicts(
                     "dependencia-removida",
                     "bloqueante",
                     r,
-                    format!("{oid} remove {r}, do qual {} depende", w.join(", ")),
+                    crate::lf!(
+                        "{oid} remove {r}, do qual {} depende",
+                        "{oid} removes {r}, which {} depends on",
+                        w.join(", ")
+                    ),
                     Some(other),
                     Some(r),
                 );
@@ -877,8 +975,9 @@ pub fn conflicts(
                 "sobreposicao-arquivos",
                 "aviso",
                 &joined.join(","),
-                format!(
+                crate::lf!(
                     "{oid} cita os mesmos arquivos: {} (sobreposição, não conflito comprovado)",
+                    "{oid} cites the same files: {} (overlap, not a proven conflict)",
                     shown.join(", ")
                 ),
                 Some(other),
@@ -894,7 +993,11 @@ pub fn conflicts(
                 "sobreposicao-nos",
                 "aviso",
                 &joined.join(","),
-                format!("{oid} cita os mesmos nós: {}", shown.join(", ")),
+                crate::lf!(
+                    "{oid} cita os mesmos nós: {}",
+                    "{oid} cites the same nodes: {}",
+                    shown.join(", ")
+                ),
                 Some(other),
                 None,
             );
@@ -913,8 +1016,9 @@ pub fn conflicts(
                             "texto-semelhante",
                             "aviso",
                             &format!("{r}~{r2}"),
-                            format!(
-                                "enunciados parecidos: {r} e {r2} ({oid}); confira se não se contradizem"
+                            crate::lf!(
+                                "enunciados parecidos: {r} e {r2} ({oid}); confira se não se contradizem",
+                                "similar statements: {r} and {r2} ({oid}); check they do not contradict each other"
                             ),
                             Some(other),
                             Some(r),

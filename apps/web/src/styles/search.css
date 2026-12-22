@@ -372,3 +372,24 @@
 .pb-escopo { margin: 0 0 8px; font-size: 0.9em; overflow-wrap: anywhere; }
 /* UI-03: link dentro do texto não depende só da cor */
 .pb-escopo a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* busca/transversal: resultados de governança e destaque do Trabalho */
+.pb-natureza.gov { color: var(--acento); }
+.pb-trabalho { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; }
+.pb-trabalho .chip { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.pb-trabalho .chip svg { width: 12px; height: 12px; }
+.pb-trabalho-contagens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.pb-trabalho-contagens > div {
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  padding: 6px 8px;
+}
+.pb-trabalho-contagens dt { font-size: 12px; color: var(--texto-2); }
+.pb-trabalho-contagens dd { margin: 0; font-size: 18px; font-weight: 600; }
+.pb-trabalho-grupo ul { margin: 4px 0 8px; padding-left: 18px; }
+.pb-trabalho-grupo li { overflow-wrap: anywhere; }

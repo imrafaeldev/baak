@@ -81,6 +81,12 @@ pub struct NodePatch {
     #[serde(default)]
     pub distinct_from: Vec<String>,
     pub note: Option<String>,
+    /// When the statement holds (grafo-conhecimento/confianca#validade); needs `note`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validity: Option<crate::validity::ValidityInput>,
+    /// Drops the recorded validity (back to an unknown period); needs `note`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remove_validity: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -95,6 +101,9 @@ pub struct NewEdge {
     #[serde(default)]
     pub sources: Vec<Source>,
     pub note: Option<String>,
+    /// When the relation holds (grafo-conhecimento/confianca#validade); needs `note`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validity: Option<crate::validity::ValidityInput>,
 }
 
 pub fn touch(p: &mut Provenance, ctx: &Ctx) {
@@ -610,6 +619,31 @@ pub fn update_node(
             );
         }
     }
+    if patch.remove_validity || patch.validity.is_some() {
+        if note.is_empty() {
+            return Err(BaakError::new(
+                "VALIDADE_SEM_NOTA",
+                "bounding the validity requires a note explaining why",
+            )
+            .at("note"));
+        }
+        if patch.remove_validity {
+            next.extra.remove(crate::validity::KEY);
+        } else if let Some(v) = &patch.validity {
+            next.extra
+                .insert(crate::validity::KEY.into(), crate::validity::stored(v, Some(note), "validity")?);
+        }
+        if next.extra.get(crate::validity::KEY) != current.extra.get(crate::validity::KEY) {
+            lifecycle::record_history(
+                &mut next.cycle,
+                ctx.schema,
+                ctx.now,
+                HistoryKind::Bounded,
+                &ctx.actor,
+                Some(&format!("validity: {note}")),
+            );
+        }
+    }
     validate_node_fields(&next, ctx.schema)?;
 
     let content_changed = next.title != current.title
@@ -624,7 +658,8 @@ pub fn update_node(
         || next.aliases != current.aliases
         || next.alias_origin != current.alias_origin
         || next.rejected_aliases != current.rejected_aliases
-        || next.distinct_from != current.distinct_from;
+        || next.distinct_from != current.distinct_from
+        || next.extra.get(crate::validity::KEY) != current.extra.get(crate::validity::KEY);
     let current_changed = content_changed || classification_changed;
     let counterpart_changed = declared_distinct.iter().any(|other_id| {
         graph
@@ -753,10 +788,23 @@ pub fn link(graph: &mut Graph, input: NewEdge, ctx: &Ctx) -> Result<LinkOutcome>
         ctx.secret_confirmed,
         &format!("edge {}->{}", input.from, input.to),
     )?;
+    let validity = input
+        .validity
+        .as_ref()
+        .map(|v| crate::validity::stored(v, input.note.as_deref(), "validity"))
+        .transpose()?;
     let id = edge_id(&input.from, &input.kind, &input.to);
     if let Some(edge) = graph.edge_mut(&id) {
         let merged = merge_input_sources(ctx, &edge.sources, &input.sources)?;
-        if edge.description == description && edge.proximity == proximity && edge.sources == merged
+        let validity_changed =
+            validity.is_some() && validity.as_ref() != edge.extra.get(crate::validity::KEY);
+        if let Some(v) = validity.clone().filter(|_| validity_changed) {
+            edge.extra.insert(crate::validity::KEY.into(), v);
+        }
+        if edge.description == description
+            && edge.proximity == proximity
+            && edge.sources == merged
+            && !validity_changed
         {
             let edge = edge.clone();
             return Ok(link_outcome(graph, edge, false, false, vec![], ctx));
@@ -794,7 +842,9 @@ pub fn link(graph: &mut Graph, input: NewEdge, ctx: &Ctx) -> Result<LinkOutcome>
         extracted: false,
         cycle: lifecycle::new_cycle(ctx.schema, ctx.now),
         provenance: new_provenance(ctx),
-        extra: Default::default(),
+        extra: validity
+            .map(|v| [(crate::validity::KEY.to_string(), v)].into_iter().collect())
+            .unwrap_or_default(),
     };
     graph.edges.push(edge.clone());
     let mut domains_inferred = Vec::new();
@@ -842,11 +892,17 @@ fn link_outcome(
         std::slice::from_ref(&edge.kind),
     );
     let warning = crate::relations::warning(&edge, type_suggestions.first());
-    let warnings = if changed {
+    let mut warnings = if changed {
         sources::source_warnings(&edge.sources, Some(ctx.root))
     } else {
         Vec::new()
     };
+    // grafo-conhecimento/ontologia#aviso-de-tipos: written anyway, only warned on a write that touched the edge
+    if changed
+        && let (Some(from), Some(to)) = (graph.node(&edge.from), graph.node(&edge.to))
+    {
+        warnings.extend(crate::ontology::type_warning(ctx.schema, &edge.kind, &from.kind, &to.kind));
+    }
     LinkOutcome {
         edge,
         changed,

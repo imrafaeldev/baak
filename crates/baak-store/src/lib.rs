@@ -22,7 +22,7 @@ mod libsql_backend;
 mod postgres_backend;
 mod sql;
 mod sync;
-pub use sync::{SyncWrite, SYNC_WRITE};
+pub use sync::{SYNC_WRITE, SyncWrite};
 
 pub use sql::SqlStore;
 
@@ -137,7 +137,8 @@ pub trait Store: Send + Sync {
     async fn sync_ack(&self, project: &str, device: &str, cursor: i64) -> Result<()>;
     async fn sync_noop(&self, project: &str, op: &SyncWrite) -> Result<bool>;
     async fn sync_receipt(&self, project: &str, id: &str) -> Result<Option<(String, i64)>>;
-    async fn sync_schema(&self, project: &str, schema: &Schema, expected: (i64,i64)) -> Result<()>;
+    async fn sync_schema(&self, project: &str, schema: &Schema, expected: (i64, i64))
+    -> Result<()>;
     async fn cache_identity(&self) -> Result<String>;
 
     /// Graph revision and document/schema generation from the same snapshot.
@@ -151,7 +152,12 @@ pub trait Store: Send + Sync {
     async fn graph_page(&self, project: &str, offset: usize) -> Result<GraphPage>;
     async fn get_node(&self, project: &str, id: &str) -> Result<Option<baak_core::Node>>;
     async fn get_edge(&self, project: &str, id: &str) -> Result<Option<baak_core::Edge>>;
-    async fn edges_between(&self, project: &str, from: &str, to: &str) -> Result<Vec<baak_core::Edge>>;
+    async fn edges_between(
+        &self,
+        project: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<baak_core::Edge>>;
 
     /// Writes a change set atomically if the project is still at `expected_revision`;
     /// returns the new revision or [`StoreError::Conflict`].
@@ -263,7 +269,10 @@ impl OpenOptions {
 pub fn postgres_tls_required(url: &str) -> bool {
     let mut modes = postgres_query(url)
         .filter_map(|(key, value)| matches!(key.as_ref(), "sslmode" | "ssl-mode").then_some(value));
-    matches!(modes.next().as_deref(), Some("require" | "verify-ca" | "verify-full")) && modes.next().is_none()
+    matches!(
+        modes.next().as_deref(),
+        Some("require" | "verify-ca" | "verify-full")
+    ) && modes.next().is_none()
 }
 
 fn postgres_query(url: &str) -> form_urlencoded::Parse<'_> {
@@ -304,24 +313,34 @@ pub async fn test_connection(url: &str, options: OpenOptions) -> Result<()> {
                 return Err(StoreError::Backend("SQLite path is empty".into()));
             }
             if path != ":memory:" && !std::path::Path::new(path).exists() {
-                let mut parent = std::path::Path::new(path).parent()
+                let mut parent = std::path::Path::new(path)
+                    .parent()
                     .filter(|p| !p.as_os_str().is_empty())
                     .unwrap_or(std::path::Path::new("."));
                 while !parent.exists() {
-                    parent = parent.parent().filter(|p| !p.as_os_str().is_empty())
+                    parent = parent
+                        .parent()
+                        .filter(|p| !p.as_os_str().is_empty())
                         .unwrap_or(std::path::Path::new("."));
                 }
                 let probe = parent.join(format!(
-                    ".baak-probe-{}-{}", std::process::id(),
-                    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-                        .map_err(|_| StoreError::Backend("clock error".into()))?.as_nanos()
+                    ".baak-probe-{}-{}",
+                    std::process::id(),
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|_| StoreError::Backend("clock error".into()))?
+                        .as_nanos()
                 ));
-                let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe)
+                let file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&probe)
                     .map_err(|_| StoreError::Backend("SQLite directory is not writable".into()))?;
                 drop(file);
                 std::fs::remove_file(probe)
                     .map_err(|_| StoreError::Backend("could not remove SQLite probe".into()))?;
-                let backend = libsql_backend::LibsqlBackend::open("sqlite::memory:", &options).await?;
+                let backend =
+                    libsql_backend::LibsqlBackend::open("sqlite::memory:", &options).await?;
                 backend.query(stmt("SELECT 1", vec![])).await?;
                 return Ok(());
             }
@@ -351,25 +370,51 @@ mod connection_tests {
 
     #[tokio::test]
     async fn current_documents_fetches_bodies_without_history() {
-        let store = open("sqlite::memory:", OpenOptions::default()).await.unwrap();
-        store.create_project("p", None, &baak_core::Schema::default()).await.unwrap();
-        for id in ["canvas/a.json", "canvas/.revisoes/a/1.json", "changes/a/historico/1.json", "specs/.historico/a/1.json", "changes/a/Historico/1.json"] {
-            store.put_document("p", "test", id, "application/json", id).await.unwrap();
+        let store = open("sqlite::memory:", OpenOptions::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", None, &baak_core::Schema::default())
+            .await
+            .unwrap();
+        for id in [
+            "canvas/a.json",
+            "canvas/.revisoes/a/1.json",
+            "changes/a/historico/1.json",
+            "specs/.historico/a/1.json",
+            "changes/a/Historico/1.json",
+        ] {
+            store
+                .put_document("p", "test", id, "application/json", id)
+                .await
+                .unwrap();
         }
         let docs = store.current_documents("p", "test").await.unwrap();
-        assert_eq!(docs.iter().map(|d| d.meta.id.as_str()).collect::<Vec<_>>(),
-            vec!["canvas/a.json", "changes/a/Historico/1.json"]);
+        assert_eq!(
+            docs.iter().map(|d| d.meta.id.as_str()).collect::<Vec<_>>(),
+            vec!["canvas/a.json", "changes/a/Historico/1.json"]
+        );
         assert!(docs.iter().all(|d| d.body == d.meta.id));
     }
 
     #[test]
     fn managed_postgres_tls_mode_cannot_be_overridden() {
-        assert!(postgres_tls_required("postgres://host/db?sslmode=verify-full"));
+        assert!(postgres_tls_required(
+            "postgres://host/db?sslmode=verify-full"
+        ));
         assert!(!postgres_tls_required("postgres://host/db"));
-        assert!(!postgres_tls_required("postgres://host/db?sslmode=require&sslmode=disable"));
-        assert!(!postgres_tls_required("postgres://host/db?sslmode=require&%73slmode=disable"));
-        assert!(!postgres_tls_required("postgres://host/db?sslmode=require&ssl-mode=disable"));
-        assert!(postgres_tls_required("postgres://host/db?ssl-mode=verify-full"));
+        assert!(!postgres_tls_required(
+            "postgres://host/db?sslmode=require&sslmode=disable"
+        ));
+        assert!(!postgres_tls_required(
+            "postgres://host/db?sslmode=require&%73slmode=disable"
+        ));
+        assert!(!postgres_tls_required(
+            "postgres://host/db?sslmode=require&ssl-mode=disable"
+        ));
+        assert!(postgres_tls_required(
+            "postgres://host/db?ssl-mode=verify-full"
+        ));
     }
 
     #[tokio::test]
@@ -409,18 +454,55 @@ mod connection_tests {
     async fn turso_dedicated_database() {
         let url = std::env::var("BAAK_TEST_TURSO_DATABASE_URL").expect("set a dedicated Turso URL");
         let token = std::env::var("BAAK_TEST_TURSO_DATABASE_TOKEN").expect("set a Turso test token");
-        let options = OpenOptions { auth_token: Some(token), replica_path: None };
-        test_connection(&url, options.clone()).await.expect("connection test failed");
-        let store = open(&url, options.clone()).await.unwrap_or_else(|_| panic!("opening Turso failed"));
-        let project = format!("baak-wizard-test-{}-{}", std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
-        store.create_project(&project, None, &baak_core::Schema::default()).await.unwrap();
-        store.put_document(&project, "test", "persist", "text/plain", "persisted").await.unwrap();
+        let options = OpenOptions {
+            auth_token: Some(token),
+            replica_path: None,
+        };
+        test_connection(&url, options.clone())
+            .await
+            .expect("connection test failed");
+        let store = open(&url, options.clone())
+            .await
+            .unwrap_or_else(|_| panic!("opening Turso failed"));
+        let project = format!(
+            "baak-wizard-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        store
+            .create_project(&project, None, &baak_core::Schema::default())
+            .await
+            .unwrap();
+        store
+            .put_document(&project, "test", "persist", "text/plain", "persisted")
+            .await
+            .unwrap();
         drop(store);
-        let store = open(&url, options.clone()).await.unwrap_or_else(|_| panic!("reopening Turso failed"));
-        assert_eq!(store.get_document(&project, "test", "persist").await.unwrap().unwrap().body, "persisted");
-        let backend = libsql_backend::LibsqlBackend::open(&url, &options).await.unwrap_or_else(|_| panic!("connecting to Turso failed"));
-        backend.execute(stmt("DELETE FROM projects WHERE name = ?", vec![project.into()])).await.unwrap();
+        let store = open(&url, options.clone())
+            .await
+            .unwrap_or_else(|_| panic!("reopening Turso failed"));
+        assert_eq!(
+            store
+                .get_document(&project, "test", "persist")
+                .await
+                .unwrap()
+                .unwrap()
+                .body,
+            "persisted"
+        );
+        let backend = libsql_backend::LibsqlBackend::open(&url, &options)
+            .await
+            .unwrap_or_else(|_| panic!("connecting to Turso failed"));
+        backend
+            .execute(stmt(
+                "DELETE FROM projects WHERE name = ?",
+                vec![project.into()],
+            ))
+            .await
+            .unwrap();
     }
 }
 

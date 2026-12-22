@@ -1,7 +1,7 @@
 {
   "name": "baak-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "baak UI: installable PWA for mobile and the Tauri desktop webview.",
   "scripts": {
@@ -9,7 +9,8 @@
     "dev:lan": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:i18n": "node tests/i18n-parity.mjs && cd ../.. && node apps/web/tests/i18n-surfaces.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

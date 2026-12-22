@@ -1,0 +1,547 @@
+# Messages of errors and hints: source template<TAB>Portuguese<TAB>English. {} stands for a value, in order.
+# Checked by baak-core messages tests; add the pair when you add a message.
+'relations' aceita um único --node	'relations' aceita um único --node	'relations' accepts a single --node
+informe o id da fase (ou --remove)	informe o id da fase (ou --remove)	give the phase id (or --remove)
+a evidência deve ser um objeto JSON	a evidência deve ser um objeto JSON	the evidence must be a JSON object
+o resultado deve ser um objeto JSON	o resultado deve ser um objeto JSON	the result must be a JSON object
+informe --result (concluida, falhou ou bloqueada)	informe --result (concluida, falhou ou bloqueada)	give --result (concluida, falhou or bloqueada)
+--escalate: use yes ou no, não {}	--escalate: use yes ou no, não {}	--escalate: use yes or no, not {}
+resultado desconhecido: {} (unchanged, changed, invalid)	resultado desconhecido: {} (unchanged, changed, invalid)	unknown result: {} (unchanged, changed, invalid)
+o lote precisa de 'operations' (lista)	o lote precisa de 'operations' (lista)	the batch needs 'operations' (a list)
+quem escreve não foi informado	quem escreve não foi informado	who writes was not given
+formato desconhecido: {} (full, compact)	formato desconhecido: {} (full, compact)	unknown format: {} (full, compact)
+JSON inválido em {}: {}	JSON inválido em {}: {}	invalid JSON in {}: {}
+{} deve ser um objeto JSON	{} deve ser um objeto JSON	{} must be a JSON object
+passe --by (apelido --por) ou defina BAAK_AGENT	passe --by (apelido --por) ou defina BAAK_AGENT	pass --by (alias --por) or set BAAK_AGENT
+informe o id da sessão: não há uma em $BAAK_SESSION	informe o id da sessão: não há uma em $BAAK_SESSION	give the session id: there is none in $BAAK_SESSION
+passe o id ou defina BAAK_SESSION	passe o id ou defina BAAK_SESSION	pass the id or set BAAK_SESSION
+'{}' deve ser uma lista	'{}' deve ser uma lista	'{}' must be a list
+invalid source	fonte inválida	invalid source
+the canvas must be a JSON object	o canvas precisa ser um objeto JSON	the canvas must be a JSON object
+invalid viewer URL: {}	URL do visualizador inválida: {}	invalid viewer URL: {}
+section not found in {}: {}; sections: {}	seção não encontrada em {}: {}; seções: {}	section not found in {}: {}; sections: {}
+(the canvas has no sections)	(o canvas não tem seções)	(the canvas has no sections)
+Use an http(s) URL with a host, without spaces or ()<>[] (brackets only in an IPv6 host), like http://127.0.0.1:8765/	Use uma URL http(s) com host, sem espaços nem ()<>[] (colchetes só num host IPv6), como http://127.0.0.1:8765/	Use an http(s) URL with a host, without spaces or ()<>[] (brackets only in an IPv6 host), like http://127.0.0.1:8765/
+the schema does not define 'domains'; there is nothing to infer	o schema não define 'domains'; não há o que inferir	the schema does not define 'domains'; there is nothing to infer
+{} must be a list of repository names	{} precisa ser uma lista de nomes de repositório	{} must be a list of repository names
+repository {} is mapped more than once (domains {} and {})	o repositório {} está mapeado mais de uma vez (domínios {} e {})	repository {} is mapped more than once (domains {} and {})
+reposSemDominio must be a list of repository names	reposSemDominio precisa ser uma lista de nomes de repositório	reposSemDominio must be a list of repository names
+repository {} is repeated in reposSemDominio	o repositório {} se repete em reposSemDominio	repository {} is repeated in reposSemDominio
+repository {} is both mapped to domain {} and marked without a domain	o repositório {} está mapeado ao domínio {} e também marcado sem domínio	repository {} is both mapped to domain {} and marked without a domain
+define the domain vocabulary in schema.json (and 'repos' for the strongest signal)	defina o vocabulário de domínios em schema.json (e 'repos' para o sinal mais forte)	define the domain vocabulary in schema.json (and 'repos' for the strongest signal)
+schema: '{}' must be a list	schema: '{}' precisa ser uma lista	schema: '{}' must be a list
+schema: {} must be an object	schema: {} precisa ser um objeto	schema: {} must be an object
+metric {} is already declared (name: {})	a métrica {} já está declarada (nome: {})	metric {} is already declared (name: {})
+unknown metric: {}	métrica desconhecida: {}	unknown metric: {}
+invalid ISO date: {}	data ISO inválida: {}	invalid ISO date: {}
+measurement target not found: {}	alvo da medição não encontrado: {}	measurement target not found: {}
+the unit of {} must be {}	a unidade de {} precisa ser {}	the unit of {} must be {}
+'value' must be a finite number	'value' precisa ser um número finito	'value' must be a finite number
+'environment' must have 1 to {} characters	'environment' precisa ter de 1 a {} caracteres	'environment' must have 1 to {} characters
+'conditions' must not have an empty key	'conditions' não pode ter chave vazia	'conditions' must not have an empty key
+node {}: {} must be a list	nó {}: {} precisa ser uma lista	node {}: {} must be a list
+local source is missing its hash	fonte local sem hash	local source is missing its hash
+duplicated measurement	medição duplicada	duplicated measurement
+node not found: {}	nó não encontrado: {}	node not found: {}
+known: {}; declare another with baak_metrics	conhecidas: {}; declare outra com baak_metrics	known: {}; declare another with baak_metrics
+cannot merge {} into itself	não é possível fundir {} nele mesmo	cannot merge {} into itself
+the node to {} ({}) is already obsolete{}; nothing changed	o nó a {} ({}) já está obsoleto{}; nada mudou	the node to {} ({}) is already obsolete{}; nothing changed
+ (merged into {})	 (fundido em {})	 (merged into {})
+{} is maintained by structural extraction, which would recreate it; nothing changed	{} é mantido pela extração estrutural, que o recriaria; nada mudou	{} is maintained by structural extraction, which would recreate it; nothing changed
+node to {} not found: {}; nothing changed	nó a {} não encontrado: {}; nada mudou	node to {} not found: {}; nothing changed
+the schema lacks the relation type '{}', required by merge	o schema não tem o tipo de relação '{}', exigido pela fusão	the schema lacks the relation type '{}', required by merge
+edge not found: {}	aresta não encontrada: {}	edge not found: {}
+unknown relation type: {}	tipo de relação desconhecido: {}	unknown relation type: {}
+the edge {} is obsolete; recreate it with baak_link instead of retyping it	a aresta {} está obsoleta; recrie-a com baak_link em vez de mudar o tipo	the edge {} is obsolete; recreate it with baak_link instead of retyping it
+the edge {} already has type {}	a aresta {} já tem o tipo {}	the edge {} already has type {}
+the edge {} already exists; nothing changed	a aresta {} já existe; nada mudou	the edge {} already exists; nothing changed
+give two different nodes	informe dois nós diferentes	give two different nodes
+check the id with baak_search	confira o id com baak_search	check the id with baak_search
+use the active node {}	use o nó ativo {}	use the active node {}
+merge only active nodes; reactivate it first with baak_revalidate	funda só nós ativos; reative-o antes com baak_revalidate	merge only active nodes; reactivate it first with baak_revalidate
+keep the extracted node and absorb the other into it: merge keep={} absorb={}	mantenha o nó extraído e absorva o outro nele: merge keep={} absorb={}	keep the extracted node and absorb the other into it: merge keep={} absorb={}
+remove the duplicate or keep the existing edge	remova a duplicata ou mantenha a aresta existente	remove the duplicate or keep the existing edge
+invalid criteria	critérios inválidos	invalid criteria
+Use {} with values from 0 to 3	Use {} com valores de 0 a 3	Use {} with values from 0 to 3
+{} must be an integer from 0 to 3	{} precisa ser um inteiro de 0 a 3	{} must be an integer from 0 to 3
+a classification is an object	uma classificação é um objeto	a classification is an object
+the classification needs a justification	a classificação precisa de uma justificativa	the classification needs a justification
+Explain risk, ambiguity, reach, concurrency, criticality or testability	Explique risco, ambiguidade, alcance, concorrência, criticidade ou testabilidade	Explain risk, ambiguity, reach, concurrency, criticality or testability
+invalid level: {}	nível inválido: {}	invalid level: {}
+Use {} (the orchestrator is not a level)	Use {} (o orquestrador não é um nível)	Use {} (the orchestrator is not a level)
+{}: possible secret ({})	{}: possível segredo ({})	{}: possible secret ({})
+say who approved (the person)	diga quem aprovou (a pessoa)	say who approved (the person)
+Ask the user and record their name and answer	Pergunte à pessoa e registre o nome e a resposta dela	Ask the user and record their name and answer
+'{}' is an agent: the approval must come from a person	'{}' é um agente: a aprovação precisa vir de uma pessoa	'{}' is an agent: the approval must come from a person
+Show the revision to the user and ask for the decision; the orchestrator does not approve	Mostre a revisão à pessoa e peça a decisão; o orquestrador não aprova	Show the revision to the user and ask for the decision; the orchestrator does not approve
+record the person's answer in 'confirmacao'	registre a resposta da pessoa em 'confirmacao'	record the person's answer in 'confirmacao'
+Copy what the user answered when approving	Copie o que a pessoa respondeu ao aprovar	Copy what the user answered when approving
+Cite an existing file: a path relative to the workspace, codigo:<repo>:<path>[:N-M] or doc:<path>	Cite um arquivo existente: um caminho relativo ao workspace, codigo:<repo>:<caminho>[:N-M] ou doc:<caminho>	Cite an existing file: a path relative to the workspace, codigo:<repo>:<path>[:N-M] or doc:<path>
+give the command after '--'	informe o comando depois de '--'	give the command after '--'
+the test directory must be inside the workspace	o diretório do teste precisa estar dentro do workspace	the test directory must be inside the workspace
+scenario outside this revision: {}	cenário fora desta revisão: {}	scenario outside this revision: {}
+Use one of: {}	Use um de: {}	Use one of: {}
+invalid kind: {}	tipo inválido: {}	invalid kind: {}
+unknown task: {}	tarefa desconhecida: {}	unknown task: {}
+'{}' must be text	'{}' precisa ser texto	'{}' must be text
+an exception needs a justification	uma exceção precisa de justificativa	an exception needs a justification
+invalid result: {}	resultado inválido: {}	invalid result: {}
+say which environment was evaluated	diga qual ambiente foi avaliado	say which environment was evaluated
+a test evidence needs the command that ran	uma evidência de teste precisa do comando que rodou	a test evidence needs the command that ran
+cite the tested source (file/lines) or the commit	cite a fonte testada (arquivo/linhas) ou o commit	cite the tested source (file/lines) or the commit
+an inspection needs a justification and at least one source	uma inspeção precisa de justificativa e de pelo menos uma fonte	an inspection needs a justification and at least one source
+evidencias must be a list	evidencias precisa ser uma lista	evidencias must be a list
+each evidence is an object	cada evidência é um objeto	each evidence is an object
+invalid capability: {}	capacidade inválida: {}	invalid capability: {}
+Use kebab-case segments separated by '/', up to 6 levels (e.g. graph/model)	Use segmentos em kebab-case separados por '/', até 6 níveis (ex.: grafo/modelo)	Use kebab-case segments separated by '/', up to 6 levels (e.g. graph/model)
+the Change contract must be an object	o contrato da Change precisa ser um objeto	the Change contract must be an object
+Send change.toon or JSON	Envie change.toon ou JSON	Send change.toon or JSON
+distinctFrom requires a note explaining how the facts differ	distinctFrom exige uma nota explicando como os fatos diferem	distinctFrom requires a note explaining how the facts differ
+node {} likely duplicates {}; nothing was written	o nó {} provavelmente duplica {}; nada foi gravado	node {} likely duplicates {}; nothing was written
+cannot verify {}	não é possível verificar {}	cannot verify {}
+invalid id: {} (format <type>:<kebab-case-slug>)	id inválido: {} (formato <tipo>:<slug-em-kebab-case>)	invalid id: {} (format <type>:<kebab-case-slug>)
+unknown node type: {}	tipo de nó desconhecido: {}	unknown node type: {}
+id {} must start with the type '{}:'	o id {} precisa começar pelo tipo '{}:'	id {} must start with the type '{}:'
+a node needs a 'title'	um nó precisa de 'title'	a node needs a 'title'
+a node needs a 'summary'	um nó precisa de 'summary'	a node needs a 'summary'
+summary has {} characters; max {}	o resumo tem {} caracteres; máximo {}	summary has {} characters; max {}
+a node needs at least one source	um nó precisa de pelo menos uma fonte	a node needs at least one source
+repeated alias: {}	apelido repetido: {}	repeated alias: {}
+unknown domain: {}	domínio desconhecido: {}	unknown domain: {}
+node {} already exists	o nó {} já existe	node {} already exists
+use domain or noDomain, not both	use domain ou noDomain, não os dois	use domain or noDomain, not both
+a node cannot be distinct from itself	um nó não pode ser distinto de si mesmo	a node cannot be distinct from itself
+distinctFrom references a missing node: {}	distinctFrom cita um nó inexistente: {}	distinctFrom references a missing node: {}
+source not found on node {}: {}	fonte não encontrada no nó {}: {}	source not found on node {}: {}
+node {} would have no sources left	o nó {} ficaria sem fontes	node {} would have no sources left
+{} does not exist: {}	{} não existe: {}	{} does not exist: {}
+an edge cannot link a node to itself	uma aresta não pode ligar um nó a ele mesmo	an edge cannot link a node to itself
+every edge needs a 'description' explaining why and how the nodes relate	toda aresta precisa de uma 'description' explicando por que e como os nós se relacionam	every edge needs a 'description' explaining why and how the nodes relate
+proximity must be between 0 and 1	a proximidade precisa estar entre 0 e 1	proximity must be between 0 and 1
+item not found: {}	item não encontrado: {}	item not found: {}
+duplicated node id {}	id de nó duplicado {}	duplicated node id {}
+duplicated edge id {}	id de aresta duplicado {}	duplicated edge id {}
+edge id {} does not match from|type|to	o id de aresta {} não corresponde a from|type|to	edge id {} does not match from|type|to
+unknown relation type {}	tipo de relação desconhecido {}	unknown relation type {}
+edge points to a missing node {}	a aresta aponta para um nó inexistente {}	edge points to a missing node {}
+edge description must not be empty	a descrição da aresta não pode ser vazia	edge description must not be empty
+edge proximity must be between 0 and 1	a proximidade da aresta precisa estar entre 0 e 1	edge proximity must be between 0 and 1
+provenance is missing createdBy	a procedência não tem createdBy	provenance is missing createdBy
+provenance.{} must be non-empty text	provenance.{} precisa ser um texto não vazio	provenance.{} must be non-empty text
+cycle level {} is outside 0..={}	o nível do ciclo {} está fora de 0..={}	cycle level {} is outside 0..={}
+cycle history exceeds the schema maximum	o histórico do ciclo passa do máximo do schema	cycle history exceeds the schema maximum
+validatedAt is before createdAt	validatedAt é anterior a createdAt	validatedAt is before createdAt
+suspicion references a missing item ({})	a suspeita cita um item inexistente ({})	suspicion references a missing item ({})
+duplicate suspicion origin ({})	origem de suspeita duplicada ({})	duplicate suspicion origin ({})
+suspicion {} must be non-empty text	a suspeita {} precisa ser um texto não vazio	suspicion {} must be non-empty text
+move the rest to 'details'	mova o resto para 'details'	move the rest to 'details'
+(none in the schema)	(nenhum no schema)	(none in the schema)
+use update_node instead	use update_node	use update_node instead
+use ids of existing nodes	use ids de nós existentes	use ids of existing nodes
+state the difference, e.g. another service or another date	diga a diferença, por exemplo outro serviço ou outra data	state the difference, e.g. another service or another date
+update the existing node or retry with distinctFrom={} and a note explaining the difference	atualize o nó existente ou tente de novo com distinctFrom={} e uma nota explicando a diferença	update the existing node or retry with distinctFrom={} and a note explaining the difference
+add the new source before removing the old one	acrescente a fonte nova antes de remover a antiga	add the new source before removing the old one
+restore or replace the evidence before revalidation	restaure ou substitua a evidência antes de revalidar	restore or replace the evidence before revalidation
+{}: possible secret detected ({})	{}: possível segredo detectado ({})	{}: possible secret detected ({})
+invalid lines: {} (use N or N-M)	linhas inválidas: {} (use N ou N-M)	invalid lines: {} (use N or N-M)
+code source needs code:<repo>:<path>[:lines]	fonte de código precisa de code:<repo>:<caminho>[:linhas]	code source needs code:<repo>:<path>[:lines]
+invalid source: {} (kinds: code, doc, research, conversation)	fonte inválida: {} (tipos: code, doc, research, conversation)	invalid source: {} (kinds: code, doc, research, conversation)
+code source needs 'repo' and 'path'	fonte de código precisa de 'repo' e 'path'	code source needs 'repo' and 'path'
+doc source needs 'path' or 'url'	fonte doc precisa de 'path' ou 'url'	doc source needs 'path' or 'url'
+research source needs 'url' or 'reference'	fonte research precisa de 'url' ou 'reference'	research source needs 'url' or 'reference'
+conversation source needs 'reference'	fonte conversation precisa de 'reference'	conversation source needs 'reference'
+.env files cannot be sources: {}	arquivos .env não podem ser fontes: {}	.env files cannot be sources: {}
+source outside the workspace: {}	fonte fora do workspace: {}	source outside the workspace: {}
+source not found: {}	fonte não encontrada: {}	source not found: {}
+cannot read {}: {}	não é possível ler {}: {}	cannot read {}: {}
+lines {} past the end of {}	linhas {} passam do fim de {}	lines {} past the end of {}
+invalid source kind: {}	tipo de fonte inválido: {}	invalid source kind: {}
+no node, canvas or record of task {}	nenhum nó, canvas ou registro da tarefa {}	no node, canvas or record of task {}
+no node or record of task {}	nenhum nó ou registro da tarefa {}	no node or record of task {}
+invalid synthesis type: {}	tipo de síntese inválido: {}	invalid synthesis type: {}
+repeated synthesis: {}	síntese repetida: {}	repeated synthesis: {}
+the node {} already exists and is not a synthesis of this task	o nó {} já existe e não é uma síntese desta tarefa	the node {} already exists and is not a synthesis of this task
+absorbing nodes requires at least one synthesis	absorver nós exige pelo menos uma síntese	absorbing nodes requires at least one synthesis
+{} points at synthesis {}, which is not in 'syntheses'	{} aponta para a síntese {}, que não está em 'syntheses'	{} points at synthesis {}, which is not in 'syntheses'
+repeated node in 'absorb': {}	nó repetido em 'absorb': {}	repeated node in 'absorb': {}
+{} is a synthesis and cannot be absorbed	{} é uma síntese e não pode ser absorvido	{} is a synthesis and cannot be absorbed
+{} was extracted from code and is not absorbable	{} foi extraído do código e não é absorvível	{} was extracted from code and is not absorbable
+{} does not belong to the task	{} não pertence à tarefa	{} does not belong to the task
+{} is a {}; only {} are absorbable	{} é um {}; só {} são absorvíveis	{} is a {}; only {} are absorbable
+{} was already consolidated into {}	{} já foi consolidado em {}	{} was already consolidated into {}
+{} is already obsolete	{} já está obsoleto	{} is already obsolete
+{} cannot be absorbed: the edge {} ({}) links it to {}, outside the task; nothing changed	{} não pode ser absorvido: a aresta {} ({}) o liga a {}, fora da tarefa; nada mudou	{} cannot be absorbed: the edge {} ({}) links it to {}, outside the task; nothing changed
+task id must not be empty	o id da tarefa não pode ser vazio	task id must not be empty
+node to absorb not found: {}	nó a absorver não encontrado: {}	node to absorb not found: {}
+{} appears twice	{} aparece duas vezes	{} appears twice
+{} is extracted from code; extracted nodes never join a task	{} é extraído do código; nós extraídos nunca entram numa tarefa	{} is extracted from code; extracted nodes never join a task
+canvas not found: {}	canvas não encontrado: {}	canvas not found: {}
+unknown capability: {}	capacidade desconhecida: {}	unknown capability: {}
+unknown Change: {}	Change desconhecida: {}	unknown Change: {}
+{}: invalid id (use kebab-case without the 'task-' prefix)	{}: id inválido (use kebab-case sem o prefixo 'task-')	{}: invalid id (use kebab-case without the 'task-' prefix)
+{}: record id does not match its key ({})	{}: o id do registro não corresponde à chave ({})	{}: record id does not match its key ({})
+{}: '{}' must be non-empty text	{}: '{}' precisa ser um texto não vazio	{}: '{}' must be non-empty text
+{}: 'closedAt' must be a valid timestamp	{}: 'closedAt' precisa ser um timestamp válido	{}: 'closedAt' must be a valid timestamp
+{}: closed task has no 'closedAt'	{}: tarefa fechada sem 'closedAt'	{}: closed task has no 'closedAt'
+{}: open task must not have 'closedAt'	{}: tarefa aberta não pode ter 'closedAt'	{}: open task must not have 'closedAt'
+{}: closedAt is before openedAt	{}: closedAt é anterior a openedAt	{}: closedAt is before openedAt
+{}: 'specs' repeats capability {}	{}: 'specs' repete a capacidade {}	{}: 'specs' repeats capability {}
+{}: 'specs' must be a list of capabilities	{}: 'specs' precisa ser uma lista de capacidades	{}: 'specs' must be a list of capabilities
+{}: synthesis must be a node id	{}: a síntese precisa ser um id de nó	{}: synthesis must be a node id
+{}: synthesis does not exist ({})	{}: a síntese não existe ({})	{}: synthesis does not exist ({})
+node {}: merge/consolidation target must be a node id	nó {}: o destino da fusão/consolidação precisa ser um id de nó	node {}: merge/consolidation target must be a node id
+node {}: merge/consolidation target does not exist ({})	nó {}: o destino da fusão/consolidação não existe ({})	node {}: merge/consolidation target does not exist ({})
+node {}: cannot be consolidated into itself	nó {}: não pode ser consolidado nele mesmo	node {}: cannot be consolidated into itself
+check the id: the task's nodes carry the tag {}	confira o id: os nós da tarefa levam a tag {}	check the id: the task's nodes carry the tag {}
+the task's nodes carry the tag {}	os nós da tarefa levam a tag {}	the task's nodes carry the tag {}
+a synthesis is a {} that sums up what was learned	uma síntese é um {} que resume o que se aprendeu	a synthesis is a {} that sums up what was learned
+give the syntheses different titles or ids	dê títulos ou ids diferentes às sínteses	give the syntheses different titles or ids
+pick another title or 'id'; an existing node stays as is and is linked to the synthesis	escolha outro título ou 'id'; um nó existente fica como está e é ligado à síntese	pick another title or 'id'; an existing node stays as is and is linked to the synthesis
+write the synthesis (decision, flow or concept) from the dossier; without one, close without absorbing	escreva a síntese (decisão, fluxo ou conceito) a partir do dossiê; sem uma, feche sem absorver	write the synthesis (decision, flow or concept) from the dossier; without one, close without absorbing
+use the dossier's ids	use os ids do dossiê	use the dossier's ids
+only nodes tagged {} are absorbable	só nós com a tag {} são absorvíveis	only nodes tagged {} are absorbable
+keep the node: it gets linked to the synthesis when the task closes	mantenha o nó: ele é ligado à síntese quando a tarefa fecha	keep the node: it gets linked to the synthesis when the task closes
+drop the node from 'absorb' (it stays, linked to the synthesis) or, if the edge only records proximity, retype it to 'related-to'	tire o nó de 'absorb' (ele fica, ligado à síntese) ou, se a aresta só registra proximidade, mude o tipo para 'related-to'	drop the node from 'absorb' (it stays, linked to the synthesis) or, if the edge only records proximity, retype it to 'related-to'
+list them with baak_spec_list	liste com baak_spec_list	list them with baak_spec_list
+list them with baak_change_list	liste com baak_change_list	list them with baak_change_list
+invalid date: {}	data inválida: {}	invalid date: {}
+invalid duration	duração inválida	invalid duration
+invalid date	data inválida	invalid date
+remove the character	remova o caractere	remove the character
+use a finite number or null	use um número finito ou null	use a finite number or null
+split the content	divida o conteúdo	split the content
+remove empty lines	remova as linhas vazias	remove empty lines
+use 2 spaces and LF line breaks	use 2 espaços e quebras de linha LF	use 2 spaces and LF line breaks
+split the document	divida o documento	split the document
+accepted escapes: \\ \" \n \r \t	escapes aceitos: \\ \" \n \r \t	accepted escapes: \\ \" \n \r \t
+use "" for empty text	use "" para texto vazio	use "" for empty text
+quote text with a leading zero	ponha entre aspas o texto com zero à esquerda	quote text with a leading zero
+put the text between quotes	ponha o texto entre aspas	put the text between quotes
+keys outside [A-Za-z0-9_.] go between quotes	chaves fora de [A-Za-z0-9_.] vão entre aspas	keys outside [A-Za-z0-9_.] go between quotes
+use [N] with the number of items	use [N] com o número de itens	use [N] with the number of items
+control character U+{} cannot be represented	o caractere de controle U+{} não pode ser representado	control character U+{} cannot be represented
+non-finite number	número não finito	non-finite number
+blank line	linha em branco	blank line
+tab in indentation or carriage return	tab na indentação ou retorno de carro	tab in indentation or carriage return
+trailing space	espaço no fim da linha	trailing space
+indentation is not a multiple of 2	indentação que não é múltiplo de 2	indentation is not a multiple of 2
+unknown escape	escape desconhecido	unknown escape
+empty unquoted value	valor sem aspas vazio	empty unquoted value
+number out of range	número fora do intervalo	number out of range
+ambiguous number: {}	número ambíguo: {}	ambiguous number: {}
+text that needs quotes: {}	texto que precisa de aspas: {}	text that needs quotes: {}
+invalid key: {}	chave inválida: {}	invalid key: {}
+invalid array header	cabeçalho de array inválido	invalid array header
+control character inside text	caractere de controle dentro do texto	control character inside text
+unclosed quotes	aspas não fechadas	unclosed quotes
+content after the quoted text	conteúdo depois do texto entre aspas	content after the quoted text
+space around the value	espaço em volta do valor	space around the value
+integer out of range	inteiro fora do intervalo	integer out of range
+expected a comma after the quoted text	esperada uma vírgula depois do texto entre aspas	expected a comma after the quoted text
+unexpected indentation	indentação inesperada	unexpected indentation
+repeated key: {}	chave repetida: {}	repeated key: {}
+expected ':' after the key	esperado ':' depois da chave	expected ':' after the key
+unclosed field list	lista de campos não fechada	unclosed field list
+invalid tabular field: {}	campo tabular inválido: {}	invalid tabular field: {}
+repeated tabular field: {}	campo tabular repetido: {}	repeated tabular field: {}
+malformed field list	lista de campos malformada	malformed field list
+expected ':' in the array header	esperado ':' no cabeçalho do array	expected ':' in the array header
+unexpected content in the array header	conteúdo inesperado no cabeçalho do array	unexpected content in the array header
+array declares {} items and has {}	o array declara {} itens e tem {}	array declares {} items and has {}
+an empty array has no fields	um array vazio não tem campos	an empty array has no fields
+array declares {} items and has {} (truncated document?)	o array declara {} itens e tem {} (documento truncado?)	array declares {} items and has {} (truncated document?)
+tabular row with {} cells; expected {}	linha tabular com {} células; esperado {}	tabular row with {} cells; expected {}
+expected a list item starting with '- '	esperado um item de lista começando com '- '	expected a list item starting with '- '
+items beyond the {} declared	itens além dos {} declarados	items beyond the {} declared
+a tabular header without key is only valid at the root	um cabeçalho tabular sem chave só vale na raiz	a tabular header without key is only valid at the root
+the document starts indented	o documento começa indentado	the document starts indented
+content after the end of the document	conteúdo depois do fim do documento	content after the end of the document
+give the path of the file or directory	informe o caminho do arquivo ou diretório	give the path of the file or directory
+the path cannot leave the workspace	o caminho não pode sair do workspace	the path cannot leave the workspace
+give query, files, task or group	informe query, files, task ou group	give query, files, task or group
+shorten context inputs or raise budget	encurte as entradas do contexto ou aumente o orçamento	shorten context inputs or raise budget
+who writes is unknown	quem escreve não foi informado	who writes is unknown
+the project kept changing under this write; try again	o projeto continuou mudando durante esta escrita; tente de novo	the project kept changing under this write; try again
+pass 'by' or set BAAK_AGENT	passe 'by' ou defina BAAK_AGENT	pass 'by' or set BAAK_AGENT
+invalid canvas id: '{}'	id de canvas inválido: '{}'	invalid canvas id: '{}'
+Use kebab-case (lowercase, digits and '-'), up to 80, other than indice	Use kebab-case (minúsculas, dígitos e '-'), até 80, diferente de indice	Use kebab-case (lowercase, digits and '-'), up to 80, other than indice
+Check the source path, lines and repo	Confira o caminho, as linhas e o repo da fonte	Check the source path, lines and repo
+canvas source: possible secret ({})	fonte do canvas: possível segredo ({})	canvas source: possible secret ({})
+{}.json is not valid JSON: {}	{}.json não é JSON válido: {}	{}.json is not valid JSON: {}
+'mudanca' belongs only to a Change canvas	'mudanca' só existe no canvas de uma Change	'mudanca' belongs only to a Change canvas
+Publish it through the Change or remove the field	Publique pela Change ou remova o campo	Publish it through the Change or remove the field
+'{}' is set by the baak, not by the agent	'{}' é definido pelo baak, não pelo agente	'{}' is set by the baak, not by the agent
+Remove the field; the id and the revision go in their own arguments	Remova o campo; o id e a revisão vão nos próprios argumentos	Remove the field; the id and the revision go in their own arguments
+the canvas '{}' already exists	o canvas '{}' já existe	the canvas '{}' already exists
+Use canvas_update with the revision, or another id	Use canvas_update com a revisão, ou outro id	Use canvas_update with the revision, or another id
+the patch must be a JSON object	o patch precisa ser um objeto JSON	the patch must be a JSON object
+Send only the fields that change	Envie só os campos que mudam	Send only the fields that change
+'{}' is set by the baak	'{}' é definido pelo baak	'{}' is set by the baak
+Remove the field from the patch	Remova o campo do patch	Remove the field from the patch
+unknown field in the patch: {}	campo desconhecido no patch: {}	unknown field in the patch: {}
+Accepted fields: {}	Campos aceitos: {}	Accepted fields: {}
+give the expected revision	informe a revisão esperada	give the expected revision
+Read it with canvas_get	Leia com canvas_get	Read it with canvas_get
+List them with canvas_list	Liste com canvas_list	List them with canvas_list
+'{}' is required and cannot be removed	'{}' é obrigatório e não pode ser removido	'{}' is required and cannot be removed
+invalid revision: {}	revisão inválida: {}	invalid revision: {}
+Use the revision number	Use o número da revisão	Use the revision number
+revision {} of {} not stored	a revisão {} de {} não está guardada	revision {} of {} not stored
+Read the canvas again (canvas_get), check the diff, reapply your change on the current version and send the current revision	Leia o canvas de novo (canvas_get), confira a diferença, reaplique a sua mudança sobre a versão atual e envie a revisão atual	Read the canvas again (canvas_get), check the diff, reapply your change on the current version and send the current revision
+índice inexistente: {}	índice inexistente: {}	index does not exist: {}
+Crie o índice (papel 'indice') antes das páginas	Crie o índice (papel 'indice') antes das páginas	Create the index (papel 'indice') before the pages
+o canvas {} não é um índice deep	o canvas {} não é um índice deep	canvas {} is not a deep index
+página {} não está no plano do índice	página {} não está no plano do índice	page {} is not in the index plan
+Acrescente a página em 'paginas' do índice antes de criá-la	Acrescente a página em 'paginas' do índice antes de criá-la	Add the page to the index's 'paginas' before creating it
+o índice nasce como rascunho	o índice nasce como rascunho	the index is born as a draft
+Crie com estado 'rascunho' e revise depois, com as páginas e verificações prontas	Crie com estado 'rascunho' e revise depois, com as páginas e verificações prontas	Create it with estado 'rascunho' and review it later, with the pages and verifications ready
+a coleção ainda não pode ser revisada: {}	a coleção ainda não pode ser revisada: {}	the collection cannot be reviewed yet: {}
+Resolva os itens e envie de novo com estado 'revisado'	Resolva os itens e envie de novo com estado 'revisado'	Resolve the items and send it again with estado 'revisado'
+{} is not valid JSON: {}	{} não é JSON válido: {}	{} is not valid JSON: {}
+Restore the document from a backup	Restaure o documento a partir de um backup	Restore the document from a backup
+{} is invalid: {}	{} é inválido: {}	{} is invalid: {}
+Change not found: {}	Change não encontrada: {}	Change not found: {}
+List them with baak_change_list	Liste com baak_change_list	List them with baak_change_list
+Resolve it with baak_change_resolve or rebase	Resolva com baak_change_resolve ou com rebase	Resolve it with baak_change_resolve or rebase
+classifications are an object by task id	classifications é um objeto por id de tarefa	classifications are an object by task id
+classification for an unknown task: {}	classificação de uma tarefa desconhecida: {}	classification for an unknown task: {}
+invalid Change id: {}	id de Change inválido: {}	invalid Change id: {}
+Use kebab-case, up to 80	Use kebab-case, até 80	Use kebab-case, up to 80
+the Change {} is '{}'; the operation requires {}	a Change {} está '{}'; a operação exige {}	the Change {} is '{}'; the operation requires {}
+The current one is {}	A atual é a {}	The current one is {}
+revision {} is stale: the current one is {}	a revisão {} está vencida: a atual é a {}	revision {} is stale: the current one is {}
+Reread the Change, reapply your change over the current one and send the current revision	Releia a Change, reaplique a sua mudança sobre a atual e envie a revisão atual	Reread the Change, reapply your change over the current one and send the current revision
+revision {} has no valid human approval	a revisão {} não tem aprovação humana válida	revision {} has no valid human approval
+Present the revision to the user and record the approval (baak_change_approve)	Mostre a revisão à pessoa e registre a aprovação (baak_change_approve)	Present the revision to the user and record the approval (baak_change_approve)
+invalid JSON: {}	JSON inválido: {}	invalid JSON: {}
+the Change {} already exists	a Change {} já existe	the Change {} already exists
+Use baak_change_revise with the current revision, or another id	Use baak_change_revise com a revisão atual, ou outro id	Use baak_change_revise with the current revision, or another id
+the contract belongs to the Change {}, not {}	o contrato pertence à Change {}, não a {}	the contract belongs to the Change {}, not {}
+another presentation of this revision is already published	outra apresentação desta revisão já está publicada	another presentation of this revision is already published
+Reread the canvas and send canvasBase with the current hash	Releia o canvas e envie canvasBase com o hash atual	Reread the canvas and send canvasBase with the current hash
+send canvas or narrative, not both	envie canvas ou narrative, não os dois	send canvas or narrative, not both
+Changes this one depends on are not concluded yet: {}	Changes de que esta depende ainda não estão concluídas: {}	Changes this one depends on are not concluded yet: {}
+invalid status: {}	estado inválido: {}	invalid status: {}
+Use pendente, em-andamento, concluida, bloqueada or falhou	Use pendente, em-andamento, concluida, bloqueada ou falhou	Use pendente, em-andamento, concluida, bloqueada or falhou
+task {} is dispatched to {}	a tarefa {} está despachada para {}	task {} is dispatched to {}
+Record the result through the orchestrator (baak_orchestrate_result)	Registre o resultado pelo orquestrador (baak_orchestrate_result)	Record the result through the orchestrator (baak_orchestrate_result)
+task {} depends on: {}	a tarefa {} depende de: {}	task {} depends on: {}
+task {} is already {}: the level only changes before execution	a tarefa {} já está {}: o nível só muda antes da execução	task {} is already {}: the level only changes before execution
+the level was chosen by the user; only the user can change it	o nível foi escolhido pela pessoa; só ela pode mudá-lo	the level was chosen by the user; only the user can change it
+Ask for the decision and pass approvedBy and confirmation	Peça a decisão e passe approvedBy e confirmation	Ask for the decision and pass approvedBy and confirmation
+the Change is not verified: {}	a Change não está verificada: {}	the Change is not verified: {}
+Finish the tasks and record evidence for each scenario	Termine as tarefas e registre evidência para cada cenário	Finish the tasks and record evidence for each scenario
+say why the Change is cancelled	diga por que a Change foi cancelada	say why the Change is cancelled
+no delta diverges from the current baseline	nenhum delta diverge da baseline atual	no delta diverges from the current baseline
+give one resolution for each divergent delta (and only them): {}	dê uma resolução para cada delta divergente (e só para eles): {}	give one resolution for each divergent delta (and only them): {}
+acao: manter, substituir (with 'delta') or descartar; always with a justification	acao: manter, substituir (com 'delta') ou descartar; sempre com justificativa	acao: manter, substituir (with 'delta') or descartar; always with a justification
+each resolution needs acao and justificativa	cada resolução precisa de acao e justificativa	each resolution needs acao and justificativa
+{}: cannot keep it (requirement missing or identity already used); replace or discard it	{}: não é possível manter (requisito ausente ou identidade já usada); substitua ou descarte	{}: cannot keep it (requirement missing or identity already used); replace or discard it
+'substituir' requires the new delta in 'delta'	'substituir' exige o novo delta em 'delta'	'substituir' requires the new delta in 'delta'
+conflict not found in this revision: {}	conflito não encontrado nesta revisão: {}	conflict not found in this revision: {}
+List them with baak_change_conflicts	Liste com baak_change_conflicts	List them with baak_change_conflicts
+a divergent baseline is only resolved by an explicit rebase	uma baseline divergente só se resolve com rebase explícito	a divergent baseline is only resolved by an explicit rebase
+Use baak_change_rebase	Use baak_change_rebase	Use baak_change_rebase
+the precedent must be one of the Changes in conflict: {}	o precedente precisa ser uma das Changes em conflito: {}	the precedent must be one of the Changes in conflict: {}
+the resolution needs a justification	a resolução precisa de uma justificativa	the resolution needs a justification
+the Change has no published canvas	a Change não tem canvas publicado	the Change has no published canvas
+Publish it with baak_change_publish_canvas	Publique com baak_change_publish_canvas	Publish it with baak_change_publish_canvas
+revision {} of {} does not exist	a revisão {} de {} não existe	revision {} of {} does not exist
+item not found in the current revision: {}	item não encontrado na revisão atual: {}	item not found in the current revision: {}
+Use delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id> or decisao:<id>	Use delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id> ou decisao:<id>	Use delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id> or decisao:<id>
+unknown section: {}	seção desconhecida: {}	unknown section: {}
+revision {} of {} is not in the manifest	a revisão {} de {} não está no manifesto	revision {} of {} is not in the manifest
+there is no current spec for {}	não há spec vigente para {}	there is no current spec for {}
+List them with baak_spec_list	Liste com baak_spec_list	List them with baak_spec_list
+unknown requirement: {}#{}	requisito desconhecido: {}#{}	unknown requirement: {}#{}
+duplicate or unauthorized project	projeto duplicado ou não autorizado	duplicate or unauthorized project
+expected a complete previous briefing for this project	esperado um briefing anterior completo deste projeto	expected a complete previous briefing for this project
+combined context accepts only query, group, budget and ifNoneMatch	o contexto combinado só aceita query, group, budget e ifNoneMatch	combined context accepts only query, group, budget and ifNoneMatch
+at most three additional projects	no máximo três projetos adicionais	at most three additional projects
+raise budget to allow at least 500 per project plus envelope	aumente o orçamento para pelo menos 500 por projeto mais o envelope	raise budget to allow at least 500 per project plus envelope
+directory name belongs to a different root; specify project	o nome do diretório pertence a outra raiz; informe o projeto	directory name belongs to a different root; specify project
+non-UTF8 Git root	raiz Git que não é UTF-8	non-UTF8 Git root
+stored canvas is not JSON: {}	o canvas gravado não é JSON: {}	stored canvas is not JSON: {}
+seção inexistente: {} (seções do canvas: {})	seção inexistente: {} (seções do canvas: {})	section does not exist: {} (canvas sections: {})
+formato de exportação desconhecido: {}; use: md	formato de exportação desconhecido: {}; use: md	unknown export format: {}; use: md
+give at least one term of 2+ characters	informe pelo menos um termo de 2 ou mais caracteres	give at least one term of 2+ characters
+capability not found: {}	capacidade não encontrada: {}	capability not found: {}
+change not found: {}	change não encontrada: {}	change not found: {}
+a group has 2 to 12 terms	um grupo tem de 2 a 12 termos	a group has 2 to 12 terms
+one word per term: {}	uma palavra por termo: {}	one word per term: {}
+repeated term: {}	termo repetido: {}	repeated term: {}
+{} is already in the group {}	{} já está no grupo {}	{} is already in the group {}
+give a term of the group to remove	informe um termo do grupo a remover	give a term of the group to remove
+no group contains {}	nenhum grupo contém {}	no group contains {}
+unknown action: {} (list, add, remove)	ação desconhecida: {} (list, add, remove)	unknown action: {} (list, add, remove)
+threshold must be above 0 and at most 1	threshold precisa ser maior que 0 e no máximo 1	threshold must be above 0 and at most 1
+list them with canvas_list	liste com canvas_list	list them with canvas_list
+remove that group first or drop the term	remova aquele grupo antes ou tire o termo	remove that group first or drop the term
+repositório fora de extraction.repos: {}	repositório fora de extraction.repos: {}	repository outside extraction.repos: {}
+a extração falhou: {}	a extração falhou: {}	the extraction failed: {}
+{} deve ser texto	{} deve ser texto	{} must be text
+paralelismo deve ser de 1 a 8	paralelismo deve ser de 1 a 8	parallelism must be from 1 to 8
+days must be positive	days precisa ser positivo	days must be positive
+invalid ref {} (use $ followed by letters, digits or hyphens)	ref inválida {} (use $ seguido de letras, dígitos ou hífens)	invalid ref {} (use $ followed by letters, digits or hyphens)
+ref {} declared twice	ref {} declarada duas vezes	ref {} declared twice
+the creation behind {} failed; fix it first	a criação por trás de {} falhou; corrija-a antes	the creation behind {} failed; fix it first
+ref {} is not declared before its use (declare it in create_node.ref)	a ref {} não foi declarada antes do uso (declare em create_node.ref)	ref {} is not declared before its use (declare it in create_node.ref)
+node {} would end the batch without any relation	o nó {} terminaria o lote sem nenhuma relação	node {} would end the batch without any relation
+project not found: {}	projeto não encontrado: {}	project not found: {}
+project already exists: {}	o projeto já existe: {}	project already exists: {}
+invalid project name: {} (lowercase kebab-case)	nome de projeto inválido: {} (kebab-case em minúsculas)	invalid project name: {} (lowercase kebab-case)
+'operations' must be a non-empty list	'operations' precisa ser uma lista não vazia	'operations' must be a non-empty list
+batch with {} operations; the limit is {}	lote com {} operações; o limite é {}	batch with {} operations; the limit is {}
+batch rejected	lote rejeitado	batch rejected
+depth must be between 1 and 3	a profundidade precisa estar entre 1 e 3	depth must be between 1 and 3
+reason is required (up to 280 characters)	o motivo é obrigatório (até 280 caracteres)	reason is required (up to 280 characters)
+retry: the graph changed meanwhile	tente de novo: o grafo mudou nesse meio-tempo	retry: the graph changed meanwhile
+derived error: it goes away once the operation that failed is fixed	erro derivado: some quando a operação que falhou for corrigida	derived error: it goes away once the operation that failed is fixed
+link it in this batch (from/to) or declare isolatedAllowed with the reason	ligue-o neste lote (from/to) ou declare isolatedAllowed com o motivo	link it in this batch (from/to) or declare isolatedAllowed with the reason
+split it into smaller batches	divida em lotes menores	split it into smaller batches
+minutos deve ser de 1 a 1440	minutos deve ser de 1 a 1440	minutes must be from 1 to 1440
+a tarefa {} já tem despacho de {} (expira {})	a tarefa {} já tem despacho de {} (expira {})	task {} already has a dispatch from {} (expires {})
+Aguarde o resultado; se a sessão caiu, use baak_orchestrate_resume e reconcilie	Aguarde o resultado; se a sessão caiu, use baak_orchestrate_resume e reconcilie	Wait for the result; if the session dropped, use baak_orchestrate_resume and reconcile
+a tarefa {} não pode ser delegada: {}	a tarefa {} não pode ser delegada: {}	task {} cannot be delegated: {}
+Resolva o bloqueio; não substitua o agente ou o modelo em silêncio	Resolva o bloqueio; não substitua o agente ou o modelo em silêncio	Resolve the block; do not silently replace the agent or the model
+configuracaoEfetiva exige modelo e fonte (de onde a leu), ou null	configuracaoEfetiva exige modelo e fonte (de onde a leu), ou null	configuracaoEfetiva needs modelo and fonte (where it was read), or null
+resultado inválido: {}	resultado inválido: {}	invalid result: {}
+informe a causa da falha ou do bloqueio	informe a causa da falha ou do bloqueio	give the cause of the failure or of the block
+o despacho foi descartado: a Change ganhou uma revisão nova	o despacho foi descartado: a Change ganhou uma revisão nova	the dispatch was discarded: the Change got a new revision
+Despache a tarefa de novo, já na revisão atual aprovada	Despache a tarefa de novo, já na revisão atual aprovada	Dispatch the task again, on the current approved revision
+o lease não é o despacho atual desta tarefa	o lease não é o despacho atual desta tarefa	the lease is not the current dispatch of this task
+A tarefa pode ter sido reconciliada, revisada ou redespachada	A tarefa pode ter sido reconciliada, revisada ou redespachada	The task may have been reconciled, revised or redispatched
+decisao deve ser 'concluida' ou 'refazer'	decisao deve ser 'concluida' ou 'refazer'	decisao must be 'concluida' or 'refazer'
+descreva o que foi observado no estado real	descreva o que foi observado no estado real	describe what was observed in the real state
+a tarefa {} não está aguardando reconciliação	a tarefa {} não está aguardando reconciliação	task {} is not waiting for reconciliation
+Rode baak_orchestrate_resume primeiro	Rode baak_orchestrate_resume primeiro	Run baak_orchestrate_resume first
+dependências pendentes: {}	dependências pendentes: {}	pending dependencies: {}
+{} matches more than one kind: {}	{} corresponde a mais de um tipo: {}	{} matches more than one kind: {}
+id must not be empty	o id não pode ser vazio	id must not be empty
+unknown kind: {}	tipo desconhecido: {}	unknown kind: {}
+no {} with id {}	nenhum {} com id {}	no {} with id {}
+nothing with id {} in the project	nada com id {} no projeto	nothing with id {} in the project
+use one of {}	use um de {}	use one of {}
+check the id	confira o id	check the id
+the id exists as {}	o id existe como {}	the id exists as {}
+a node (type:slug), canvas, Change, capability or capability#requirement	um nó (tipo:slug), canvas, Change, capacidade ou capacidade#requisito	a node (type:slug), canvas, Change, capability or capability#requirement
+pass kind	passe kind	pass kind
+unreadable cursor	cursor ilegível	unreadable cursor
+the project changed after this cursor was issued	o projeto mudou depois que este cursor foi emitido	the project changed after this cursor was issued
+section not found: {} (canvas sections: {})	seção não encontrada: {} (seções do canvas: {})	section not found: {} (canvas sections: {})
+'{}' must be a positive integer	'{}' precisa ser um inteiro positivo	'{}' must be a positive integer
+'fields' must be a list of names	'fields' precisa ser uma lista de nomes	'fields' must be a list of names
+unknown format: {} (full, compact)	formato desconhecido: {} (full, compact)	unknown format: {} (full, compact)
+repeat the read without 'cursor'	repita a leitura sem 'cursor'	repeat the read without 'cursor'
+repeat the read without 'cursor' to start over from the current revision	repita a leitura sem 'cursor' para recomeçar da revisão atual	repeat the read without 'cursor' to start over from the current revision
+project changed while building search index	o projeto mudou enquanto o índice de busca era montado	project changed while building search index
+source path contains '..'	o caminho da fonte contém '..'	source path contains '..'
+source root is unavailable	a raiz da fonte não está disponível	source root is unavailable
+source path cannot be safely resolved	o caminho da fonte não pode ser resolvido com segurança	source path cannot be safely resolved
+source path leaves the project root	o caminho da fonte sai da raiz do projeto	source path leaves the project root
+informe 'item' e o índice da fonte	informe 'item' e o índice da fonte	give 'item' and the source index
+item {} has {} sources; no source at index {}	o item {} tem {} fontes; não há fonte no índice {}	item {} has {} sources; no source at index {}
+invalid canvas source: {}	fonte de canvas inválida: {}	invalid canvas source: {}
+invalid source: {}	fonte inválida: {}	invalid source: {}
+nenhum nó, canvas ou registro da tarefa {}	nenhum nó, canvas ou registro da tarefa {}	no node, canvas or record of task {}
+{} deve ser uma lista	{} deve ser uma lista	{} must be a list
+relatório de auditoria deve ser um objeto JSON	relatório de auditoria deve ser um objeto JSON	the audit report must be a JSON object
+veredito deve ser um de {}; veio {}	veredito deve ser um de {}; veio {}	the verdict must be one of {}; got {}
+cada screenshot precisa de ao menos 'arquivo'	cada screenshot precisa de ao menos 'arquivo'	each screenshot needs at least 'arquivo'
+cada achado deve ser um objeto	cada achado deve ser um objeto	each finding must be an object
+severidade deve ser uma de {}; veio {}	severidade deve ser uma de {}; veio {}	the severity must be one of {}; got {}
+achado sem '{}': {}	achado sem '{}': {}	finding without '{}': {}
+aprovação sem screenshots: o Muse não pode aprovar sem inspecionar implementação renderizada	aprovação sem screenshots: o Muse não pode aprovar sem inspecionar implementação renderizada	approval without screenshots: Muse cannot approve without inspecting the rendered implementation
+aprovação com achado grave pendente: corrija antes de aprovar	aprovação com achado grave pendente: corrija antes de aprovar	approval with a serious finding pending: fix it before approving
+auditoria bloqueada exige 'motivo' (o que falhou: captura, modelo, ambiente)	auditoria bloqueada exige 'motivo' (o que falhou: captura, modelo, ambiente)	a blocked audit needs 'motivo' (what failed: capture, model, environment)
+não foi possível criar {}: {}	não foi possível criar {}: {}	could not create {}: {}
+não foi possível travar {}: {}	não foi possível travar {}: {}	could not lock {}: {}
+não foi possível travar {}	não foi possível travar {}	could not lock {}
+sem ciclo aberto para a tarefa {}; rode 'baak ui abrir --tarefa {}'	sem ciclo aberto para a tarefa {}; rode 'baak ui abrir --tarefa {}'	no open cycle for task {}; run 'baak ui abrir --tarefa {}'
+estado do ciclo de {} corrompido: {}	estado do ciclo de {} corrompido: {}	cycle state of {} is corrupted: {}
+tarefa {} não parece visual; auditoria de UI não exigida	tarefa {} não parece visual; auditoria de UI não exigida	task {} does not look visual; a UI audit is not required
+max-ciclos deve ser >= 1	max-ciclos deve ser >= 1	max-ciclos must be >= 1
+ciclo de {} já encerrado como {}; abra nova tarefa para continuar	ciclo de {} já encerrado como {}; abra nova tarefa para continuar	cycle of {} already closed as {}; open a new task to continue
+estado do ciclo de {} corrompido	estado do ciclo de {} corrompido	cycle state of {} is corrupted
+unknown rating: {} ({})	avaliação desconhecida: {} ({})	unknown rating: {} ({})
+'id' is required	'id' é obrigatório	'id' is required
+give the reason, up to 280 characters	informe o motivo, até 280 caracteres	give the reason, up to 280 characters
+{} has no baak app answering for the project {}	{} não tem app do baak respondendo para o projeto {}	{} has no baak app answering for the project {}
+nothing answers at {}	nada responde em {}	nothing answers at {}
+this process is not the baak binary, so it cannot start the app	este processo não é o binário do baak, então não pode iniciar o app	this process is not the baak binary, so it cannot start the app
+could not start `baak serve`: {}	não foi possível iniciar `baak serve`: {}	could not start `baak serve`: {}
+`baak serve` did not answer at {} within 5 s	`baak serve` não respondeu em {} dentro de 5 s	`baak serve` did not answer at {} within 5 s
+choose another port with 'port', or start `baak serve` there	escolha outra porta com 'port' ou inicie `baak serve` lá	choose another port with 'port', or start `baak serve` there
+start the baak app there, or use a local port	inicie o app do baak lá, ou use uma porta local	start the baak app there, or use a local port
+run `baak serve` and call again	rode `baak serve` e chame de novo	run `baak serve` and call again
+look at the output of `baak serve` and call again	veja a saída de `baak serve` e chame de novo	look at the output of `baak serve` and call again
+required argument missing: {} (prompt {})	argumento obrigatório ausente: {} (prompt {})	required argument missing: {} (prompt {})
+unknown prompt: {}. Offered: {}	prompt desconhecido: {}. Oferecidos: {}	unknown prompt: {}. Offered: {}
+invalid resource URI: {}. Accepted formats: {}	URI de recurso inválida: {}. Formatos aceitos: {}	invalid resource URI: {}. Accepted formats: {}
+invalid cursor: {}	cursor inválido: {}	invalid cursor: {}
+limit of {} subscriptions; cancel one with resources/unsubscribe	limite de {} assinaturas; cancele uma com resources/unsubscribe	limit of {} subscriptions; cancel one with resources/unsubscribe
+expected a string	esperado um texto	expected a string
+expected a string or an array of strings	esperado um texto ou uma lista de textos	expected a string or an array of strings
+format must be json or toon	format precisa ser json ou toon	format must be json or toon
+'{}' must be text or a list of texts	'{}' precisa ser um texto ou uma lista de textos	'{}' must be text or a list of texts
+give the 'session' id: this server has no session of its own	informe o id de 'session': este servidor não tem sessão própria	give the 'session' id: this server has no session of its own
+pass 'session' or set BAAK_SESSION on the server	passe 'session' ou defina BAAK_SESSION no servidor	pass 'session' or set BAAK_SESSION on the server
+unknown action: {} (list, add)	ação desconhecida: {} (list, add)	unknown action: {} (list, add)
+legacy viewer {} ID collision: {}	colisão de ID {} no visualizador legado: {}	legacy viewer {} ID collision: {}
+invalid canvas document	documento de canvas inválido	invalid canvas document
+invalid canvas revision	revisão de canvas inválida	invalid canvas revision
+prévia de fontes disponível apenas em servidor de loopback	prévia de fontes disponível apenas em servidor de loopback	source preview is only available on a loopback server
+invalid project: {}	projeto inválido: {}	invalid project: {}
+índice de fonte inválido: {}	índice de fonte inválido: {}	invalid source index: {}
+days must be a positive integer	days precisa ser um inteiro positivo	days must be a positive integer
+{} must be a positive integer	{} precisa ser um inteiro positivo	{} must be a positive integer
+{} must be true or false	{} precisa ser true ou false	{} must be true or false
+invalid legacy import document	documento de importação legado inválido	invalid legacy import document
+database changed	o banco mudou	database changed
+expired cursor	cursor expirado	expired cursor
+reset snapshot	snapshot reiniciado	reset snapshot
+invalid operation	operação inválida	invalid operation
+operation id reused	id de operação reutilizado	operation id reused
+missing patch	patch ausente	missing patch
+changed field: {}	campo alterado: {}	changed field: {}
+unknown action	ação desconhecida	unknown action
+expected base record	esperado o registro base	expected base record
+expected patch object	esperado um objeto de patch	expected patch object
+unsupported node field	campo de nó não suportado	unsupported node field
+item removed or id taken	item removido ou id já em uso	item removed or id taken
+item changed before removal	item alterado antes da remoção	item changed before removal
+edge identity mismatch	identidade da aresta não confere	edge identity mismatch
+canvas changed	canvas alterado	canvas changed
+domain id changed	id do domínio alterado	domain id changed
+domain changed or still in use	domínio alterado ou ainda em uso	domain changed or still in use
+task exists	a tarefa já existe	task exists
+task changed	a tarefa mudou	task changed
+expected measurements array	esperado um array de medições	expected measurements array
+measurement changed	medição alterada	measurement changed
+measurement already exists	a medição já existe	measurement already exists
+missing revision	revisão ausente	missing revision
+Change moved to another state or revision	a Change mudou de estado ou de revisão	Change moved to another state or revision
+unknown workflow command	comando de fluxo desconhecido	unknown workflow command
+change identity mismatch	identidade da change não confere	change identity mismatch
+change revised	change revisada	change revised
+unsupported entity	entidade não suportada	unsupported entity
+Nada foi gravado. Pergunte ao cliente (sem repetir o valor) se quer guardar este segredo, avisando que o baak pode ser versionado/sincronizado e o valor ficar em histórico e backups; com um sim claro, repita com secretConfirmed; senão remova o valor	Nada foi gravado. Pergunte ao cliente (sem repetir o valor) se quer guardar este segredo, avisando que o baak pode ser versionado/sincronizado e o valor ficar em histórico e backups; com um sim claro, repita com secretConfirmed; senão remova o valor	Nothing was written. Ask the client (without repeating the value) whether they want to keep this secret, warning that baak can be versioned/synced and the value can stay in history and backups; with a clear yes, repeat with secretConfirmed; otherwise remove the value
+etapa {} está {}	etapa {} está {}	stage {} is {}
+tarefa {} não parece visual; auditoria de UI não exigida	tarefa {} não parece visual; auditoria de UI não exigida	task {} does not look visual; UI audit not required
+ciclo de {} já encerrado como {}; abra nova tarefa para continuar	ciclo de {} já encerrado como {}; abra nova tarefa para continuar	cycle of {} already closed as {}; open a new task to continue
+a tarefa {} já tem despacho de {} (expira {})	a tarefa {} já tem despacho de {} (expira {})	task {} already has a dispatch from {} (expires {})
+schema: 'ontologia' must be an object	schema: 'ontologia' deve ser um objeto	schema: 'ontologia' must be an object
+schema: 'ontologia.relacoes' must be an object	schema: 'ontologia.relacoes' deve ser um objeto	schema: 'ontologia.relacoes' must be an object
+schema: unknown relation type in ontologia: {}	schema: tipo de relação desconhecido em ontologia: {}	schema: unknown relation type in ontologia: {}
+schema: a relation contract must be an object	schema: o contrato de uma relação deve ser um objeto	schema: a relation contract must be an object
+schema: unknown field in a relation contract: {}	schema: campo desconhecido no contrato de uma relação: {}	schema: unknown field in a relation contract: {}
+use inversa, de and para	use inversa, de e para	use inversa, de and para
+schema: 'inversa' must be a kebab-case id	schema: 'inversa' deve ser um id em kebab-case	schema: 'inversa' must be a kebab-case id
+schema: '{}' must be a list of node types	schema: '{}' deve ser uma lista de tipos de nó	schema: '{}' must be a list of node types
+schema: unknown node type in ontologia: {}	schema: tipo de nó desconhecido em ontologia: {}	schema: unknown node type in ontologia: {}
+invalid instant in validity: {}	instante inválido na validade: {}	invalid instant in validity: {}
+use an ISO date, like 2026-12-22 or 2026-12-22T10:00:00Z	use uma data ISO, como 2026-12-22 ou 2026-12-22T10:00:00Z	use an ISO date, like 2026-12-22 or 2026-12-22T10:00:00Z
+validity needs since, until or condition	a validade precisa de since, until ou condition	validity needs since, until or condition
+validity: 'since' must not be after 'until'	validade: 'since' não pode ser depois de 'until'	validity: 'since' must not be after 'until'
+bounding the validity requires a note explaining why	delimitar a validade exige uma nota explicando o motivo	bounding the validity requires a note explaining why
+'since' must be before 'until'	'since' deve ser anterior a 'until'	'since' must be before 'until'

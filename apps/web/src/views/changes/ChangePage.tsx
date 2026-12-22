@@ -2,6 +2,7 @@
 // troca e comparação de revisões, alertas, seções do canvas resolvido (escopo, requisitos, decisões, tarefas, fluxo,
 // impacto, conformidade), índice lateral e auditoria. Estado na URL: `rev=`, `comparar=` e `secao=`.
 import { WorkTabs } from "../../components/WorkTabs";
+import { ContextPanel } from "../../components/ContextPanel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ChangeDiff, type ChangeView, idMap as loadIdMap } from "../../api";
 import { NormativeContext } from "../../canvas/normative";
@@ -10,11 +11,13 @@ import { type Block, Blocks } from "../../components/CanvasBlocks";
 import { Markdown, renderMarkdown } from "../../components/common";
 import { Icon, type IconName } from "../../components/Icon";
 import { NodeRef } from "../../components/NodeRef";
+import { PreviewHost } from "../../components/ObjectPreview";
 import { Async } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
 import { T } from "../../i18n";
-import { href, setParams, useUrlParam } from "../../router";
+import { activateWork, href, setParams, useUrlParam } from "../../router";
 import { useCanvasEnv, useTerms } from "../canvas/env";
+import { rememberChange } from "../home/model";
 import { Progress, Ring, StateBadge, Time } from "./Chrome";
 import { compareParam, CYCLE, parseCompare, percent, presentationLabel, stateLabel, stateSense, when } from "./model";
 import { NextStep } from "./NextStep";
@@ -48,15 +51,17 @@ export function ChangePage({ project, id }: { project: string; id: string }) {
   const view = useApi("change", project, id, revision);
   const notFound = view.data === undefined && view.error?.kind === "not-found";
   return (
-    <div className="pagina leitor ch-pagina ch-detalhe" data-rota="change">
-      {notFound ? (
-        <NotFound project={project} id={id} revision={revision} />
-      ) : (
-        <Async of={view} loading={K.loadingOne}>
-          {(v) => <Page key={`${v.id}@${v.revision}`} project={project} view={v} />}
-        </Async>
-      )}
-    </div>
+    <PreviewHost project={project}>
+      <div className="pagina leitor ch-pagina ch-detalhe" data-rota="change">
+        {notFound ? (
+          <NotFound project={project} id={id} revision={revision} />
+        ) : (
+          <Async of={view} loading={K.loadingOne}>
+            {(v) => <Page key={`${v.id}@${v.revision}`} project={project} view={v} />}
+          </Async>
+        )}
+      </div>
+    </PreviewHost>
   );
 }
 
@@ -88,10 +93,20 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
   }, []);
   useScrollOnce(section || undefined, sectionAnchor, sections.length > 0);
   const pair = parseCompare(compare);
+  // o Início retoma a última Change vigente vista neste navegador; leitura histórica não substitui a retomada
+  const latest = v.revision === v.currentRevision;
+  useEffect(() => {
+    if (latest) rememberChange(project, v.id);
+  }, [project, v.id, latest]);
+  // Change de um só Trabalho: abri-la ativa esse Trabalho (com vários, a escolha fica com a pessoa)
+  const onlyWork = v.projectTasks.length === 1 ? v.projectTasks[0] : undefined;
+  useEffect(() => {
+    if (onlyWork) activateWork(project, onlyWork);
+  }, [project, onlyWork]);
   return (
     <>
       <WorkTabs project={project} active="changes" />
-      <Hero view={v} />
+      <Hero project={project} view={v} />
       <NextStep project={project} view={v} />
       {v.warning && (
         <p className="ch-aviso" role="status">
@@ -131,6 +146,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
           </SemanticsContext.Provider>
         </NormativeContext.Provider>
       </div>
+      <ContextPanel project={project} id={v.id} kind="change" />
       <Audit view={v} />
     </>
   );
@@ -138,7 +154,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
 
 // ------------------------------------------------------------------ topo
 
-function Hero({ view: v }: { view: ChangeView }) {
+function Hero({ project, view: v }: { project: string; view: ChangeView }) {
   const last = v.history[v.history.length - 1];
   return (
     <header className="doc-topo ch-hero ch-hero-change" data-estado={v.state}>
@@ -147,6 +163,18 @@ function Hero({ view: v }: { view: ChangeView }) {
         <code>{v.id}</code>
         <span>{K.revisionN(v.revision)}</span>
         {v.phase && <span className="selo">{K.phase(v.phase.name ?? v.phase.id)}</span>}
+        {v.projectTasks.length > 0 && (
+          <span className="ch-trabalho" aria-label={T.tasks.partOfLabel(v.projectTasks.join(", "))}>
+            <Icon name="confere" />
+            <span>{T.tasks.partOf}:</span>{" "}
+            {v.projectTasks.map((t, i) => (
+              <span key={t}>
+                {i > 0 && ", "}
+                <a href={href(project, "tasks", t)}>{t}</a>
+              </span>
+            ))}
+          </span>
+        )}
         {last && (
           <span>
             {K.updatedWhen} <Time iso={last.at} />

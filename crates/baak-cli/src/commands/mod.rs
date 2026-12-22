@@ -21,9 +21,9 @@ mod maintenance;
 mod project;
 mod query;
 pub(crate) mod serve;
+pub(crate) mod setup;
 mod tasks;
 mod ui;
-pub(crate) mod setup;
 
 /// What every command that touches the store receives.
 pub struct Ctx {
@@ -61,16 +61,25 @@ impl Ctx {
 
     /// [`Ctx::meta`] for the commands that only say who writes.
     pub fn author_meta(&self, w: &AuthorArgs) -> Result<WriteMeta> {
-        let by = w.by.clone().or_else(|| env("BAAK_AGENT")).or_else(|| env("BAAK_AGENTE"));
+        let by =
+            w.by.clone()
+                .or_else(|| env("BAAK_AGENT"))
+                .or_else(|| env("BAAK_AGENTE"));
         if by.is_none() {
-            return Err(BaakError::new("AUTHOR_MISSING", "quem escreve não foi informado")
-                .at("by")
-                .hint("passe --by (apelido --por) ou defina BAAK_AGENT")
-                .into());
+            return Err(
+                BaakError::new("AUTHOR_MISSING", "quem escreve não foi informado")
+                    .at("by")
+                    .hint("passe --by (apelido --por) ou defina BAAK_AGENT")
+                    .into(),
+            );
         }
         Ok(WriteMeta {
             by,
-            session: w.session.clone().or_else(|| env("BAAK_SESSION")).or_else(|| env("BAAK_SESSAO")),
+            session: w
+                .session
+                .clone()
+                .or_else(|| env("BAAK_SESSION"))
+                .or_else(|| env("BAAK_SESSAO")),
             ..Default::default()
         })
     }
@@ -137,9 +146,11 @@ impl ReadArgs {
             None | Some("full" | "completo") => baak_engine::response::Format::Full,
             Some("compact" | "compacto") => baak_engine::response::Format::Compact,
             Some(other) => {
-                return Err(BaakError::invalid(format!("formato desconhecido: {other:?} (full, compact)"))
-                    .at("format")
-                    .into());
+                return Err(BaakError::invalid(format!(
+                    "formato desconhecido: {other:?} (full, compact)"
+                ))
+                .at("format")
+                .into());
             }
         };
         Ok(baak_engine::response::ReadOptions {
@@ -183,8 +194,11 @@ pub fn read_text(path: &str) -> Result<String> {
 
 /// JSON of a file, or of stdin for `-`.
 pub fn read_json(path: &str) -> Result<serde_json::Value> {
-    serde_json::from_str(&read_text(path)?)
-        .map_err(|e| BaakError::invalid(format!("JSON inválido em {path}: {e}")).at("from-json").into())
+    serde_json::from_str(&read_text(path)?).map_err(|e| {
+        BaakError::invalid(format!("JSON inválido em {path}: {e}"))
+            .at("from-json")
+            .into()
+    })
 }
 
 /// Comma separated values of repeatable options, flattened.
@@ -296,19 +310,29 @@ pub fn sources_json(texts: &[String]) -> Result<Vec<serde_json::Value>> {
 pub fn read_object(path: &str, what: &str) -> Result<serde_json::Map<String, serde_json::Value>> {
     match read_json(path)? {
         serde_json::Value::Object(o) => Ok(o),
-        _ => Err(BaakError::invalid(format!("{what} deve ser um objeto JSON")).at("from-json").into()),
+        _ => Err(BaakError::invalid(format!("{what} deve ser um objeto JSON"))
+            .at("from-json")
+            .into()),
     }
 }
 
 /// Sets `key` when the option was given.
-pub fn put<T: serde::Serialize>(o: &mut serde_json::Map<String, serde_json::Value>, key: &str, value: Option<T>) {
+pub fn put<T: serde::Serialize>(
+    o: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    value: Option<T>,
+) {
     if let Some(v) = value {
         o.insert(key.into(), serde_json::json!(v));
     }
 }
 
 /// Appends `values` to the list at `key` (created when absent), keeping what the file had.
-pub fn extend(o: &mut serde_json::Map<String, serde_json::Value>, key: &str, values: Vec<serde_json::Value>) {
+pub fn extend(
+    o: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    values: Vec<serde_json::Value>,
+) {
     if values.is_empty() {
         return;
     }
@@ -320,7 +344,9 @@ pub fn extend(o: &mut serde_json::Map<String, serde_json::Value>, key: &str, val
 }
 
 /// An engine type out of the JSON the options built, a malformed field being an usage error.
-pub fn typed<T: serde::de::DeserializeOwned>(o: serde_json::Map<String, serde_json::Value>) -> Result<T> {
+pub fn typed<T: serde::de::DeserializeOwned>(
+    o: serde_json::Map<String, serde_json::Value>,
+) -> Result<T> {
     serde_json::from_value(serde_json::Value::Object(o))
         .map_err(|e| BaakError::invalid(e.to_string()).into())
 }

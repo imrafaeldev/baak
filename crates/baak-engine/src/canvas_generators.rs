@@ -128,6 +128,7 @@ fn result_label(r: HistoryKind) -> &'static str {
         HistoryKind::Invalid => "invalido",
         HistoryKind::Created => "criado",
         HistoryKind::Distinct => "distinto",
+        HistoryKind::Bounded => "delimitado",
     }
 }
 
@@ -282,8 +283,8 @@ fn generate_nodes(env: &Env, p: &Map<String, Value>, pref: &str) -> Result<(Valu
         ]));
         cards.push(json!({"titulo": cut(&n.title, 200), "texto": cut(&n.summary, 2000), "no": n.id, "rotulo": truncate_chars(&n.kind, 60)}));
     }
-    let table = json!({"id": format!("{pref}-tabela"), "tipo": "tabela", "colunas": ["Título", "Tipo", "Resumo", "Status"],
-        "linhas": rows.iter().take(100).collect::<Vec<_>>(), "legenda": "Recorte do grafo no momento da geração; o bloco 'grafo' abaixo é vivo."});
+    let table = json!({"id": format!("{pref}-tabela"), "tipo": "tabela", "colunas": [baak_core::locale::l("Título", "Title"), "Tipo", "Resumo", "Status"],
+        "linhas": rows.iter().take(100).collect::<Vec<_>>(), "legenda": baak_core::locale::l("Recorte do grafo no momento da geração; o bloco 'grafo' abaixo é vivo.", "Graph slice at generation time; the 'grafo' block below is live.")});
     let graph =
         json!({"id": format!("{pref}-grafo"), "tipo": "grafo", "nos": ids, "profundidade": 0});
     let mut blocks = vec![table, graph];
@@ -544,8 +545,8 @@ fn generate_data(env: &Env, p: &Map<String, Value>, pref: &str) -> Result<(Value
         Some(other) => {
             return Err(bad(
                 "grafico",
-                format!("invalid chart: {}", show(other)),
-                "Use 'barras', 'linhas' or 'nenhum' (table only)",
+                baak_core::lf!("gráfico inválido: {}", "invalid chart: {}", show(other)),
+                baak_core::locale::l("Use 'barras', 'linhas' ou 'nenhum' (só tabela)", "Use 'barras', 'linhas' or 'nenhum' (table only)"),
             ));
         }
     };
@@ -765,7 +766,7 @@ fn generate_timeline(
             at: time::format(n.cycle.created_at),
             kind: 0,
             id: &n.id,
-            label: format!("Criação: {}", n.title),
+            label: baak_core::lf!("Criação: {}", "Creation: {}", n.title),
             detail: format!(
                 "{}{}",
                 n.id,
@@ -787,13 +788,13 @@ fn generate_timeline(
                 detail.push_str(&format!(" · {note}"));
             }
             if let Some(s) = h.session.as_deref().filter(|x| !x.is_empty()) {
-                detail.push_str(&format!(" · sessão {s}"));
+                detail.push_str(&baak_core::lf!(" · sessão {s}", " · session {s}"));
             }
             events.push(Event {
                 at: time::format(h.at),
                 kind: 1,
                 id: &n.id,
-                label: format!("Revalidação ({}): {}", result_label(h.result), n.title),
+                label: baak_core::lf!("Revalidação ({}): {}", "Revalidation ({}): {}", result_label(h.result), n.title),
                 detail,
                 node: n,
             });
@@ -841,7 +842,7 @@ fn generate_timeline(
         .map(|(i, e)| {
             let when = format!("{} UTC", e.at.replace('T', " ").trim_end_matches('Z'));
             let obsolete = if env.status(&e.node.cycle) == Status::Obsolete {
-                " · nó obsoleto"
+                baak_core::locale::l(" · nó obsoleto", " · obsolete node")
             } else {
                 ""
             };
@@ -948,7 +949,7 @@ fn hollow(v: &Value, path: &str, key: &str, script: bool, pattern: Option<&Value
                     && (k == "x" || k == "y")
                     && is_number(x)
                 {
-                    marker(&c, &x.to_string(), "valor numérico")
+                    marker(&c, &x.to_string(), baak_core::locale::l("valor numérico", "numeric value"))
                 } else {
                     hollow(x, &c, k, script, pattern)
                 };
@@ -971,7 +972,7 @@ fn hollow(v: &Value, path: &str, key: &str, script: bool, pattern: Option<&Value
                     path,
                     s,
                     if key == "codigo" {
-                        "trecho de código"
+                        baak_core::locale::l("trecho de código", "code excerpt")
                     } else {
                         "texto"
                     },
@@ -979,7 +980,7 @@ fn hollow(v: &Value, path: &str, key: &str, script: bool, pattern: Option<&Value
             }
         }
         Value::Number(n) if CONTENT_NUMBERS.contains(&key) => {
-            marker(path, &n.to_string(), "valor numérico")
+            marker(path, &n.to_string(), baak_core::locale::l("valor numérico", "numeric value"))
         }
         other => other.clone(),
     }

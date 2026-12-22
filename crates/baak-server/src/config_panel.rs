@@ -111,9 +111,9 @@ pub async fn bind(adapters: Arc<Adapters>, options: PanelOptions) -> Result<Boun
         other => {
             return Err(harness_error(
                 "ESCUTA_RECUSADA",
-                format!("o painel de configuração não escuta em {other}"),
+                baak_core::lf!("o painel de configuração não escuta em {other}", "the configuration panel does not listen on {other}"),
                 "host",
-                "Só endereços loopback (127.0.0.1); o visualizador de leitura é outro servidor",
+                baak_core::locale::l("Só endereços loopback (127.0.0.1); o visualizador de leitura é outro servidor", "Only loopback addresses (127.0.0.1); the read viewer is another server"),
             ));
         }
     };
@@ -122,7 +122,7 @@ pub async fn bind(adapters: Arc<Adapters>, options: PanelOptions) -> Result<Boun
         .map_err(|e| {
             harness_error(
                 "PAINEL_INDISPONIVEL",
-                format!("não foi possível escutar: {e}"),
+                baak_core::lf!("não foi possível escutar: {e}", "could not listen: {e}"),
                 "porta",
                 "",
             )
@@ -283,7 +283,7 @@ fn guard(state: &PanelState, request: &Request, write: bool) -> Option<Response>
         return Some(refuse(
             StatusCode::FORBIDDEN,
             "HOST_RECUSADO",
-            "cabeçalho Host inesperado",
+            baak_core::locale::l("cabeçalho Host inesperado", "unexpected Host header"),
         ));
     }
     let cookie_token = header_text(headers, "cookie").and_then(|cookies| {
@@ -302,7 +302,7 @@ fn guard(state: &PanelState, request: &Request, write: bool) -> Option<Response>
         return Some(refuse(
             StatusCode::FORBIDDEN,
             "SESSAO_INVALIDA",
-            "sessão local inválida: abra o painel por 'baak config abrir'",
+            baak_core::locale::l("sessão local inválida: abra o painel por 'baak config abrir'", "invalid local session: open the panel with 'baak config abrir'"),
         ));
     }
     if write {
@@ -363,7 +363,7 @@ fn setup_database(state: &PanelState, body: &serde_json::Map<String, Value>) -> 
 fn setup_connection_error(error: baak_store::StoreError) -> Response {
     let message = match error {
         baak_store::StoreError::Connection(message) => message,
-        _ => "não foi possível testar a conexão; confira endereço, credenciais, TLS e rede",
+        _ => baak_core::locale::l("não foi possível testar a conexão; confira endereço, credenciais, TLS e rede", "could not test the connection; check the address, credentials, TLS and network"),
     };
     refuse(StatusCode::UNPROCESSABLE_ENTITY, "CONEXAO_FALHOU", message)
 }
@@ -381,7 +381,7 @@ async fn handle(State(state): State<Arc<PanelState>>, request: Request) -> Respo
             refuse(
                 StatusCode::METHOD_NOT_ALLOWED,
                 "METODO_RECUSADO",
-                "sem CORS: o painel só atende a própria origem",
+                baak_core::locale::l("sem CORS: o painel só atende a própria origem", "no CORS: the panel only serves its own origin"),
             )
         });
     }
@@ -478,7 +478,7 @@ async fn handle(State(state): State<Arc<PanelState>>, request: Request) -> Respo
                     }),
                     head_only,
                 ),
-                _ => refuse(StatusCode::INTERNAL_SERVER_ERROR, "SETUP_INDISPONIVEL", "não foi possível ler a configuração"),
+                _ => refuse(StatusCode::INTERNAL_SERVER_ERROR, "SETUP_INDISPONIVEL", baak_core::locale::l("não foi possível ler a configuração", "could not read the configuration")),
             }
         }
         _ => refuse(StatusCode::NOT_FOUND, "NAO_ENCONTRADO", "rota inexistente"),
@@ -522,12 +522,12 @@ async fn post(state: Arc<PanelState>, request: Request, path: &str) -> Response 
                 state.bootstrap_done.notify_one();
                 json_response(StatusCode::OK, &json!({"concluido": true}), false)
             }
-            _ => refuse(StatusCode::CONFLICT, "SETUP_PENDENTE", "conclua a configuração antes de continuar"),
+            _ => refuse(StatusCode::CONFLICT, "SETUP_PENDENTE", baak_core::locale::l("conclua a configuração antes de continuar", "finish the configuration before continuing")),
         };
     }
     if path == "/api/setup/testar" {
         let Some((url, token)) = setup_database(&state, &body) else {
-            return refuse(StatusCode::BAD_REQUEST, "URL_INVALIDA", "informe uma URL compatível com o tipo de banco");
+            return refuse(StatusCode::BAD_REQUEST, "URL_INVALIDA", baak_core::locale::l("informe uma URL compatível com o tipo de banco", "give a URL compatible with the database type"));
         };
         let options = baak_store::OpenOptions {
             auth_token: token,
@@ -561,15 +561,15 @@ async fn post(state: Arc<PanelState>, request: Request, path: &str) -> Response 
         }).await {
             Some(Ok(())) => json_response(StatusCode::OK, &json!({"concluido": true}), false),
             Some(Err(e)) => json_response(StatusCode::UNPROCESSABLE_ENTITY, &legacy_error(&e), false),
-            None => refuse(StatusCode::INTERNAL_SERVER_ERROR, "ERRO_INTERNO", "falha ao finalizar configuração"),
+            None => refuse(StatusCode::INTERNAL_SERVER_ERROR, "ERRO_INTERNO", baak_core::locale::l("falha ao finalizar configuração", "failed to finish the configuration")),
         };
     }
     if path == "/api/setup/concluir" {
         let Some((url, token)) = setup_database(&state, &body) else {
-            return refuse(StatusCode::BAD_REQUEST, "URL_INVALIDA", "informe uma URL compatível com o tipo de banco");
+            return refuse(StatusCode::BAD_REQUEST, "URL_INVALIDA", baak_core::locale::l("informe uma URL compatível com o tipo de banco", "give a URL compatible with the database type"));
         };
         let Some(revision) = body.get("revisao").and_then(Value::as_u64) else {
-            return refuse(StatusCode::BAD_REQUEST, "REVISAO_AUSENTE", "recarregue a configuração");
+            return refuse(StatusCode::BAD_REQUEST, "REVISAO_AUSENTE", baak_core::locale::l("recarregue a configuração", "reload the configuration"));
         };
         let Some(profile_revision) = body.get("revisaoPerfis").and_then(Value::as_i64) else {
             return refuse(StatusCode::BAD_REQUEST, "REVISAO_AUSENTE", "recarregue os perfis");
@@ -594,7 +594,7 @@ async fn post(state: Arc<PanelState>, request: Request, path: &str) -> Response 
             Some(Ok(())) => json_response(StatusCode::OK, &json!({"salvo": true, "reinicie": true}), false),
             Some(Err(e)) if e.code == "CONFIG_CONFLITANTE" => json_response(StatusCode::CONFLICT, &legacy_error(&e), false),
             Some(Err(e)) => json_response(StatusCode::UNPROCESSABLE_ENTITY, &legacy_error(&e), false),
-            None => refuse(StatusCode::INTERNAL_SERVER_ERROR, "ERRO_INTERNO", "falha ao salvar configuração"),
+            None => refuse(StatusCode::INTERNAL_SERVER_ERROR, "ERRO_INTERNO", baak_core::locale::l("falha ao salvar configuração", "failed to save the configuration")),
         };
     }
     let name = path.strip_prefix("/api/").unwrap_or(path).to_string();

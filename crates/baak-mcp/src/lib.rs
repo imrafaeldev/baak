@@ -147,41 +147,100 @@ pub fn tools() -> Vec<Value> {
     ))
 }
 
-fn tools_for(locale: baak_core::locale::Locale) -> Vec<Value> {
-    let mut listed = tools::all();
-    if locale == baak_core::locale::Locale::Portuguese {
-        let descriptions = [
-            (
-                "baak_projects",
-                "Projetos e padrão da sessão. linkedOnly retorna nomes e revisões do projeto padrão e de projetos relacionados autorizados.",
-            ),
-            (
-                "baak_context",
-                "Fatos e relações ativos, alertas de quarentena e lacunas. Informe query, files (confere hashes), task ou group. Reutilize etag com ifNoneMatch. Em delta, as duas chamadas usam índices anteriores começando em zero. also só lê projetos autorizados por query ou group. adaptive usa avaliações.",
-            ),
-            (
-                "baak_record",
-                "Lote atômico, tudo ou nada: valida todas as operações e grava uma vez, ou retorna TODOS os erros com o caminho (operations[3].sources[0]). ops aceita create_node (com ref opcional '$name'), update_node, link, revalidate e os campos das ferramentas individuais; ids aceitam referências '$name'. Até 100 operações. Um nó criado precisa terminar o lote com uma relação ou trazer isolatedAllowed (o motivo). Cada operação pode definir task, note e secretConfirmed próprios (que vale só para ela). simulate valida sem gravar.",
-            ),
-            (
-                "baak_nothing_to_record",
-                "Declara que esta sessão não deixou conhecimento novo (o grafo não muda). 'reason' é obrigatório (até 280 caracteres).",
-            ),
-        ];
-        for item in &mut listed {
-            let Some(name) = item.get("name").and_then(Value::as_str).map(str::to_owned) else {
-                continue;
-            };
-            if let Some((_, description)) = descriptions.iter().find(|(tool, _)| *tool == name) {
-                item["description"] = Value::String((*description).to_string());
+/// Descriptions of the tools and their parameters in both languages, keyed by the text in the tool definition
+/// (`descriptions.tsv`: source, Portuguese, English). Names, schemas and enums never change.
+static DESCRIPTIONS: std::sync::LazyLock<std::collections::HashMap<&'static str, (&'static str, &'static str)>> =
+    std::sync::LazyLock::new(|| {
+        include_str!("descriptions.tsv")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .filter_map(|line| {
+                let mut parts = line.splitn(3, '\t');
+                Some((parts.next()?, (parts.next()?, parts.next()?)))
+            })
+            .collect()
+    });
+
+fn localize_descriptions(value: &mut Value, locale: baak_core::locale::Locale) {
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::String(text)) = map.get_mut("description")
+                && let Some((pt, en)) = DESCRIPTIONS.get(text.as_str())
+            {
+                *text = if locale == baak_core::locale::Locale::English { en } else { pt }.to_string();
             }
-            if name == "baak_context" {
-                item["inputSchema"]["properties"]["group"]["description"] =
-                    Value::String("domínio/tag ou grupo de health".into());
+            for (key, child) in map.iter_mut() {
+                if key != "description" {
+                    localize_descriptions(child, locale);
+                }
             }
         }
+        Value::Array(items) => items.iter_mut().for_each(|child| localize_descriptions(child, locale)),
+        _ => {}
+    }
+}
+
+fn tools_for(locale: baak_core::locale::Locale) -> Vec<Value> {
+    let mut listed = tools::all();
+    for item in &mut listed {
+        localize_descriptions(item, locale);
     }
     listed
+}
+
+#[cfg(test)]
+mod description_tests {
+    use super::*;
+
+    fn descriptions(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::String(text)) = map.get("description") {
+                    out.push(text.clone());
+                }
+                map.iter().filter(|(k, _)| *k != "description").for_each(|(_, v)| descriptions(v, out));
+            }
+            Value::Array(items) => items.iter().for_each(|v| descriptions(v, out)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn every_description_has_both_languages() {
+        let mut texts = Vec::new();
+        tools::all().iter().for_each(|tool| descriptions(tool, &mut texts));
+        let missing: Vec<&String> = texts.iter().filter(|t| !DESCRIPTIONS.contains_key(t.as_str())).collect();
+        assert!(missing.is_empty(), "descriptions without a translation in descriptions.tsv: {missing:?}");
+    }
+
+    #[test]
+    fn only_descriptions_change_with_the_language() {
+        use baak_core::locale::Locale;
+        let strip = |mut tools: Vec<Value>| {
+            fn drop(value: &mut Value) {
+                match value {
+                    Value::Object(map) => {
+                        map.remove("description");
+                        map.values_mut().for_each(drop);
+                    }
+                    Value::Array(items) => items.iter_mut().for_each(drop),
+                    _ => {}
+                }
+            }
+            tools.iter_mut().for_each(drop);
+            tools
+        };
+        let (pt, en) = (tools_for(Locale::Portuguese), tools_for(Locale::English));
+        assert_eq!(strip(pt.clone()), strip(en.clone()));
+        let find = |tools: &[Value], name: &str| {
+            tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string()
+        };
+        assert!(find(&pt, "baak_record").starts_with("Lote atômico"));
+        assert!(find(&en, "baak_record").starts_with("Atomic batch"));
+        assert!(find(&en, "canvas_create").starts_with("Creates a canvas"));
+        assert!(find(&pt, "baak_extract").starts_with("Roda a extração"));
+        assert!(find(&en, "baak_extract").starts_with("Runs the structural extraction"));
+    }
 }
 
 pub(crate) fn arg<T: DeserializeOwned>(args: &Value, key: &str) -> Result<Option<T>, BaakError> {
@@ -325,7 +384,7 @@ impl Server {
 
     /// `baak_projects`: every project with its counts, and the default of this session (what
     /// applies when a tool gets no `project`).
-    pub(crate) async fn projects_overview(&self, linked_only:bool) -> Result<Value, BaakError> {
+    pub(crate) async fn projects_overview(&self, linked_only: bool) -> Result<Value, BaakError> {
         let default = self.default_project().await?;
         let store = self.baak.store();
         let mut projects = Vec::new();
@@ -497,7 +556,10 @@ impl Server {
                 let args = params.get("arguments").cloned().unwrap_or(json!({}));
                 let (payload, is_error) = match self.call(&name, &args).await {
                     Ok(v) => (v, false),
-                    Err(v) => (v, true),
+                    Err(mut v) => {
+                        baak_core::messages::localize(&mut v);
+                        (v, true)
+                    }
                 };
                 Ok(json!({
                     "content": [{"type": "text", "text": serde_json::to_string(&payload).unwrap_or_default()}],

@@ -426,7 +426,7 @@ pub fn extract(repo_dir: &Path, options: &ExtractorOptions, cache: &mut Cache) -
                     file: rel.clone(),
                     line,
                     snippet: scanned.snippet(line, 120),
-                    reason: format!("tópico de {origin} vem de uma expressão não resolvida"),
+                    reason: baak_core::lf!("tópico de {origin} vem de uma expressão não resolvida", "topic of {origin} comes from an unresolved expression"),
                 }),
             }
         };

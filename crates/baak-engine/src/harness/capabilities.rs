@@ -255,8 +255,8 @@ fn claude(env: &HarnessEnv) -> Capabilities {
         location: "commands/baak/<nome>.md".into(),
     };
     c.limitations = strings(&[
-        "O provedor é sempre Anthropic (Bedrock/Vertex são escolhidos pelo ambiente, não por agente)",
-        "Não há catálogo local: a existência do modelo e o suporte a cada esforço não são verificáveis antes da execução",
+        baak_core::locale::l("O provedor é sempre Anthropic (Bedrock/Vertex são escolhidos pelo ambiente, não por agente)", "The provider is always Anthropic (Bedrock/Vertex are chosen by the environment, not per agent)"),
+        baak_core::locale::l("Não há catálogo local: a existência do modelo e o suporte a cada esforço não são verificáveis antes da execução", "There is no local catalog: the existence of the model and the support for each effort cannot be checked before running"),
     ]);
     c
 }
@@ -329,7 +329,7 @@ fn codex(env: &HarnessEnv) -> Capabilities {
             .collect();
     let openai = if models.is_empty() {
         c.warnings.push(
-            "catálogo do Codex indisponível (models_cache.json): informe o id do modelo".into(),
+            baak_core::locale::l("catálogo do Codex indisponível (models_cache.json): informe o id do modelo", "Codex catalog unavailable (models_cache.json): give the model id").into(),
         );
         ProviderCaps {
             id: "openai".into(),
@@ -379,8 +379,8 @@ fn codex(env: &HarnessEnv) -> Capabilities {
         location: "skills/baak-<nome>/SKILL.md".into(),
     };
     c.limitations = strings(&[
-        "Codex não tem comandos '/' personalizados: os fluxos são skills invocadas com $baak:<nome>",
-        "A skill não troca o modelo da sessão principal: o perfil do orquestrador vale quando ele é delegado ou quando a sessão é aberta com esse modelo",
+        baak_core::locale::l("Codex não tem comandos '/' personalizados: os fluxos são skills invocadas com $baak:<nome>", "Codex has no custom '/' commands: the flows are skills invoked with $baak:<name>"),
+        baak_core::locale::l("A skill não troca o modelo da sessão principal: o perfil do orquestrador vale quando ele é delegado ou quando a sessão é aberta com esse modelo", "The skill does not change the model of the main session: the orchestrator profile applies when it is delegated or when the session is opened with that model"),
     ]);
     c
 }
@@ -469,7 +469,7 @@ fn opencode(env: &HarnessEnv, directory: &Path) -> Capabilities {
     };
     if providers.is_empty() {
         c.warnings.push(
-            "catálogo do OpenCode indisponível: informe provedor e modelo; variantes não são verificáveis, então deixe o esforço em branco".into(),
+            baak_core::locale::l("catálogo do OpenCode indisponível: informe provedor e modelo; variantes não são verificáveis, então deixe o esforço em branco", "OpenCode catalog unavailable: give the provider and the model; variants cannot be checked, so leave the effort blank").into(),
         );
     } else {
         c.providers = providers
@@ -497,9 +497,9 @@ fn opencode(env: &HarnessEnv, directory: &Path) -> Capabilities {
         location: "commands/baak:<nome>.md".into(),
     };
     c.limitations = strings(&[
-        "Na 2.4.2 o subagente não aplica a variante do agente: o baak manda o orquestrador passá-la no parâmetro model",
-        "'opencode run' não executa comandos /: use-os na interface (ou pela API)",
-        "Depois de aplicar, recarregue o serviço ('opencode reload')",
+        baak_core::locale::l("Na 2.4.2 o subagente não aplica a variante do agente: o baak manda o orquestrador passá-la no parâmetro model", "In 2.4.2 the subagent does not apply the agent's variant: baak tells the orchestrator to pass it in the model parameter"),
+        baak_core::locale::l("'opencode run' não executa comandos /: use-os na interface (ou pela API)", "'opencode run' does not run / commands: use them in the interface (or through the API)"),
+        baak_core::locale::l("Depois de aplicar, recarregue o serviço ('opencode reload')", "After applying, reload the service ('opencode reload')"),
     ]);
     c
 }
@@ -603,16 +603,16 @@ pub fn validate_role(
     }
     let Some(info) = cap.providers.iter().find(|p| &p.id == provider) else {
         if cap.free_input_overall == Some(true) {
-            warnings.push(format!(
-                "{path}: provedor e modelo não verificados (catálogo indisponível)"
+            warnings.push(baak_core::lf!(
+                "{path}: provedor e modelo não verificados (catálogo indisponível)", "{path}: provider and model not checked (catalog unavailable)"
             ));
             if !effort.is_empty() {
                 add(
                     &mut problems,
                     "ESFORCO_NAO_VERIFICAVEL",
                     "esforco",
-                    "sem catálogo não dá para confirmar a variante".into(),
-                    "Deixe o esforço em branco ou restaure o catálogo do harness",
+                    baak_core::locale::l("sem catálogo não dá para confirmar a variante", "without a catalog the variant cannot be confirmed").into(),
+                    baak_core::locale::l("Deixe o esforço em branco ou restaure o catálogo do harness", "Leave the effort blank or restore the harness catalog"),
                 );
             }
             return (problems, warnings);
@@ -622,8 +622,8 @@ pub fn validate_role(
             &mut problems,
             "PROVEDOR_NAO_SUPORTADO",
             "provedor",
-            format!("{} não tem o provedor {provider:?} habilitado", cap.harness),
-            &format!("Disponíveis: {}", known.join(", ")),
+            baak_core::lf!("{} não tem o provedor {provider:?} habilitado", "{} does not have the provider {provider:?} enabled", cap.harness),
+            &baak_core::lf!("Disponíveis: {}", "Available: {}", known.join(", ")),
         );
         return (problems, warnings);
     };
@@ -634,8 +634,8 @@ pub fn validate_role(
                 &mut problems,
                 "MODELO_NAO_SUPORTADO",
                 "modelo",
-                format!(
-                    "{provider} não oferece o modelo {model:?} neste {}",
+                baak_core::lf!(
+                    "{provider} não oferece o modelo {model:?} neste {}", "{provider} does not offer the model {model:?} in this {}",
                     cap.harness
                 ),
                 "Escolha um modelo do catálogo (baak config capacidades)",
@@ -650,16 +650,16 @@ pub fn validate_role(
                 &mut problems,
                 "MODELO_NAO_SUPORTADO",
                 "modelo",
-                format!("{model:?} não é um apelido nem um id válido de {provider}"),
-                &format!(
-                    "Use um apelido ({}) ou um id no padrão {pattern}",
+                baak_core::lf!("{model:?} não é um apelido nem um id válido de {provider}", "{model:?} is neither an alias nor a valid id of {provider}"),
+                &baak_core::lf!(
+                    "Use um apelido ({}) ou um id no padrão {pattern}", "Use an alias ({}) or an id in the {pattern} pattern",
                     aliases.join(", ")
                 ),
             );
             return (problems, warnings);
         }
-        warnings.push(format!(
-            "{path}: o modelo {model} foi informado à mão; a disponibilidade só se confirma na execução"
+        warnings.push(baak_core::lf!(
+            "{path}: o modelo {model} foi informado à mão; a disponibilidade só se confirma na execução", "{path}: the model {model} was typed by hand; its availability is only confirmed when it runs"
         ));
     }
     let accepted: &[String] = found.map_or(&info.efforts, |m| &m.efforts);
@@ -673,7 +673,7 @@ pub fn validate_role(
             &mut problems,
             "ESFORCO_NAO_SUPORTADO",
             "esforco",
-            format!("{model} não aceita o esforço {effort:?} no {}", cap.harness),
+            baak_core::lf!("{model} não aceita o esforço {effort:?} no {}", "{model} does not accept the effort {effort:?} in {}", cap.harness),
             &format!("Aceitos: {list}"),
         );
     } else if effort.is_empty()
@@ -684,7 +684,7 @@ pub fn validate_role(
             &mut problems,
             "ESFORCO_AUSENTE",
             "esforco",
-            format!("escolha o esforço de {model}"),
+            baak_core::lf!("escolha o esforço de {model}", "pick the effort of {model}"),
             &format!("Aceitos: {}", m.efforts.join(", ")),
         );
     }

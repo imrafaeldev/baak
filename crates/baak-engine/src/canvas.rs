@@ -1183,8 +1183,8 @@ impl Baak {
         let doc = self.canvas(project, id).await?;
         let dd = doc.get("documentacao").cloned().unwrap_or(Value::Null);
         if dd.get("papel").and_then(Value::as_str) != Some("indice") {
-            let hint = format!(
-                "Use o id do índice da coleção{}",
+            let hint = baak_core::lf!(
+                "Use o id do índice da coleção{}", "Use the id of the collection index{}",
                 dd.get("indice")
                     .and_then(Value::as_str)
                     .map(|i| format!(" ({i})"))
@@ -1314,10 +1314,10 @@ impl Baak {
         for t in canvas_dsl::deep::CHECKS {
             let state = checks.get(t).copied().unwrap_or("nao-executada");
             if state != "aprovada" {
-                missing.push(format!(
-                    "verificação {t} {}",
+                missing.push(baak_core::lf!(
+                    "verificação {t} {}", "verification {t} {}",
                     if state == "nao-executada" {
-                        "não executada"
+                        baak_core::locale::l("não executada", "not run")
                     } else {
                         state
                     }
@@ -1341,7 +1341,7 @@ impl Baak {
                 p["nivel"].as_u64().unwrap_or(0),
             );
             let Some(page) = self.stored_canvas(project, cid).await? else {
-                missing.push(format!("página {pid} não existe (canvas {cid})"));
+                missing.push(baak_core::lf!("página {pid} não existe (canvas {cid})", "page {pid} does not exist (canvas {cid})"));
                 continue;
             };
             let pd = &page["documentacao"];
@@ -1349,12 +1349,12 @@ impl Baak {
                 || pd["indice"].as_str() != Some(doc_id)
                 || pd["pagina"].as_str() != Some(pid)
             {
-                missing.push(format!(
-                    "o canvas {cid} não aponta para este índice como página {pid}"
+                missing.push(baak_core::lf!(
+                    "o canvas {cid} não aponta para este índice como página {pid}", "canvas {cid} does not point to this index as page {pid}"
                 ));
             } else if pd["nivel"].as_u64() != Some(level) {
-                missing.push(format!(
-                    "a página {pid} tem nível {} e o plano diz {level}",
+                missing.push(baak_core::lf!(
+                    "a página {pid} tem nível {} e o plano diz {level}", "page {pid} has level {} and the plan says {level}",
                     pd["nivel"]
                 ));
             } else {
@@ -1364,7 +1364,7 @@ impl Baak {
         for (n, name) in [
             (1, "N1 fundamentos"),
             (2, "N2 funcionamento"),
-            (3, "N3 implementação"),
+            (3, baak_core::locale::l("N3 implementação", "N3 implementation")),
         ] {
             if !levels.contains(&n) {
                 missing.push(format!("nenhuma página {name}"));

@@ -121,6 +121,8 @@ try {
     await page.goto(projectUrl + `graph?tipos=concept&sel=${encodeURIComponent(LEGACY)}&layout=concentrico`);
     const sidebar = page.locator(".grafo-lateral");
     await sidebar.waitFor();
+    // Explicações aparece quando os canvases do projeto chegam, depois da lateral
+    await sidebar.locator(".grupo-lateral > h2", { hasText: "Explicações" }).waitFor();
     assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Recorte", "Explicações", "Aparência"]);
     await sidebar.getByText(/^1 filtro ativo · \d+ de 4 nós na visão$/).waitFor();
     // seleção fora do recorte é explicada no palco
@@ -349,7 +351,7 @@ try {
     // suspeita por vizinho: o dependente aponta a origem que mudou, sem dizer que a própria fonte mudou
     await page.goto(trustUrl + "graph?sel=concept:dependente");
     await facts.getByText("suspeito: algo mudou desde a validação").waitFor();
-    assert.deepEqual(await facts.locator("dt").allTextContents(), ["Validade", "Confiança", "Fonte", "Última revisão", "Próxima revisão"]);
+    assert.deepEqual(await facts.locator("dt").allTextContents(), ["Validade", "Período", "Confiança", "Fonte", "Última revisão", "Próxima revisão"]);
     const reasons = facts.getByRole("list", { name: "Motivos da suspeita" });
     assert.deepEqual(await reasons.locator(".motivo-tipo").allTextContents(), ["Vizinho mudou:"]);
     await reasons.getByText("(a fonte dele mudou)").waitFor();

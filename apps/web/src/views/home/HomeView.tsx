@@ -1,14 +1,17 @@
-// Tela Início (inicio.html do viewer): atividade recente do projeto a partir de `GET /api/projects/{p}/home`.
+// Tela Início (inicio.html do viewer): retomada do trabalho pela Change em destaque (`GET /changes` e, só para ela,
+// `GET /changes/{id}/next`) e atividade recente do projeto (`GET /api/projects/{p}/home`). As duas carregam e falham
+// de forma independente; o Início só orienta, nunca executa transições.
 import type { ReactNode } from "react";
-import type { HomeData, Project } from "../../api";
+import { api, type ChangeIndexEntry, type ChangeReview, type ChangeReviewItem, type HomeData, type Project } from "../../api";
 import { BarsChart } from "../../components/Charts";
 import { Icon } from "../../components/Icon";
 import { Async, Notice, ScreenHeader } from "../../components/ui";
-import { useApi } from "../../data";
+import { useApi, useQuery } from "../../data";
 import { clock, fmt, localDay, localZone, natureLabel, T, when } from "../../i18n";
-import { adminHref, href, lastTrail, legacyHref } from "../../router";
+import { adminHref, href, lastTrail, legacyHref, useActiveWork } from "../../router";
 import { DaysChart } from "./DaysChart";
-import { dayName, groupByDay, variation, verbs, type Recent } from "./model";
+import { useConnection } from "../../offline";
+import { dayName, groupByDay, guidance, lastChange, percent, pickResume, variation, verbs, type Recent } from "./model";
 import "../../styles/home.css";
 
 const H = T.home;
@@ -36,6 +39,8 @@ export function HomeView({ project }: { project: string }) {
           </>
         }
       />
+      <ResumeWork key={project} project={project} />
+      <ReviewAfterChanges project={project} />
       <Async of={home} loading={H.loading}>
         {(d) => <Dashboard project={project} data={d} summary={summary} />}
       </Async>
@@ -143,6 +148,75 @@ function Start({ project, summary, empty }: { project: string; summary?: Project
   );
 }
 
+// ------------------------------------------------------------------ revisão depois das Changes (changes#revisao-apos-conclusao)
+
+const REVIEW_SHOWN = 5;
+
+function reviewHref(project: string, i: ChangeReviewItem): string {
+  if (i.tipo === "no") return href(project, "graph", undefined, { sel: i.id });
+  if (i.tipo === "canvas") return href(project, "canvas", i.id);
+  if (i.tipo === "requisito") {
+    const [cap, req] = i.id.split("#");
+    return href(project, "specs", cap, { req });
+  }
+  return href(project, "changes", i.change ?? "");
+}
+
+function reviewReason(i: ChangeReviewItem): string {
+  if (i.tipo === "evidencia") return H.reviewEvidence(i.change ?? "", i.arquivo ?? "");
+  if (i.motivo === "fonte") return H.reviewSource(i.arquivo ?? "");
+  return H.reviewCites((i.nos ?? []).join(", "));
+}
+
+/** O que as Changes concluídas deixaram para revisar; carrega e falha à parte, e some quando não há nada. */
+function ReviewAfterChanges({ project }: { project: string }) {
+  const reviews = useApi("pendingChanges", project);
+  if (reviews.error) {
+    return (
+      <p className="in-revisar-falha muted" role="status">
+        {H.reviewFailed}
+      </p>
+    );
+  }
+  if (!reviews.data?.length) return null;
+  return (
+    <section className="in-cartao in-revisar" aria-labelledby="in-revisar-t" data-changes={reviews.data.length}>
+      <h2 id="in-revisar-t">
+        <Icon name="alerta" />
+        {H.reviewAfter}
+      </h2>
+      <p className="muted">{H.reviewAfterHint}</p>
+      {reviews.data.map((r) => (
+        <ReviewGroup key={r.change} project={project} review={r} />
+      ))}
+      <a className="in-ver-todas" href={href(project, "pending")}>
+        {H.reviewOpenAll}
+      </a>
+    </section>
+  );
+}
+
+function ReviewGroup({ project, review: r }: { project: string; review: ChangeReview }) {
+  const shown = r.items.slice(0, REVIEW_SHOWN);
+  return (
+    <div className="in-revisar-change" data-change={r.change}>
+      <h3>
+        <a href={href(project, "changes", r.change)}>{H.reviewOf(r.title ?? r.change)}</a>
+        {r.closed > 0 && <small className="muted"> · {H.reviewClosed(r.closed)}</small>}
+      </h3>
+      <ul>
+        {shown.map((i) => (
+          <li key={`${i.tipo}:${i.id}`} data-tipo={i.tipo} data-id={i.id}>
+            <span className="selo">{H.reviewKind[i.tipo] ?? i.tipo}</span> <a href={reviewHref(project, i)}>{i.titulo || i.id}</a>
+            <small className="muted"> — {reviewReason(i)}</small>
+          </li>
+        ))}
+      </ul>
+      {r.items.length > shown.length && <p className="muted">{H.reviewMore(r.items.length - shown.length)}</p>}
+    </div>
+  );
+}
+
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="in-cartao">
@@ -236,6 +310,180 @@ function Recents({ project, items, today }: { project: string; items: Recent[]; 
           </ul>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ retomada do trabalho
+
+/** A Change em destaque, sua situação e até duas outras abertas. Sem Changes abertas, não ocupa espaço. */
+function ResumeWork({ project }: { project: string }) {
+  const work = useActiveWork(project);
+  return work ? <ResumeInWork key={work.id} project={project} work={work.id} /> : <ResumeCard project={project} />;
+}
+
+/** Com Trabalho ativo: as Changes dele vêm do relatório que a barra já leu (mesmo cache, nenhuma leitura a mais). */
+function ResumeInWork({ project, work }: { project: string; work: string }) {
+  const report = useApi("task", project, work);
+  if (!report.data && !report.error) return null;
+  return <ResumeCard project={project} work={work} workChanges={report.data?.changes.map((c) => c.id) ?? []} />;
+}
+
+function ResumeCard({ project, work, workChanges }: { project: string; work?: string; workChanges?: string[] }) {
+  const list = useApi("changes", project);
+  if (!list.data) {
+    if (!list.error) return null;
+    return (
+      <div className="in-retomar-falha" role="status">
+        <p>{H.resumeLoadFailed}</p>
+        <button type="button" onClick={() => void list.reload()}>
+          {T.ui.retry}
+        </button>
+      </div>
+    );
+  }
+  const resume = pickResume(list.data, lastChange(project), workChanges);
+  if (!resume) return null;
+  const { featured: c, origin, others } = resume;
+  const open = href(project, "changes", c.id);
+  return (
+    <section className="in-cartao in-retomar" aria-labelledby="in-retomar-t" data-origem={origin}>
+      <h2 id="in-retomar-t">
+        <span className="in-retomar-rot">{H.resume}</span>
+        {H.resumeOrigin[origin]}
+      </h2>
+      <p className="in-retomar-dica muted">{origin === "work" && work ? H.resumeWorkHint(work) : origin === "visit" ? H.resumeVisitHint : H.resumeActivityHint}</p>
+      <div className="in-destaque" data-id={c.id}>
+        <p className="in-destaque-titulo">
+          <a href={open}>{c.title}</a>
+        </p>
+        {c.goal && <p className="in-destaque-objetivo">{c.goal}</p>}
+        <p className="in-destaque-meta">
+          <StateTag state={c.state} />
+          <span>{H.resumeRevision(c.revision)}</span>
+          {c.tasks.total > 0 && <TaskProgress done={c.tasks.done} total={c.tasks.total} />}
+        </p>
+        <Situation project={project} entry={c} reloadList={list.reload} />
+        <p className="in-destaque-acoes">
+          <a className="botao primario" href={open} aria-label={H.resumeOpenLabel(c.title)}>
+            {H.resumeOpen}
+          </a>
+        </p>
+      </div>
+      {others.length > 0 && (
+        <>
+          <h3 className="in-sub-h">{H.resumeOthers}</h3>
+          <ul className="in-outras">
+            {others.map((o) => (
+              <li key={o.id} data-id={o.id}>
+                <a href={href(project, "changes", o.id)}>{o.title}</a>
+                <StateTag state={o.state} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="in-retomar-links">
+        <a href={href(project, "changes")}>{H.resumeSeeAll(resume.open)}</a>
+        <a href={href(project, "roadmap")}>{H.resumeRoadmap}</a>
+      </p>
+    </section>
+  );
+}
+
+function StateTag({ state }: { state: string }) {
+  return (
+    <span className="selo in-estado" data-estado={state}>
+      <span className="in-ponto" aria-hidden="true" />
+      {H.resumeStates[state] ?? state}
+    </span>
+  );
+}
+
+function TaskProgress({ done, total }: { done: number; total: number }) {
+  return (
+    <span className="in-progresso" data-completo={done === total ? "1" : undefined}>
+      <progress max={total} value={done} aria-label={H.resumeTasksLabel(done, total)} />
+      <span>{H.resumeTasks(done, total)}</span>
+      <span className="in-pct">{percent(done, total)}%</span>
+    </span>
+  );
+}
+
+/**
+ * Situação da Change em destaque com os critérios do detalhe (`next`): bloqueio, depois pendências, por fim a ação
+ * disponível. Uma resposta de outra revisão ou estado, ou vinda do armazenamento local, não afirma prontidão.
+ */
+function Situation({ project, entry, reloadList }: { project: string; entry: ChangeIndexEntry; reloadList: () => Promise<void> }) {
+  const next = useQuery(["changeNext", project, entry.id], () => api.changeNext(project, entry.id));
+  const connection = useConnection();
+  const open = href(project, "changes", entry.id);
+  const retry = (
+    <button type="button" onClick={() => void next.reload()}>
+      {T.ui.retry}
+    </button>
+  );
+  let body: ReactNode;
+  if (!next.data) {
+    body = next.error ? (
+      <>
+        <p>{H.resumeUnavailable}</p>
+        {retry}
+      </>
+    ) : (
+      <p className="muted">{H.resumeChecking}</p>
+    );
+  } else if (connection.fromCache) {
+    body = (
+      <>
+        <p>{H.resumeSaved}</p>
+        {retry}
+      </>
+    );
+  } else {
+    const g = guidance(entry, next.data);
+    if (g.kind === "closed") return null;
+    body =
+      g.kind === "blocked" ? (
+        <>
+          <p>
+            <strong>{H.resumeBlocked(H.resumeCodes[g.code] ?? g.message)}</strong>
+            {g.items.length > 0 && <span className="in-itens">: {g.items.join(", ")}</span>}
+          </p>
+          <a href={open}>{H.resumeSeeBlock}</a>
+        </>
+      ) : g.kind === "pending" ? (
+        <>
+          <p>{H.resumePending}</p>
+          <ul>
+            {g.codes.map((code) => (
+              <li key={code}>{H.resumeCodes[code] ?? code}</li>
+            ))}
+          </ul>
+          <a href={open}>{H.resumeReviewPending}</a>
+        </>
+      ) : g.kind === "available" ? (
+        <>
+          <p>{H.resumeAvailable(H.resumeActions[g.action] ?? g.action)}</p>
+          <a href={open}>{H.resumeEvaluate}</a>
+        </>
+      ) : (
+        <>
+          <p>{H.resumeDiverged}</p>
+          <button type="button" onClick={() => void Promise.all([reloadList(), next.reload()])}>
+            {T.ui.retry}
+          </button>
+        </>
+      );
+    return (
+      <div className="in-situacao" data-situacao={g.kind} role="status" aria-label={H.resumeSituation}>
+        {body}
+      </div>
+    );
+  }
+  return (
+    <div className="in-situacao" data-situacao={next.data ? "salva" : next.error ? "falha" : "carregando"} role="status" aria-label={H.resumeSituation}>
+      {body}
     </div>
   );
 }

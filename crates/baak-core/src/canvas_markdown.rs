@@ -6,13 +6,15 @@
 //! data as a table with the unit, numbered steps), with the provenance of each item and a link to the
 //! viewer. The result never contains HTML: a `<` that would open a tag is escaped outside code.
 //!
-//! The text is canvas content, so the labels stay in Portuguese ("Elementos:", "Fontes", ...) as in the
-//! legacy converter; errors are English like the rest of the Rust API.
+//! The labels the converter writes ("Elementos:", "Fontes", ...) follow the export locale: `export` uses
+//! the current locale (Portuguese unless a caller scoped another), `export_in` takes it explicitly; authored content is never
+//! translated. Errors are English like the rest of the Rust API.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
+use crate::locale::{Locale, english, l};
 use crate::{BaakError, Result, canvas_dsl};
 
 pub const DEFAULT_BASE: &str = "http://127.0.0.1:8765/";
@@ -560,7 +562,32 @@ fn table_of(columns: &[Value], rows: &[Vec<Value>]) -> String {
 }
 
 fn provenance_name(p: &str) -> &str {
-    if p == "hipotetico" { "hipotético" } else { p }
+    match p {
+        "hipotetico" => l("hipotético", "hypothetical"),
+        "verificado" if english() => "verified",
+        "inferido" if english() => "inferred",
+        _ => p,
+    }
+}
+
+/// Enumerated DSL values shown as words (`natureza` of messages, factors and data-flow steps).
+fn nature_name(v: &Value) -> String {
+    let raw = py_str(v);
+    if !english() {
+        return raw;
+    }
+    match raw.as_str() {
+        "pedido" => "request",
+        "resposta" => "response",
+        "evento" => "event",
+        "causa" => "cause",
+        "efeito" => "effect",
+        "origem" => "origin",
+        "transformacao" => "transformation",
+        "destino" => "destination",
+        _ => return raw,
+    }
+    .to_string()
 }
 
 fn prov(x: &Value) -> String {
@@ -759,7 +786,8 @@ impl Ctx<'_> {
 
     fn view_link(&self) -> String {
         format!(
-            "_[Ver no visualizador]({})_",
+            "_[{}]({})_",
+            l("Ver no visualizador", "View in the viewer"),
             self.link(self.section.as_deref())
         )
     }
@@ -810,10 +838,10 @@ fn b_highlight(b: &Value, _: &Ctx) -> String {
 
 fn b_notice(b: &Value, _: &Ctx) -> String {
     let name = match b.get("variante").and_then(Value::as_str).unwrap_or("info") {
-        "sucesso" => "Sucesso",
-        "atencao" => "Atenção",
-        "perigo" => "Perigo",
-        _ => "Nota",
+        "sucesso" => l("Sucesso", "Success"),
+        "atencao" => l("Atenção", "Warning"),
+        "perigo" => l("Perigo", "Danger"),
+        _ => l("Nota", "Note"),
     };
     let body = no_html(&trim_nl(&b["texto"]), true, true);
     let (first, rest) = match body.split_once('\n') {
@@ -893,9 +921,9 @@ fn b_metric(b: &Value, _: &Ctx) -> String {
         py_str(&b["variacao"])
     } else {
         match g(b, "tendencia").as_str() {
-            Some("alta") => "em alta".into(),
-            Some("baixa") => "em baixa".into(),
-            Some("estavel") => "estável".into(),
+            Some("alta") => l("em alta", "rising").into(),
+            Some("baixa") => l("em baixa", "falling").into(),
+            Some("estavel") => l("estável", "stable").into(),
             _ => String::new(),
         }
     };
@@ -922,7 +950,11 @@ fn b_cards(b: &Value, ctx: &Ctx) -> String {
                 parts.push(indent(&no_html(&trim_nl(&it["texto"]), true, false), "  "));
             }
             if truthy(g(it, "no")) {
-                parts.push(format!("  Nó do grafo: {}", ctx.node_label(s(&it["no"]))));
+                parts.push(format!(
+                    "  {}: {}",
+                    l("Nó do grafo", "Graph node"),
+                    ctx.node_label(s(&it["no"]))
+                ));
             }
             parts.join("\n")
         })
@@ -959,7 +991,7 @@ fn b_comparison(b: &Value, _: &Ctx) -> String {
                 "{}{}",
                 py_str(&c["titulo"]),
                 if truthy(g(c, "destaque")) {
-                    " (destaque)"
+                    l(" (destaque)", " (highlighted)")
                 } else {
                     ""
                 }
@@ -1089,7 +1121,8 @@ fn cut(b: &Value, ctx: &Ctx) -> (Vec<String>, Vec<usize>) {
 fn b_graph(b: &Value, ctx: &Ctx) -> String {
     let (ids, edges) = cut(b, ctx);
     let mut parts = vec![format!(
-        "Nós do grafo:\n{}",
+        "{}:\n{}",
+        l("Nós do grafo", "Graph nodes"),
         ids.iter()
             .map(|i| format!("- {}", ctx.node_label(i)))
             .collect::<Vec<_>>()
@@ -1098,7 +1131,8 @@ fn b_graph(b: &Value, ctx: &Ctx) -> String {
     if !edges.is_empty() {
         let graph = ctx.graph.expect("edges come from the graph");
         parts.push(format!(
-            "Relações:\n{}",
+            "{}:\n{}",
+            l("Relações", "Relations"),
             edges
                 .iter()
                 .map(|&i| {
@@ -1199,11 +1233,16 @@ fn b_diagram(b: &Value, ctx: &Ctx) -> String {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let mut parts = vec![format!("Elementos:\n{}", entities(nodes, Some(&extra)))];
+    let mut parts = vec![format!(
+        "{}:\n{}",
+        l("Elementos", "Elements"),
+        entities(nodes, Some(&extra))
+    )];
     let linked: Vec<&Value> = nodes.iter().filter(|n| truthy(g(n, "no"))).collect();
     if !linked.is_empty() {
         parts.push(format!(
-            "Nós do grafo ligados:\n{}",
+            "{}:\n{}",
+            l("Nós do grafo ligados", "Linked graph nodes"),
             linked
                 .iter()
                 .map(|n| format!("- {}: {}", t(&n["rotulo"]), ctx.node_label(s(&n["no"]))))
@@ -1213,7 +1252,8 @@ fn b_diagram(b: &Value, ctx: &Ctx) -> String {
     }
     if truthy(g(b, "arestas")) {
         parts.push(format!(
-            "Conexões:\n{}",
+            "{}:\n{}",
+            l("Conexões", "Connections"),
             relations(arr(&b["arestas"]), &names, None)
         ));
     }
@@ -1269,26 +1309,34 @@ fn p_matrix(dd: &Value) -> String {
                 Value::String(two_places(&i["y"])),
                 Value::String(match g(i, "procedencia").as_str() {
                     Some(p) if provenance_known(p) => provenance_name(p).to_string(),
-                    _ => "não declarada".to_string(),
+                    _ => l("não declarada", "undeclared").to_string(),
                 }),
             ]
         })
         .collect();
     let head = [
-        Value::String("Item".into()),
+        Value::String(l("Item", "Item").into()),
         ex["rotulo"].clone(),
         ey["rotulo"].clone(),
-        Value::String("Procedência".into()),
+        Value::String(l("Procedência", "Provenance").into()),
     ];
-    let scale = format!(
-        "Eixo x: {} ({} a {}); eixo y: {} ({} a {}). Posições conceituais entre 0 e 1, não medidas.",
+    let (xl, xb, xa, yl, yb, ya) = (
         t(&ex["rotulo"]),
         t(&ex["baixo"]),
         t(&ex["alto"]),
         t(&ey["rotulo"]),
         t(&ey["baixo"]),
-        t(&ey["alto"])
+        t(&ey["alto"]),
     );
+    let scale = if english() {
+        format!(
+            "X axis: {xl} ({xb} to {xa}); y axis: {yl} ({yb} to {ya}). Conceptual positions between 0 and 1, not measured."
+        )
+    } else {
+        crate::lf!(
+            "Eixo x: {xl} ({xb} a {xa}); eixo y: {yl} ({yb} a {ya}). Posições conceituais entre 0 e 1, não medidas.", "X axis: {xl} ({xb} to {xa}); y axis: {yl} ({yb} to {ya}). Conceptual positions between 0 and 1, not measurements."
+        )
+    };
     format!("{scale}\n\n{}", table_of(&head, &rows))
 }
 
@@ -1300,7 +1348,7 @@ fn p_state_machine(dd: &Value) -> String {
     let names = label_map(arr(&dd["estados"]));
     let initial = |e: &Value| -> String {
         if truthy(g(e, "inicial")) {
-            "estado inicial".into()
+            l("estado inicial", "initial state").into()
         } else {
             String::new()
         }
@@ -1320,10 +1368,11 @@ fn p_state_machine(dd: &Value) -> String {
             tr
         })
         .collect();
-    let mut out = format!("Estados:\n{states}");
+    let mut out = format!("{}:\n{states}", l("Estados", "States"));
     if !transitions.is_empty() {
         out.push_str(&format!(
-            "\n\nTransições:\n{}",
+            "\n\n{}:\n{}",
+            l("Transições", "Transitions"),
             relations(&transitions, &names, None)
         ));
     }
@@ -1346,7 +1395,14 @@ fn p_exploded(dd: &Value) -> String {
             out.join("\n")
         })
         .collect();
-    format!("Camadas, da primeira à última:\n\n{}", layers.join("\n"))
+    format!(
+        "{}:\n\n{}",
+        l(
+            "Camadas, da primeira à última",
+            "Layers, from first to last"
+        ),
+        layers.join("\n")
+    )
 }
 
 fn p_sequence(dd: &Value) -> String {
@@ -1363,7 +1419,7 @@ fn p_sequence(dd: &Value) -> String {
                 t(&m["rotulo"])
             );
             if truthy(g(m, "natureza")) {
-                line.push_str(&format!(" ({})", py_str(&m["natureza"])));
+                line.push_str(&format!(" ({})", nature_name(&m["natureza"])));
             }
             line.push_str(&prov(m));
             if truthy(g(m, "detalhes")) {
@@ -1373,19 +1429,23 @@ fn p_sequence(dd: &Value) -> String {
         })
         .collect();
     format!(
-        "Participantes:\n{}\n\nMensagens em ordem:\n\n{}",
+        "{}:\n{}\n\n{}:\n\n{}",
+        l("Participantes", "Participants"),
         entities(arr(&dd["participantes"]), None),
+        l("Mensagens em ordem", "Messages in order"),
         messages.join("\n")
     )
 }
 
 fn p_cause(dd: &Value) -> String {
     let names = label_map(arr(&dd["fatores"]));
-    let nature = |f: &Value| py_str(&f["natureza"]);
+    let nature = |f: &Value| nature_name(&f["natureza"]);
     format!(
-        "Fatores:\n{}\n\nLigações:\n{}",
+        "{}:\n{}\n\n{}:\n{}",
+        l("Fatores", "Factors"),
         entities(arr(&dd["fatores"]), Some(&nature)),
-        relations(arr(&dd["ligacoes"]), &names, Some("leva a"))
+        l("Ligações", "Links"),
+        relations(arr(&dd["ligacoes"]), &names, Some(l("leva a", "leads to")))
     )
 }
 
@@ -1411,14 +1471,25 @@ fn p_spectrum(dd: &Value) -> String {
             line
         })
         .collect();
-    format!(
-        "Eixo: {} (de {} a {}); a porcentagem indica o avanço rumo a “{}”.\n\n{}",
-        t(&e["rotulo"]),
-        t(&e["baixo"]),
-        t(&e["alto"]),
-        t(&e["alto"]),
-        lines.join("\n")
-    )
+    if english() {
+        format!(
+            "Axis: {} (from {} to {}); the percentage shows progress toward “{}”.\n\n{}",
+            t(&e["rotulo"]),
+            t(&e["baixo"]),
+            t(&e["alto"]),
+            t(&e["alto"]),
+            lines.join("\n")
+        )
+    } else {
+        crate::lf!(
+            "Eixo: {} (de {} a {}); a porcentagem indica o avanço rumo a “{}”.\n\n{}", "Axis: {} (from {} to {}); the percentage shows the progress towards “{}”.\n\n{}",
+            t(&e["rotulo"]),
+            t(&e["baixo"]),
+            t(&e["alto"]),
+            t(&e["alto"]),
+            lines.join("\n")
+        )
+    }
 }
 
 fn p_before_after(dd: &Value) -> String {
@@ -1443,8 +1514,9 @@ fn p_before_after(dd: &Value) -> String {
     ];
     if truthy(g(dd, "mudancas")) {
         parts.push(format!(
-            "**Mudanças**\n\n{}",
-            relations(arr(&dd["mudancas"]), &names, Some("vira"))
+            "**{}**\n\n{}",
+            l("Mudanças", "Changes"),
+            relations(arr(&dd["mudancas"]), &names, Some(l("vira", "becomes")))
         ));
     }
     parts.join("\n\n")
@@ -1469,9 +1541,9 @@ fn p_decision_tree(dd: &Value) -> String {
         let n = nodes[id];
         let prefix = via.map(|v| format!("{} → ", t(v))).unwrap_or_default();
         let kind = if s(&n["natureza"]) == "decisao" {
-            "decisão"
+            l("decisão", "decision")
         } else {
-            "resultado"
+            l("resultado", "result")
         };
         let mut line = format!(
             "{}- {prefix}**{}** ({kind}){}",
@@ -1504,7 +1576,7 @@ fn p_data_flow(dd: &Value) -> String {
                 "{}. **{}** ({}){}",
                 i + 1,
                 t(&e["rotulo"]),
-                py_str(&e["natureza"]),
+                nature_name(&e["natureza"]),
                 prov(e)
             );
             if truthy(g(e, "detalhes")) {
@@ -1514,8 +1586,10 @@ fn p_data_flow(dd: &Value) -> String {
         })
         .collect();
     format!(
-        "Etapas:\n\n{}\n\nFluxos de dados:\n{}",
+        "{}:\n\n{}\n\n{}:\n{}",
+        l("Etapas", "Steps"),
         steps.join("\n"),
+        l("Fluxos de dados", "Data flows"),
         relations(arr(&dd["fluxos"]), &names, None)
     )
 }
@@ -1531,9 +1605,9 @@ fn p_annotated_code(dd: &Value) -> String {
         .map(|a| {
             let (start, end) = (py_str(&a["inicio"]), py_str(&a["fim"]));
             let lines = if a["inicio"] == a["fim"] {
-                format!("linha {start}")
+                format!("{} {start}", l("linha", "line"))
             } else {
-                format!("linhas {start}–{end}")
+                format!("{} {start}–{end}", l("linhas", "lines"))
             };
             let mut line = format!("- {lines}: {}{}", t(&a["texto"]), prov(a));
             if truthy(g(a, "detalhes")) {
@@ -1543,8 +1617,9 @@ fn p_annotated_code(dd: &Value) -> String {
         })
         .collect();
     format!(
-        "{head}{}\n\nAnotações:\n{}",
+        "{head}{}\n\n{}:\n{}",
         fenced(&py_str(&dd["codigo"]), g(dd, "linguagem")),
+        l("Anotações", "Annotations"),
         notes.join("\n")
     )
 }
@@ -1575,7 +1650,11 @@ fn series_provenance(dd: &Value) -> String {
     if marked.is_empty() {
         String::new()
     } else {
-        format!("\n\nProcedência das séries — {}", marked.join("; "))
+        format!(
+            "\n\n{} — {}",
+            l("Procedência das séries", "Series provenance"),
+            marked.join("; ")
+        )
     }
 }
 
@@ -1586,7 +1665,7 @@ fn p_series(dd: &Value) -> String {
     } else {
         String::new()
     };
-    let mut head = vec![Value::String("Categoria".into())];
+    let mut head = vec![Value::String(l("Categoria", "Category").into())];
     head.extend(
         arr(&dd["series"])
             .iter()
@@ -1624,7 +1703,7 @@ fn p_pie(dd: &Value) -> String {
         })
         .collect();
     let head = [
-        Value::String("Categoria".into()),
+        Value::String(l("Categoria", "Category").into()),
         Value::String(format!(
             "{}{}",
             t(&series["rotulo"]),
@@ -1634,7 +1713,7 @@ fn p_pie(dd: &Value) -> String {
                 String::new()
             }
         )),
-        Value::String("Parte do total".into()),
+        Value::String(l("Parte do total", "Share of total").into()),
     ];
     table_of(&head, &rows) + &series_provenance(dd)
 }
@@ -1662,10 +1741,10 @@ fn p_scatter(dd: &Value) -> String {
         }
     };
     let head = [
-        Value::String("Ponto".into()),
+        Value::String(l("Ponto", "Point").into()),
         axis("eixoX", "x"),
         axis("eixoY", "y"),
-        Value::String("Procedência".into()),
+        Value::String(l("Procedência", "Provenance").into()),
     ];
     table_of(&head, &rows)
 }
@@ -1713,7 +1792,7 @@ fn p_histogram(dd: &Value) -> String {
         .map(|&(a, z, q)| {
             vec![
                 Value::String(if a != z {
-                    format!("{} a {}", num_f(a), num_f(z))
+                    format!("{} {} {}", num_f(a), l("a", "to"), num_f(z))
                 } else {
                     num_f(a)
                 }),
@@ -1723,20 +1802,33 @@ fn p_histogram(dd: &Value) -> String {
         .collect();
     let note = if truthy(g(dd, "procedencia")) {
         let p = py_str(&dd["procedencia"]);
-        format!("\n\nProcedência: {}", provenance_name(&p))
+        format!(
+            "\n\n{}: {}",
+            l("Procedência", "Provenance"),
+            provenance_name(&p)
+        )
     } else {
         String::new()
     };
     let head = [
-        Value::String(format!("Faixa{suffix}")),
-        Value::String("Quantidade".into()),
+        Value::String(format!("{}{suffix}", l("Faixa", "Bin"))),
+        Value::String(l("Quantidade", "Count").into()),
     ];
-    format!(
-        "{} valores{suffix} em {} faixa(s).\n\n{}{note}",
-        nums.len(),
-        bands.len(),
-        table_of(&head, &rows)
-    )
+    if english() {
+        format!(
+            "{} values{suffix} in {} bin(s).\n\n{}{note}",
+            nums.len(),
+            bands.len(),
+            table_of(&head, &rows)
+        )
+    } else {
+        format!(
+            "{} valores{suffix} em {} faixa(s).\n\n{}{note}",
+            nums.len(),
+            bands.len(),
+            table_of(&head, &rows)
+        )
+    }
 }
 
 type Pattern = fn(&Value) -> String;
@@ -1777,14 +1869,21 @@ fn b_norm(b: &Value, _: &Ctx) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     let items = if items.is_empty() {
-        "o contrato da Change".to_string()
+        l("o contrato da Change", "the Change contract").to_string()
     } else {
         items
     };
-    format!(
-        "_Visão normativa **{}** resolvida a partir de:_ {items}",
-        t(&b["visao"])
-    )
+    if english() {
+        format!(
+            "_Normative view **{}** resolved from:_ {items}",
+            t(&b["visao"])
+        )
+    } else {
+        crate::lf!(
+            "_Visão normativa **{}** resolvida a partir de:_ {items}", "_Normative view **{}** resolved from:_ {items}",
+            t(&b["visao"])
+        )
+    }
 }
 
 /// Block types with a converter.
@@ -1836,11 +1935,12 @@ fn convert_block(b: &Value, ctx: &mut Ctx) -> String {
         "diagrama" => b_diagram(b, ctx),
         _ => {
             // a type registered after this conversion: neither loses content nor breaks the export
-            return format!(
-                "_Bloco `{}` do tipo `{kind}` sem equivalente em Markdown. {}_",
-                py_str(&b["id"]),
-                ctx.view_link()
-            );
+            let (id, link) = (py_str(&b["id"]), ctx.view_link());
+            return if english() {
+                format!("_Block `{id}` of type `{kind}` has no Markdown equivalent. {link}_")
+            } else {
+                format!("_Bloco `{id}` do tipo `{kind}` sem equivalente em Markdown. {link}_")
+            };
         }
     };
     if truthy(g(b, "titulo")) && !matches!(kind, "destaque" | "cabecalho") {
@@ -1954,6 +2054,17 @@ pub fn section_ids(doc: &Value) -> Vec<String> {
         .collect()
 }
 
+/// `export` in the given locale: generated labels and metadata follow it, authored content stays as written.
+pub fn export_in(
+    doc: &Value,
+    section: Option<&str>,
+    base: Option<&str>,
+    graph: Option<&GraphView>,
+    locale: Locale,
+) -> Result<String> {
+    crate::locale::scoped(locale, || export(doc, section, base, graph))
+}
+
 /// Markdown of the whole canvas or of one section (`section` = id). `base`: viewer URL for the links;
 /// `graph`: titles of the nodes and the edges for graph cuts.
 pub fn export(
@@ -2005,11 +2116,12 @@ pub fn export(
             if truthy(g(doc, "descricao")) {
                 parts.push(no_html(&py_str(&doc["descricao"]), true, false));
             }
-            parts.push(format!(
-                "_Canvas `{}`, revisão {revision}. [Abrir no visualizador]({})_",
-                py_str(&doc["id"]),
-                ctx.link(None)
-            ));
+            let (id, link) = (py_str(&doc["id"]), ctx.link(None));
+            parts.push(if english() {
+                format!("_Canvas `{id}`, revision {revision}. [Open in the viewer]({link})_")
+            } else {
+                crate::lf!("_Canvas `{id}`, revisão {revision}. [Abrir no visualizador]({link})_", "_Canvas `{id}`, revision {revision}. [Open in the viewer]({link})_")
+            });
             if truthy(g(doc, "blocos")) {
                 parts.push(join_blocks(arr(&doc["blocos"]), &mut ctx));
             }
@@ -2019,18 +2131,23 @@ pub fn export(
         }
         Some(sec) => {
             parts.push(section_block(sec, &mut ctx));
-            parts.push(format!(
-                "_Do canvas **{}** (`{}`, revisão {revision}). [Abrir a seção no visualizador]({})_",
+            let (title, id, link) = (
                 t(&doc["titulo"]),
                 py_str(&doc["id"]),
-                ctx.link(Some(s(&sec["id"])))
-            ));
+                ctx.link(Some(s(&sec["id"]))),
+            );
+            parts.push(if english() {
+                format!("_From canvas **{title}** (`{id}`, revision {revision}). [Open the section in the viewer]({link})_")
+            } else {
+                crate::lf!("_Do canvas **{title}** (`{id}`, revisão {revision}). [Abrir a seção no visualizador]({link})_", "_From the canvas **{title}** (`{id}`, revision {revision}). [Open the section in the viewer]({link})_")
+            });
         }
     }
     let sources = arr(g(doc, "fontes"));
     if !sources.is_empty() {
         parts.push(format!(
-            "## Fontes\n\n{}",
+            "## {}\n\n{}",
+            l("Fontes", "Sources"),
             sources
                 .iter()
                 .map(|f| format!("- {}", source(f)))
@@ -2044,7 +2161,8 @@ pub fn export(
     };
     if !nodes.is_empty() {
         parts.push(format!(
-            "## Nós do grafo citados\n\n{}",
+            "## {}\n\n{}",
+            l("Nós do grafo citados", "Cited graph nodes"),
             nodes
                 .iter()
                 .map(|n| format!("- {}", ctx.node_label(n)))
@@ -2093,5 +2211,135 @@ pub fn legacy_relation_name(kind: &str) -> &str {
         "replaces" => "substitui",
         "related-to" => "relacionado-a",
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{export, export_in};
+    use crate::locale::Locale;
+    use serde_json::json;
+
+    fn doc() -> serde_json::Value {
+        json!({
+            "id": "c1", "titulo": "Título autoral", "revisao": 3,
+            "fontes": ["https://exemplo.dev/a"],
+            "blocos": [
+                {"id": "a", "tipo": "aviso", "variante": "atencao", "texto": "Texto autoral"},
+                {"id": "m", "tipo": "metrica", "rotulo": "Latência", "valor": "12 ms", "tendencia": "baixa"}
+            ]
+        })
+    }
+
+    #[test]
+    fn labels_follow_the_locale_and_content_stays() {
+        let pt = export(&doc(), None, None, None).unwrap();
+        assert!(
+            pt.contains("_Canvas `c1`, revisão 3. [Abrir no visualizador]("),
+            "{pt}"
+        );
+        assert!(
+            pt.contains("> **Atenção:** Texto autoral")
+                && pt.contains("em baixa")
+                && pt.contains("## Fontes"),
+            "{pt}"
+        );
+        let en = export_in(&doc(), None, None, None, Locale::English).unwrap();
+        assert!(
+            en.contains("_Canvas `c1`, revision 3. [Open in the viewer]("),
+            "{en}"
+        );
+        assert!(
+            en.contains("> **Warning:** Texto autoral")
+                && en.contains("falling")
+                && en.contains("## Sources"),
+            "{en}"
+        );
+        assert!(
+            en.contains("# Título autoral") && en.contains("**Latência:** 12 ms"),
+            "{en}"
+        );
+        // the flag never leaks into the next export on the same thread
+        assert_eq!(export(&doc(), None, None, None).unwrap(), pt);
+        assert_eq!(
+            export_in(&doc(), None, None, None, Locale::Portuguese).unwrap(),
+            pt
+        );
+    }
+
+    /// One canvas through every converter, with sections and sources.
+    fn rich() -> serde_json::Value {
+        let v = |p: &str, d: serde_json::Value| serde_json::json!({"id": p, "tipo": "visual", "padrao": p, "dados": d});
+        serde_json::json!({
+            "id": "rico", "titulo": "Rico", "revisao": 2, "descricao": "desc",
+            "fontes": ["https://x.dev", {"tipo": "codigo", "caminho": "a.rs", "linhas": [1, 4]}],
+            "blocos": [
+                {"id": "a1", "tipo": "aviso", "variante": "sucesso", "texto": "ok"},
+                {"id": "a2", "tipo": "aviso", "variante": "perigo", "texto": "x"},
+                {"id": "a3", "tipo": "aviso", "texto": "nota"},
+                {"id": "m1", "tipo": "metrica", "rotulo": "L", "valor": "1", "tendencia": "alta"},
+                {"id": "m2", "tipo": "metrica", "rotulo": "L", "valor": "1", "tendencia": "estavel"},
+                {"id": "c1", "tipo": "cartoes", "itens": [{"titulo": "T", "no": "concept:x", "texto": "y"}]},
+                {"id": "cp", "tipo": "comparacao", "colunas": [{"titulo": "A", "destaque": true, "itens": ["i"]}, {"titulo": "B", "itens": ["j"]}]},
+                v("matriz", serde_json::json!({"eixoX": {"rotulo": "X", "baixo": "b", "alto": "a"}, "eixoY": {"rotulo": "Y", "baixo": "b", "alto": "a"}, "itens": [{"rotulo": "i", "x": 0.2, "y": 0.4, "procedencia": "hipotetico"}, {"rotulo": "j", "x": 0.5, "y": 0.5}]})),
+                v("maquina-estados", serde_json::json!({"estados": [{"id": "s", "rotulo": "S", "inicial": true}, {"id": "t", "rotulo": "T"}], "transicoes": [{"de": "s", "para": "t", "rotulo": "vai", "condicao": "c"}]})),
+                v("vista-explodida", serde_json::json!({"camadas": [{"rotulo": "C1", "detalhes": "d", "partes": [{"rotulo": "p"}]}]})),
+                v("sequencia", serde_json::json!({"participantes": [{"id": "a", "rotulo": "A"}, {"id": "b", "rotulo": "B"}], "mensagens": [{"de": "a", "para": "b", "rotulo": "oi", "natureza": "sincrona"}]})),
+                v("causa-efeito", serde_json::json!({"fatores": [{"id": "f", "rotulo": "F", "natureza": "causa"}, {"id": "g", "rotulo": "G", "natureza": "efeito"}], "ligacoes": [{"de": "f", "para": "g"}]})),
+                v("espectro", serde_json::json!({"eixo": {"rotulo": "E", "baixo": "0", "alto": "1"}, "itens": [{"rotulo": "i", "posicao": 0.5}]})),
+                v("antes-depois", serde_json::json!({"antes": {"rotulo": "A", "itens": [{"id": "x", "rotulo": "x"}]}, "depois": {"rotulo": "D", "itens": [{"id": "y", "rotulo": "y"}]}, "mudancas": [{"de": "x", "para": "y"}]})),
+                v("arvore-decisao", serde_json::json!({"raiz": "r", "nos": [{"id": "r", "rotulo": "R", "natureza": "decisao"}, {"id": "s", "rotulo": "S", "natureza": "resultado"}], "ramos": [{"de": "r", "para": "s", "rotulo": "sim"}]})),
+                v("fluxo-dados", serde_json::json!({"etapas": [{"id": "e", "rotulo": "E", "natureza": "origem"}, {"id": "f", "rotulo": "F", "natureza": "destino"}], "fluxos": [{"de": "e", "para": "f"}]})),
+                v("codigo-anotado", serde_json::json!({"arquivo": "a.rs", "codigo": "x\ny", "anotacoes": [{"inicio": 1, "fim": 1, "texto": "t"}, {"inicio": 1, "fim": 2, "texto": "u"}]})),
+                v("barras", serde_json::json!({"categorias": ["a", "b"], "series": [{"rotulo": "s", "valores": [1, 2], "procedencia": "verificado"}], "unidade": "ms"})),
+                v("pizza", serde_json::json!({"categorias": ["a", "b"], "series": [{"rotulo": "s", "valores": [1, 3]}]})),
+                v("dispersao", serde_json::json!({"pontos": [{"x": 1, "y": 2, "rotulo": "p", "procedencia": "inferido"}]})),
+                v("histograma", serde_json::json!({"valores": [1, 2, 3, 9], "faixas": 2, "procedencia": "hipotetico", "unidade": "ms"})),
+                {"id": "zz", "tipo": "desconhecido"}
+            ],
+            "secoes": [{"id": "s1", "titulo": "Seção", "blocos": [{"id": "md", "tipo": "markdown", "texto": "oi"}]}]
+        })
+    }
+
+    fn both(locale: Locale) -> String {
+        let doc = rich();
+        export_in(&doc, None, None, None, locale).unwrap()
+            + "\n=====\n"
+            + &export_in(&doc, Some("s1"), None, None, locale).unwrap()
+    }
+
+    #[test]
+    fn portuguese_export_is_byte_stable() {
+        assert_eq!(
+            both(Locale::Portuguese),
+            include_str!("canvas_markdown_golden.md")
+        );
+    }
+
+    #[test]
+    fn english_export_leaves_only_authored_portuguese() {
+        let en = both(Locale::English);
+        for label in [
+            "revisão",
+            "Fontes",
+            "Nós do grafo",
+            "Ver no visualizador",
+            "Estados:",
+            "Etapas:",
+            "Procedência",
+            "Categoria",
+            "Anotações",
+            "faixa",
+            "não declarada",
+            "hipotético",
+            "origem",
+            "causa",
+        ] {
+            assert!(!en.contains(label), "{label} in:\n{en}");
+        }
+        assert!(
+            en.contains("## Seção") && en.contains("# Rico"),
+            "authored titles stay"
+        );
     }
 }

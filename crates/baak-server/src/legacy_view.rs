@@ -43,6 +43,7 @@ fn names(s: &str) -> &str {
         "invalid" => "invalido",
         "created" => "criado",
         "distinct" => "distinto",
+        "bounded" => "delimitado",
         "source changed" => "fonte alterada",
         "revalidated changed" => "revalidado alterado",
         "revalidated invalid" => "revalidado invalido",

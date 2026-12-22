@@ -48,7 +48,9 @@ const DEFAULT_IGNORE: &[&str] = &[
     "_*/",
     "*.down.sql",
 ];
-const HINT_CONFIGURE: &str = "Acrescente ao schema do projeto: \"extraction\": {\"extratores\": [\"rotas-go\", \"migracoes-sql\", \"topicos-kafka\"], \"repos\": [\"<repo>\"]} — cada repo precisa de um nó service:<repo> no grafo; opcionais: \"ignorar\" (padrões de arquivo) e \"opcoes\" por extrator.";
+fn hint_configure() -> &'static str {
+    baak_core::locale::l("Acrescente ao schema do projeto: \"extraction\": {\"extratores\": [\"rotas-go\", \"migracoes-sql\", \"topicos-kafka\"], \"repos\": [\"<repo>\"]} — cada repo precisa de um nó service:<repo> no grafo; opcionais: \"ignorar\" (padrões de arquivo) e \"opcoes\" por extrator.", "Add to the project schema: \"extraction\": {\"extratores\": [\"rotas-go\", \"migracoes-sql\", \"topicos-kafka\"], \"repos\": [\"<repo>\"]} — each repo needs a service:<repo> node in the graph; optional: \"ignorar\" (file patterns) and \"opcoes\" per extractor.")
+}
 /// Relation → label of the "who uses it" part of the summary.
 const LABELS: &[(&str, &str)] = &[
     ("exposes", "Exposta por"),
@@ -153,10 +155,10 @@ fn text_list(value: &Value, path: &str, may_be_empty: bool) -> Result<Vec<String
     let items = value
         .as_array()
         .filter(|a| a.iter().all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty())))
-        .ok_or_else(|| bad(path, "deve ser uma lista de textos não vazios", ""))?;
+        .ok_or_else(|| bad(path, baak_core::locale::l("deve ser uma lista de textos não vazios", "must be a list of non-empty texts"), ""))?;
     let list: Vec<String> = items.iter().filter_map(|v| v.as_str().map(String::from)).collect();
     if !may_be_empty && list.is_empty() {
-        return Err(bad(path, "não pode ser vazia", ""));
+        return Err(bad(path, baak_core::locale::l("não pode ser vazia", "cannot be empty"), ""));
     }
     if list.iter().collect::<HashSet<_>>().len() != list.len() {
         return Err(bad(path, "tem itens repetidos", ""));
@@ -191,7 +193,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
     }
     let raw = raw
         .as_object()
-        .ok_or_else(|| bad("extraction", "deve ser um objeto", HINT_CONFIGURE))?;
+        .ok_or_else(|| bad("extraction", baak_core::locale::l("deve ser um objeto", "must be an object"), hint_configure()))?;
     const FIELDS: &[&str] = &["extratores", "extractors", "repos", "ignorar", "ignore", "opcoes", "options"];
     if let Some(extra) = raw.keys().find(|k| !FIELDS.contains(&k.as_str())) {
         return Err(bad(
@@ -204,7 +206,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
         pick(raw, &["extratores", "extractors"]),
         pick(raw, &["repos"]),
     ) else {
-        return Err(bad("extraction", "exige 'extratores' e 'repos'", HINT_CONFIGURE));
+        return Err(bad("extraction", "exige 'extratores' e 'repos'", hint_configure()));
     };
     let extractors = extractor_names(extractors_raw, "extraction.extratores")?;
     for name in &extractors {
@@ -212,7 +214,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
         if !schema.node_types.iter().any(|t| t == node_type) {
             return Err(bad(
                 "extraction.extratores",
-                format!("o extrator {name} cria nós '{node_type}', ausente em nodeTypes do schema"),
+                baak_core::lf!("o extrator {name} cria nós '{node_type}', ausente em nodeTypes do schema", "extractor {name} creates '{node_type}' nodes, missing from the schema's nodeTypes"),
                 "",
             ));
         }
@@ -220,7 +222,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
             if !schema.relation_types.iter().any(|t| t == r) {
                 return Err(bad(
                     "extraction.extratores",
-                    format!("o extrator {name} usa a relação '{r}', ausente em relationTypes do schema"),
+                    baak_core::lf!("o extrator {name} usa a relação '{r}', ausente em relationTypes do schema", "extractor {name} uses the '{r}' relation, missing from the schema's relationTypes"),
                     "",
                 ));
             }
@@ -238,7 +240,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
     if let Some(v) = pick(raw, &["opcoes", "options"]) {
         let obj = v
             .as_object()
-            .ok_or_else(|| bad("extraction.opcoes", "deve ser um objeto com uma entrada por extrator", ""))?;
+            .ok_or_else(|| bad("extraction.opcoes", baak_core::locale::l("deve ser um objeto com uma entrada por extrator", "must be an object with one entry per extractor"), ""))?;
         for (name, ops_value) in obj {
             let path = format!("extraction.opcoes.{name}");
             let Some((_, _, _, accepted)) = info(name) else {
@@ -253,8 +255,8 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
                     let names: Vec<&str> = accepted.iter().map(|a| a.0).collect();
                     return Err(bad(
                         &format!("{path}.{key}"),
-                        "opção desconhecida",
-                        &format!("Opções de {name}: {}", if names.is_empty() { "(nenhuma)".into() } else { names.join(", ") }),
+                        baak_core::locale::l("opção desconhecida", "unknown option"),
+                        &baak_core::lf!("Opções de {name}: {}", "Options of {name}: {}", if names.is_empty() { "(nenhuma)".into() } else { names.join(", ") }),
                     ));
                 };
                 match kind {
@@ -263,10 +265,10 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
                     }
                     OptionKind::Regex => {
                         let pattern = value.as_str().ok_or_else(|| {
-                            bad(&format!("{path}.{key}"), "deve ser uma expressão regular (texto)", "")
+                            bad(&format!("{path}.{key}"), baak_core::locale::l("deve ser uma expressão regular (texto)", "must be a regular expression (text)"), "")
                         })?;
                         Regex::new(pattern).map_err(|e| {
-                            bad(&format!("{path}.{key}"), format!("expressão regular inválida: {e}"), "")
+                            bad(&format!("{path}.{key}"), baak_core::lf!("expressão regular inválida: {e}", "invalid regular expression: {e}"), "")
                         })?;
                     }
                 }
@@ -278,7 +280,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
     let repos_list = repos_raw
         .as_array()
         .filter(|a| !a.is_empty())
-        .ok_or_else(|| bad("extraction.repos", "deve ser uma lista não vazia de repositórios", HINT_CONFIGURE))?;
+        .ok_or_else(|| bad("extraction.repos", baak_core::locale::l("deve ser uma lista não vazia de repositórios", "must be a non-empty list of repositories"), hint_configure()))?;
     let (mut repos, mut seen, mut services) = (Vec::new(), HashSet::new(), HashMap::new());
     for (i, r) in repos_list.iter().enumerate() {
         let path = format!("extraction.repos[{i}]");
@@ -288,7 +290,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
             _ => serde_json::Map::new(),
         };
         let Some(repo) = obj.get("repo").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) else {
-            return Err(bad(&path, "deve ser o nome do repositório ou {\"repo\": ..., \"servico\"?: ..., \"extratores\"?: [...]}", ""));
+            return Err(bad(&path, baak_core::locale::l("deve ser o nome do repositório ou {\"repo\": ..., \"servico\"?: ..., \"extratores\"?: [...]}", "must be the repository name or {\"repo\": ..., \"servico\"?: ..., \"extratores\"?: [...]}"), ""));
         };
         if let Some(extra) = obj
             .keys()
@@ -303,25 +305,25 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
         if !dir_name_ok(repo) {
             return Err(bad(
                 &format!("{path}.repo"),
-                format!("nome de repositório inválido: {repo:?}"),
-                "Use o nome do diretório do repositório",
+                baak_core::lf!("nome de repositório inválido: {repo:?}", "invalid repository name: {repo:?}"),
+                baak_core::locale::l("Use o nome do diretório do repositório", "Use the name of the repository directory"),
             ));
         }
         if !seen.insert(repo.to_string()) {
-            return Err(bad(&path, format!("repositório repetido: {repo}"), ""));
+            return Err(bad(&path, baak_core::lf!("repositório repetido: {repo}", "repeated repository: {repo}"), ""));
         }
         let service = match pick(&obj, &["servico", "service"]).and_then(Value::as_str).filter(|s| !s.is_empty()) {
             Some(s) => s.to_string(),
             None => format!("service:{}", baak_core::text::slugify(repo)),
         };
         if !(service.starts_with("service:") || service.starts_with("servico:")) {
-            return Err(bad(&format!("{path}.servico"), "deve ser um id service:<slug>", ""));
+            return Err(bad(&format!("{path}.servico"), baak_core::locale::l("deve ser um id service:<slug>", "must be a service:<slug> id"), ""));
         }
         if let Some(other) = services.get(&service) {
             return Err(bad(
                 &format!("{path}.servico"),
-                format!("o serviço {service} já é dono de {other}"),
-                "Cada repositório precisa de um serviço próprio: a extração obsoleta o que um repo não produz, e dois repos no mesmo serviço se apagariam",
+                baak_core::lf!("o serviço {service} já é dono de {other}", "service {service} already owns {other}"),
+                baak_core::locale::l("Cada repositório precisa de um serviço próprio: a extração obsoleta o que um repo não produz, e dois repos no mesmo serviço se apagariam", "Each repository needs its own service: the extraction obsoletes what a repo does not produce, and two repos in the same service would erase each other"),
             ));
         }
         services.insert(service.clone(), repo.to_string());
@@ -332,7 +334,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
         if let Some(outside) = own.iter().find(|n| !extractors.contains(n)) {
             return Err(bad(
                 &format!("{path}.extratores"),
-                format!("extrator {outside} não está em extraction.extratores"),
+                baak_core::lf!("extrator {outside} não está em extraction.extratores", "extractor {outside} is not in extraction.extratores"),
                 "",
             ));
         }
@@ -352,7 +354,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
                 if !dir_name_ok(r) {
                     return Err(bad(
                         &format!("extraction.opcoes.{name}.constantesDe[{i}]"),
-                        format!("nome de repositório inválido: {r:?}"),
+                        baak_core::lf!("nome de repositório inválido: {r:?}", "invalid repository name: {r:?}"),
                         "",
                     ));
                 }
@@ -616,12 +618,12 @@ fn run_extractors(root: &Path, config: &Config, cfg: &RepoCfg, cache: &mut Cache
         if !lacking.is_empty() {
             uncertain.insert(
                 name.clone(),
-                format!("a dependência {} (constantesDe) não está no disco", lacking.join(", ")),
+                baak_core::lf!("a dependência {} (constantesDe) não está no disco", "the dependency {} (constantesDe) is not on disk", lacking.join(", ")),
             );
         } else if count > 0 {
             uncertain.insert(
                 name.clone(),
-                format!("o extrator {name} não interpretou {count} item(ns) neste repositório"),
+                baak_core::lf!("o extrator {name} não interpretou {count} item(ns) neste repositório", "extractor {name} did not interpret {count} item(s) in this repository"),
             );
         }
     }
@@ -767,7 +769,7 @@ impl Merge<'_> {
                 .flat_map(|it| [&it.title, &it.summary, &it.description])
                 .any(|t| secrets::detect(t).is_some());
             if secret {
-                rep.uninterpreted.push(Self::uninterpreted(first, "possível segredo no texto extraído".into()));
+                rep.uninterpreted.push(Self::uninterpreted(first, baak_core::locale::l("possível segredo no texto extraído", "possible secret in the extracted text").into()));
                 continue;
             }
             match self.nodes.get(*key).copied() {
@@ -794,7 +796,7 @@ impl Merge<'_> {
                         Self::inherit_domain(&mut node, &service_domain, service_origin);
                     }
                     if let Err(e) = ops::validate_node_fields(&node, self.schema) {
-                        rep.uninterpreted.push(Self::uninterpreted(first, format!("nó inválido: {e}")));
+                        rep.uninterpreted.push(Self::uninterpreted(first, baak_core::lf!("nó inválido: {e}", "invalid node: {e}")));
                         continue;
                     }
                     lifecycle::record_history(&mut node.cycle, self.schema, self.ctx.now, HistoryKind::Created, &self.ctx.actor, Some(NOTE));
@@ -908,7 +910,7 @@ impl Merge<'_> {
             let Some(ext) = extractor_of(&e.to).filter(|x| active.contains(x)) else { continue };
             let (eid, to) = (e.id.clone(), e.to.clone());
             if let Some(reason) = run.uncertain.get(ext) {
-                self.suspect_edge(g, j, format!("{NOTE_VANISHED} em {repo}, mas {reason}; confira no código"));
+                self.suspect_edge(g, j, baak_core::lf!("{NOTE_VANISHED} em {repo}, mas {reason}; confira no código", "{NOTE_VANISHED} in {repo}, but {reason}; check the code"));
                 deferred.insert(eid.clone());
                 rep.deferred.push(eid);
                 continue;
@@ -938,7 +940,7 @@ impl Merge<'_> {
             let id = n.id.clone();
             if let Some(reason) = run.uncertain.get(ext) {
                 if !other_produces {
-                    self.suspect_node(g, i, format!("{NOTE_VANISHED} em {repo}, mas {reason}; confira no código"));
+                    self.suspect_node(g, i, baak_core::lf!("{NOTE_VANISHED} em {repo}, mas {reason}; confira no código", "{NOTE_VANISHED} in {repo}, but {reason}; check the code"));
                     deferred.insert(id.clone());
                     rep.deferred.push(id);
                 }
@@ -999,7 +1001,7 @@ impl Merge<'_> {
             }
             if changed || content_sources {
                 if let Err(e) = ops::validate_node_fields(&g.nodes[i], self.schema) {
-                    rep.uninterpreted.push(json!({"extractor": "", "file": "", "line": 0, "snippet": nid, "reason": format!("nó inválido: {e}")}));
+                    rep.uninterpreted.push(json!({"extractor": "", "file": "", "line": 0, "snippet": nid, "reason": baak_core::lf!("nó inválido: {e}", "invalid node: {e}")}));
                     continue;
                 }
                 self.revalidate_node(g, i, ReviewResult::Changed, self.actor_note);
@@ -1056,8 +1058,8 @@ impl Baak {
                 "simulated": simulate,
                 "repos": {},
                 "ignored": [],
-                "message": "a extração não está configurada neste projeto: o schema não tem 'extraction'; nada foi alterado",
-                "hint": HINT_CONFIGURE,
+                "message": baak_core::locale::l("a extração não está configurada neste projeto: o schema não tem 'extraction'; nada foi alterado", "the extraction is not configured in this project: the schema has no 'extraction'; nothing was changed"),
+                "hint": hint_configure(),
             }));
         };
         let mut targets = config.repos.clone();
@@ -1080,9 +1082,9 @@ impl Baak {
         for cfg in targets {
             let dir = repo_dir(&root, &cfg.repo);
             if !preview.nodes.iter().any(|n| n.id == cfg.service) {
-                ignored.push(json!({"repo": cfg.repo, "reason": format!("sem o nó {} no grafo; crie o serviço (baak_add_node) antes de extrair", cfg.service)}));
+                ignored.push(json!({"repo": cfg.repo, "reason": baak_core::lf!("sem o nó {} no grafo; crie o serviço (baak_add_node) antes de extrair", "no {} node in the graph; create the service (baak_add_node) before extracting", cfg.service)}));
             } else if !dir.is_dir() {
-                ignored.push(json!({"repo": cfg.repo, "reason": format!("diretório não encontrado: {}", dir.display())}));
+                ignored.push(json!({"repo": cfg.repo, "reason": baak_core::lf!("diretório não encontrado: {}", "directory not found: {}", dir.display())}));
             } else {
                 runnable.push(cfg);
             }
@@ -1102,7 +1104,7 @@ impl Baak {
         for run in &runs {
             for (dep, dir) in &run.missing {
                 if !ignored.iter().any(|i| i["dependency"] == json!(dep)) {
-                    ignored.push(json!({"repo": dep, "dependency": dep, "reason": format!("dependência (constantesDe) não encontrada: {dir}; tópicos que dependem dela ficam não interpretados e nada deles vira obsoleto")}));
+                    ignored.push(json!({"repo": dep, "dependency": dep, "reason": baak_core::lf!("dependência (constantesDe) não encontrada: {dir}; tópicos que dependem dela ficam não interpretados e nada deles vira obsoleto", "dependency (constantesDe) not found: {dir}; topics that depend on it stay uninterpreted and none of them becomes obsolete")}));
                 }
             }
         }
@@ -1137,7 +1139,7 @@ impl Baak {
             let mut ignored_now = ignored.clone();
             for run in &runs {
                 if !merge.nodes.contains_key(&run.cfg.service) {
-                    ignored_now.push(json!({"repo": run.cfg.repo, "reason": format!("sem o nó {} no grafo", run.cfg.service)}));
+                    ignored_now.push(json!({"repo": run.cfg.repo, "reason": baak_core::lf!("sem o nó {} no grafo", "no {} node in the graph", run.cfg.service)}));
                     continue;
                 }
                 let mut rep = RepoReport {
@@ -1223,10 +1225,10 @@ impl Baak {
         let last = state.as_ref().and_then(|s| s.get("lastRun").and_then(Value::as_str).map(String::from));
         let days = state.as_ref().and_then(|s| state_age_days(s, now));
         let warning = if configured && last.is_none() {
-            Some("a extração estrutural nunca rodou neste projeto; rode baak_extract".to_string())
+            Some(baak_core::locale::l("a extração estrutural nunca rodou neste projeto; rode baak_extract", "the structural extraction never ran in this project; run baak_extract").to_string())
         } else if configured && days.is_some_and(|d| d > WARN_DAYS) {
-            Some(format!(
-                "a última extração estrutural tem {} dias (mais de {}); rode baak_extract",
+            Some(baak_core::lf!(
+                "a última extração estrutural tem {} dias (mais de {}); rode baak_extract", "the last structural extraction is {} days old (more than {}); run baak_extract",
                 days.unwrap_or_default() as i64,
                 WARN_DAYS as i64
             ))

@@ -25,7 +25,7 @@ impl ChannelBoundBackend {
             .max_size(8)
             .create_timeout(Some(Duration::from_secs(20)))
             .build()
-            .map_err(|_| StoreError::Connection("Não foi possível iniciar o pool PostgreSQL."))?;
+            .map_err(|_| StoreError::Connection(baak_core::locale::l("Não foi possível iniciar o pool PostgreSQL.", "Could not start the PostgreSQL pool.")))?;
         drop(pool.get().await.map_err(connection_error)?);
         Ok(Self(pool))
     }
@@ -33,7 +33,7 @@ impl ChannelBoundBackend {
 
 fn connection_options(address: &str) -> Result<(Config, MakeTlsConnector)> {
     let invalid_url =
-        StoreError::Connection("Confira o formato e os parâmetros da URL PostgreSQL.");
+        StoreError::Connection(baak_core::locale::l("Confira o formato e os parâmetros da URL PostgreSQL.", "Check the format and parameters of the PostgreSQL URL."));
     let mut url = Url::parse(address).map_err(|_| invalid_url)?;
     let mut ssl_mode = None;
     let mut root_cert = None;
@@ -66,7 +66,7 @@ fn connection_options(address: &str) -> Result<(Config, MakeTlsConnector)> {
     let mode = ssl_mode.as_deref().unwrap_or("require");
     if !matches!(mode, "require" | "verify-ca" | "verify-full") {
         return Err(StoreError::Connection(
-            "channel_binding=require precisa de TLS obrigatório. Use sslmode=require, verify-ca ou verify-full.",
+            baak_core::locale::l("channel_binding=require precisa de TLS obrigatório. Use sslmode=require, verify-ca ou verify-full.", "channel_binding=require needs mandatory TLS. Use sslmode=require, verify-ca or verify-full."),
         ));
     }
     url.query_pairs_mut()
@@ -74,12 +74,12 @@ fn connection_options(address: &str) -> Result<(Config, MakeTlsConnector)> {
         .extend_pairs(options)
         .append_pair("sslmode", "require");
     let mut config: Config = url.as_str().parse().map_err(|_| {
-        StoreError::Connection("Confira o formato e os parâmetros da URL PostgreSQL.")
+        StoreError::Connection(baak_core::locale::l("Confira o formato e os parâmetros da URL PostgreSQL.", "Check the format and parameters of the PostgreSQL URL."))
     })?;
     config.channel_binding(ChannelBinding::Require);
 
     let mut tls = SslConnector::builder(SslMethod::tls_client())
-        .map_err(|_| StoreError::Connection("Não foi possível iniciar o TLS do PostgreSQL."))?;
+        .map_err(|_| StoreError::Connection(baak_core::locale::l("Não foi possível iniciar o TLS do PostgreSQL.", "Could not start PostgreSQL TLS.")))?;
     match root_cert.as_deref() {
         Some("system") if mode != "verify-full" => {
             return Err(StoreError::Connection(
@@ -88,7 +88,7 @@ fn connection_options(address: &str) -> Result<(Config, MakeTlsConnector)> {
         }
         Some(path) if path != "system" => tls.set_ca_file(path).map_err(|_| {
             StoreError::Connection(
-                "Não foi possível carregar o certificado indicado em sslrootcert.",
+                baak_core::locale::l("Não foi possível carregar o certificado indicado em sslrootcert.", "Could not load the certificate given in sslrootcert."),
             )
         })?,
         _ => {}

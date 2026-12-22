@@ -7,7 +7,11 @@ import { idMap as loadIdMap, type Spec, type SpecIndex, type SpecRequirement, ty
 import { NormativeContext, parseStep } from "../../canvas/normative";
 import { Markdown } from "../../components/common";
 import { Icon } from "../../components/Icon";
+import { ContextPanel } from "../../components/ContextPanel";
+import { WorkFocusNotice } from "../../components/WorkBar";
+import { useWorkFocus } from "../../workScope";
 import { NodeRef } from "../../components/NodeRef";
+import { PreviewHost } from "../../components/ObjectPreview";
 import { Async, ScreenHeader } from "../../components/ui";
 import { useApi, useProjectGraph, useQuery } from "../../data";
 import { fmt, T } from "../../i18n";
@@ -57,9 +61,15 @@ function Catalog({ project, index }: { project: string; index: SpecIndex }) {
     }, TYPING_MS);
     return () => clearTimeout(id);
   }, [text, setQ]);
-  const domains = useMemo(() => groupSpecs(index.specs, q), [index.specs, q]);
-  const all = useMemo(() => groupSpecs(index.specs, ""), [index.specs]);
-  const requirements = index.specs.reduce((n, s) => n + s.requirementCount, 0);
+  // foco no Trabalho ativo: só as capacidades vinculadas ao Trabalho ou tocadas pelas Changes dele
+  const focus = useWorkFocus(project);
+  const specs = useMemo(
+    () => (focus?.scope && !focus.all ? index.specs.filter((s) => focus.capabilities.has(s.id)) : index.specs),
+    [focus, index.specs],
+  );
+  const domains = useMemo(() => groupSpecs(specs, q), [specs, q]);
+  const all = useMemo(() => groupSpecs(specs, ""), [specs]);
+  const requirements = specs.reduce((n, s) => n + s.requirementCount, 0);
   const tone = index.authority ? (AUTHORITY_TONE[index.authority] ?? "info") : undefined;
   return (
     <>
@@ -71,12 +81,15 @@ function Catalog({ project, index }: { project: string; index: SpecIndex }) {
           <span>{K.authority[index.authority] ?? index.authority}</span>
         </p>
       )}
+      {focus && index.specs.length > 0 && (
+        <WorkFocusNotice focus={focus} screen="specs" kept={specs.length} left={index.specs.length - specs.length} />
+      )}
       {index.specs.length === 0 ? (
         <p className="vazio">{K.empty}</p>
       ) : (
         <>
           <div className="ch-kpis">
-            <Kpi label={K.kpiCapabilities} value={index.specs.length} />
+            <Kpi label={K.kpiCapabilities} value={specs.length} />
             <Kpi label={K.kpiRequirements} value={requirements} />
             <Kpi label={K.kpiDomains} value={all.length} />
           </div>
@@ -135,7 +148,7 @@ function Catalog({ project, index }: { project: string; index: SpecIndex }) {
           </section>
         ))}
       </div>
-      {index.specs.length > 0 && domains.length === 0 && (
+      {specs.length > 0 && domains.length === 0 && (
         <p className="vazio" role="status">
           {K.noMatch}
         </p>
@@ -153,6 +166,7 @@ export function SpecPage({ project, capability }: { project: string; capability:
   const spec = useApi("spec", project, capability);
   const notFound = spec.data === undefined && spec.error?.kind === "not-found";
   return (
+    <PreviewHost project={project}>
     <div className="pagina leitor ch-pagina ch-detalhe" data-rota="spec">
       {notFound ? (
         <>
@@ -167,6 +181,7 @@ export function SpecPage({ project, capability }: { project: string; capability:
         </Async>
       )}
     </div>
+    </PreviewHost>
   );
 }
 
@@ -231,6 +246,10 @@ function SpecBody({ project, spec: s }: { project: string; spec: Spec }) {
           {s.requirements.map((r, i) => (
             <Requirement key={r.id} project={project} capability={s.capability} req={r} index={i} env={env} />
           ))}
+          {/* requisito escolhido (?req=) ou, sem ele, a capacidade */}
+          <ContextPanel key={reqParam || s.capability} project={project}
+            id={reqParam && s.requirements.some((r) => r.id === reqParam) ? `${s.capability}#${reqParam}` : s.capability}
+            kind={reqParam && s.requirements.some((r) => r.id === reqParam) ? "requirement" : "capability"} />
           {s.changes.length > 0 && (
             <details className="ch-auditoria">
               <summary>{K.changesTitle}</summary>

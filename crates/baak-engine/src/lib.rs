@@ -18,31 +18,37 @@ use serde_json::{Value, json};
 
 mod about;
 mod briefing;
-mod insights;
 mod context_delivery;
 mod discovery;
+mod insights;
 pub use briefing::ContextOptions;
 pub mod canvas;
 pub mod canvas_generators;
 pub mod changes;
 pub mod extra;
-pub mod extraction;
 mod extract;
+pub mod extraction;
 pub mod harness;
 mod home;
 pub mod hooks;
 pub mod measurements;
-pub mod reads;
-pub mod response;
 pub mod orchestration;
+pub mod reads;
+pub mod references;
+pub mod response;
 pub mod search;
 pub mod seed;
 pub mod semantic;
+mod source_preview;
+pub mod task_report;
+mod handoff;
+mod paths;
+mod timeline;
+#[cfg(test)]
+mod validity_tests;
 pub mod ui_cycle;
 pub mod usage;
 pub mod viewer;
-pub mod task_report;
-mod source_preview;
 
 pub use search::{
     CanvasText, SearchHit, SearchMode, SearchNature, SearchOptions, SearchReport, SectionHit,
@@ -249,17 +255,28 @@ pub struct NeighborOptions {
 
 impl Default for NeighborOptions {
     fn default() -> Self {
-        Self { depth: 1, relations: Vec::new(), min_proximity: 0.0, include_obsolete: false }
+        Self {
+            depth: 1,
+            relations: Vec::new(),
+            min_proximity: 0.0,
+            include_obsolete: false,
+        }
     }
 }
 
 #[derive(Clone)]
 pub struct Baak {
     deltas: Arc<context_delivery::DeltaCache>,
-    context_links: Vec<(String,String)>,
+    context_links: Vec<(String, String)>,
     store: Arc<dyn Store>,
     /// Directory sources resolve against, overriding the project's root (`BAAK_ROOT`).
     root_override: Option<PathBuf>,
+}
+
+/// How an edge came to be recorded (grafo-conhecimento/confianca#natureza-da-relacao): maintained by the structural
+/// extraction or declared by someone. Suggestions are never edges (see `edge_details`).
+pub fn recorded_as(edge: &Edge) -> &'static str {
+    if edge.extracted { "extracted" } else { "declared" }
 }
 
 fn journal_for(
@@ -530,10 +547,13 @@ impl Baak {
     /// Applies the process environment the entry points honor: `BAAK_ROOT` overrides the directory
     /// sources resolve against.
     pub fn with_env(mut self) -> Self {
-        self.context_links = std::env::var("BAAK_CONTEXT_LINKS").unwrap_or_default().split(',')
+        self.context_links = std::env::var("BAAK_CONTEXT_LINKS")
+            .unwrap_or_default()
+            .split(',')
             .filter_map(|s| s.split_once('='))
-            .map(|(a,b)| (a.trim().to_owned(),b.trim().to_owned()))
-            .filter(|(a,b)| !a.is_empty() && !b.is_empty()).collect();
+            .map(|(a, b)| (a.trim().to_owned(), b.trim().to_owned()))
+            .filter(|(a, b)| !a.is_empty() && !b.is_empty())
+            .collect();
         let root = std::env::var_os("BAAK_ROOT")
             .filter(|r| !r.is_empty())
             .map(PathBuf::from);
@@ -676,6 +696,8 @@ impl Baak {
     ) -> Result<ops::UpdateOutcome> {
         self.write(project, meta, false, |g, ctx| {
             let mut patch = patch.clone();
+            // as in a batch: the write's note explains the patch when the patch has none (validity needs one)
+            patch.note = patch.note.or_else(|| meta.note.clone());
             tag_with_task(g, id, &mut patch, meta.task.as_deref())?;
             let mut tags = patch.tags.clone();
             tags.extend(meta.task.as_deref().and_then(text::task_tag));
@@ -694,7 +716,9 @@ impl Baak {
         meta: &WriteMeta,
     ) -> Result<ops::LinkOutcome> {
         self.write(project, meta, false, |g, ctx| {
-            ops::link(g, edge.clone(), ctx)
+            let mut edge = edge.clone();
+            edge.note = edge.note.or_else(|| meta.note.clone());
+            ops::link(g, edge, ctx)
         })
         .await
     }
@@ -793,7 +817,15 @@ impl Baak {
             serde_json::to_value(&node).map_err(|e| BaakError::invalid(e.to_string()))?;
         if let Some(object) = details.as_object_mut() {
             let now = time::now();
-            object.insert("effectiveStatus".into(), json!(effective_status(&node.cycle, now)));
+            object.insert(
+                "effectiveStatus".into(),
+                json!(effective_status(&node.cycle, now)),
+            );
+            // grafo-conhecimento/confianca#validade: ended, bounded or unknown period
+            object.insert(
+                "validityReading".into(),
+                json!(baak_core::validity::reading(&node.extra, now)),
+            );
             let relations: Vec<_> = graph
                 .edges
                 .iter()
@@ -869,23 +901,51 @@ impl Baak {
         let schema = self.schema(project).await?;
         let mut details =
             serde_json::to_value(&edge).map_err(|e| BaakError::invalid(e.to_string()))?;
-        let end = |node_id: &str| {
-            json!({"id": node_id, "title": graph.node(node_id).map(|n| n.title.as_str())})
-        };
+        let end = |node_id: &str| json!({"id": node_id, "title": graph.node(node_id).map(|n| n.title.as_str())});
         details["nature"] = json!("edge");
         details["effectiveStatus"] = json!(effective_status(&edge.cycle, time::now()));
+        // grafo-conhecimento/confianca#natureza-da-relacao and #validade
+        details["recordedAs"] = json!(recorded_as(&edge));
+        details["validityReading"] = json!(baak_core::validity::reading(&edge.extra, time::now()));
         details["fromNode"] = end(&edge.from);
         details["toNode"] = end(&edge.to);
-        if let Some(Some(annotation)) =
-            baak_core::relations::annotate_many(&graph, std::iter::once(&edge), &schema.relation_types).into_iter().next()
+        // grafo-conhecimento/ontologia#catalogo-de-verbos: the contract of the edge's verb, as in /schema
+        details["verb"] = json!(baak_core::ontology::spec_for(&schema, &edge.kind));
+        if let Some(Some(annotation)) = baak_core::relations::annotate_many(
+            &graph,
+            std::iter::once(&edge),
+            &schema.relation_types,
+        )
+        .into_iter()
+        .next()
         {
             details["suggestedType"] = json!(annotation.suggested_type);
             details["confidenceSuggestion"] = json!(annotation.confidence_suggestion);
             if annotation.inverse_suggestion {
                 details["inverseSuggestion"] = json!(true);
             }
+            // a suggestion is only read: it never becomes an edge, an impact path or a count by itself
+            details["suggestion"] = json!({
+                "type": annotation.suggested_type,
+                "confidence": annotation.confidence_suggestion,
+                "inverse": annotation.inverse_suggestion,
+                "recordedAs": "suggested",
+            });
         }
         Ok(details)
+    }
+
+    /// The relation catalog of a project (grafo-conhecimento/ontologia#catalogo-de-verbos).
+    pub async fn relation_catalog(&self, project: &str) -> Result<Vec<baak_core::ontology::RelationSpec>> {
+        Ok(baak_core::ontology::catalog(&self.schema(project).await?))
+    }
+
+    /// The schema as the HTTP API returns it: the stored schema plus the resolved relation catalog (`relations`).
+    pub async fn schema_view(&self, project: &str) -> Result<Value> {
+        let schema = self.schema(project).await?;
+        let mut out = serde_json::to_value(&schema).map_err(|e| BaakError::invalid(e.to_string()))?;
+        out["relations"] = json!(baak_core::ontology::catalog(&schema));
+        Ok(out)
     }
 
     /// A node (see [`Baak::node_details`]) or an edge (see [`Baak::edge_details`]) by id; an edge id is
@@ -900,7 +960,10 @@ impl Baak {
 
     /// Nodes and edges within `depth` hops of a node.
     pub async fn neighbors(&self, project: &str, id: &str, depth: u32) -> Result<Neighborhood> {
-        let options = NeighborOptions { depth, ..Default::default() };
+        let options = NeighborOptions {
+            depth,
+            ..Default::default()
+        };
         self.neighbors_with(project, id, &options).await
     }
 
@@ -925,11 +988,13 @@ impl Baak {
         }
         let now = time::now();
         let out_of_the_way = |n: &Node| {
-            effective_status(&n.cycle, now) != Status::Active || baak_core::tasks::consolidated_into(n).is_some()
+            effective_status(&n.cycle, now) != Status::Active
+                || baak_core::tasks::consolidated_into(n).is_some()
         };
         let allowed = |e: &Edge| {
-            (options.include_obsolete || (effective_status(&center.cycle, now) == Status::Active
-                && effective_status(&e.cycle, now) == Status::Active))
+            (options.include_obsolete
+                || (effective_status(&center.cycle, now) == Status::Active
+                    && effective_status(&e.cycle, now) == Status::Active))
                 && (options.relations.is_empty() || options.relations.contains(&e.kind))
                 && e.proximity >= options.min_proximity
         };
@@ -990,8 +1055,14 @@ impl Baak {
             .cloned()
             .collect();
         nodes.sort_by(|a, b| {
-            let (da, pa) = reached.get(a.id.as_str()).copied().unwrap_or((u32::MAX, 0.0));
-            let (db, pb) = reached.get(b.id.as_str()).copied().unwrap_or((u32::MAX, 0.0));
+            let (da, pa) = reached
+                .get(a.id.as_str())
+                .copied()
+                .unwrap_or((u32::MAX, 0.0));
+            let (db, pb) = reached
+                .get(b.id.as_str())
+                .copied()
+                .unwrap_or((u32::MAX, 0.0));
             da.cmp(&db)
                 .then(pb.total_cmp(&pa))
                 .then_with(|| a.id.cmp(&b.id))
@@ -1043,8 +1114,12 @@ impl Baak {
                 || (!tags.is_empty() && !tags.iter().any(|t| node_tags.contains(t)))
                 || (!options.repos.is_empty() && !options.repos.iter().any(|r| repos.contains(r)))
                 || (!options.domains.is_empty()
-                    && !options.domains.iter().any(|d| domains.contains(&d.as_str())))
-                || (!options.by.is_empty() && !options.by.iter().any(|a| authors.contains(a.as_str())))
+                    && !options
+                        .domains
+                        .iter()
+                        .any(|d| domains.contains(&d.as_str())))
+                || (!options.by.is_empty()
+                    && !options.by.iter().any(|a| authors.contains(a.as_str())))
             {
                 return;
             }
@@ -1088,9 +1163,13 @@ impl Baak {
                 .collect();
             let title = format!(
                 "{} —{}→ {}",
-                nodes.get(e.from.as_str()).map_or(e.from.as_str(), |n| n.title.as_str()),
+                nodes
+                    .get(e.from.as_str())
+                    .map_or(e.from.as_str(), |n| n.title.as_str()),
                 e.kind,
-                nodes.get(e.to.as_str()).map_or(e.to.as_str(), |n| n.title.as_str())
+                nodes
+                    .get(e.to.as_str())
+                    .map_or(e.to.as_str(), |n| n.title.as_str())
             );
             let mut repos = baak_core::sources::repos(&e.sources);
             for n in &ends {
@@ -1196,7 +1275,8 @@ impl Baak {
         files: &[String],
         budget_tokens: usize,
     ) -> Result<Value> {
-        self.context_for(project, query, files, None, budget_tokens).await
+        self.context_for(project, query, files, None, budget_tokens)
+            .await
     }
 
     /// [`Baak::context`] for a task: the nodes tagged `task-<id>` join the briefing after the ones
@@ -1209,7 +1289,15 @@ impl Baak {
         task: Option<&str>,
         budget_tokens: usize,
     ) -> Result<Value> {
-        self.briefing_for(project, query, files, task, budget_tokens, &ContextOptions::default()).await
+        self.briefing_for(
+            project,
+            query,
+            files,
+            task,
+            budget_tokens,
+            &ContextOptions::default(),
+        )
+        .await
     }
 
     pub async fn about_file(

@@ -241,7 +241,7 @@ impl ConfigStore {
         let corrupt = |why: String| {
             harness_error(
                 "CONFIG_CORROMPIDA",
-                format!("{} não é JSON válido: {why}", path.display()),
+                baak_core::lf!("{} não é JSON válido: {why}", "{} is not valid JSON: {why}", path.display()),
                 &path.display().to_string(),
                 "Corrija ou remova o arquivo",
             )
@@ -304,11 +304,11 @@ impl ConfigStore {
 
     /// The shape of what arrives: only known roles and only the profile fields (no keys, tokens or secrets).
     pub fn check_roles(roles: &Value) -> Result<BTreeMap<String, Option<RoleEntry>>> {
-        let known = format!("Papéis: {}", ROLES.join(", "));
+        let known = baak_core::lf!("Papéis: {}", "Roles: {}", ROLES.join(", "));
         let Some(map) = roles.as_object().filter(|m| !m.is_empty()) else {
             return Err(harness_error(
                 "CONFIG_INVALIDA",
-                "informe ao menos um papel",
+                baak_core::locale::l("informe ao menos um papel", "give at least one role"),
                 "papeis",
                 &known,
             ));
@@ -350,9 +350,9 @@ impl ConfigStore {
                 };
                 return Err(harness_error(
                     "CONFIG_CAMPO_PROIBIDO",
-                    format!("campos não aceitos em {role}: {listed}"),
+                    baak_core::lf!("campos não aceitos em {role}: {listed}", "fields not accepted in {role}: {listed}"),
                     &format!("papeis.{role}"),
-                    "Só provedor, modelo e esforco; credenciais ficam no harness",
+                    baak_core::locale::l("Só provedor, modelo e esforco; credenciais ficam no harness", "Only provider, model and effort; credentials stay in the harness"),
                 ));
             };
             let mut item = Map::new();
@@ -372,9 +372,9 @@ impl ConfigStore {
             if !secrets::scan(&Value::Object(item.clone())).is_empty() {
                 return Err(harness_error(
                     "CONFIG_SEGREDO",
-                    format!("o papel {role} contém o que parece um segredo"),
+                    baak_core::lf!("o papel {role} contém o que parece um segredo", "the role {role} contains what looks like a secret"),
                     &format!("papeis.{role}"),
-                    "Nada foi gravado; autentique pelo próprio harness",
+                    baak_core::locale::l("Nada foi gravado; autentique pelo próprio harness", "Nothing was written; authenticate through the harness itself"),
                 ));
             }
             let text = |k: &str| item[k].as_str().unwrap_or_default().to_string();
@@ -485,9 +485,9 @@ impl ConfigStore {
         {
             return Err(harness_error(
                 "CONFIG_CONFLITANTE",
-                format!("a configuração mudou (revisão atual {})", data.revision),
+                baak_core::lf!("a configuração mudou (revisão atual {})", "the configuration changed (current revision {})", data.revision),
                 "revisao",
-                "Recarregue e reaplique a sua mudança",
+                baak_core::locale::l("Recarregue e reaplique a sua mudança", "Reload and reapply your change"),
             )
             .with("revisaoAtual", data.revision));
         }

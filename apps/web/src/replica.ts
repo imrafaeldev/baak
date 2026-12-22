@@ -1,4 +1,5 @@
 import { same, type Pending, type Receipt, type Row } from "./merge";
+import { T } from "./i18n";
 
 const tables = ["nodes", "edges", "tasks", "documents", "contracts", "journal", "specs"];
 // `receipts`: operações que o servidor confirmou (EDT-04). Só a resposta "applied" do push grava aqui, na mesma
@@ -62,7 +63,7 @@ function write(tx: IDBTransaction, key: string, data: Row) {
 function done(tx: IDBTransaction) {
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? Error("Atualização concorrente"));
+    tx.onabort = () => reject(tx.error ?? Error(T.sync.errors.concurrentUpdate));
   });
 }
 export async function get<T>(store: string, key: string) {

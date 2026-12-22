@@ -1,6 +1,6 @@
 // Modelo da busca: facetas e filtros (URL ↔ rota do servidor), contagens, trechos com termos destacados e a regra do
 // cartão de destaque (pagina-busca.js e busca.js do viewer). O ranking é do servidor (`baak_engine::search`).
-import type { Edge, Graph, Node, SearchFilters, SearchHit, SearchReport } from "../../api";
+import { ALL_NATURES, type Edge, type Graph, type Node, type SearchFilters, type SearchHit, type SearchReport } from "../../api";
 import { effectiveStatus } from "../graph/model";
 
 export const PAGE = 20;
@@ -34,7 +34,8 @@ export const taskName = (t: string) => t.replace(TASK_PREFIX, "");
 /** Filtros da rota. Tarefa vira `tags` (qualquer uma das escolhidas), nas duas grafias da tag. */
 export function toFilters(s: Selection): SearchFilters {
   return {
-    natures: s.natureza,
+    // nenhuma natureza marcada é o mesmo que todas: o visualizador pede também Trabalhos, Changes, requisitos e evidências
+    natures: s.natureza.length ? s.natureza : ALL_NATURES,
     types: s.tipos,
     domains: s.dominios,
     statuses: s.status,
@@ -46,6 +47,7 @@ export function toFilters(s: Selection): SearchFilters {
 
 /** Valores de cada faceta num resultado (os nós não trazem tags na busca: vêm do grafo). */
 export function facetValues(hit: SearchHit, nodes: Map<string, Node> | undefined): Selection {
+  if (hit.nature !== "node" && hit.nature !== "canvas") return { natureza: [hit.nature], tipos: [], dominios: [], status: [], tarefa: hit.work ?? [] };
   if (hit.nature === "canvas") return { natureza: ["canvas"], tipos: [], dominios: [], status: [], tarefa: (hit.tags ?? []).filter(isTaskTag).map(taskName) };
   const tags = nodes?.get(hit.id)?.tags ?? [];
   return {

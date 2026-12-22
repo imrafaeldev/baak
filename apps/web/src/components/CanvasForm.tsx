@@ -3,19 +3,14 @@
 // JSON): alternar para o modo avançado não perde nada, e documentos com blocos avançados abrem sempre no avançado.
 import { useEffect, useId, useRef, useState } from "react";
 import type { Row } from "../merge";
+import { T } from "../i18n";
 
 export type CanvasField = "titulo" | "descricao" | "nos" | "bloco.titulo" | "bloco.texto";
 export interface FieldError {
   field: CanvasField;
   message: string;
 }
-export const CANVAS_FIELD_LABEL: Record<CanvasField, string> = {
-  titulo: "Título do Canvas",
-  descricao: "Descrição",
-  nos: "Nós vinculados",
-  "bloco.titulo": "Título do bloco",
-  "bloco.texto": "Texto do bloco",
-};
+export const CANVAS_FIELD_LABEL = T.sync.canvasForm.fields as Record<CanvasField, string>;
 const BLOCK_KEYS = ["id", "tipo", "titulo", "texto"];
 
 const parse = (text: string | undefined, fallback: unknown) => {
@@ -51,16 +46,16 @@ export function fieldOfPath(path: string | undefined): CanvasField | undefined {
 
 /** Validação local do formulário guiado, antes da fila; o servidor ainda valida a DSL completa. */
 export function checkCanvas(fields: Record<string, string>, nodeIds: Set<string>): FieldError | undefined {
-  if (!fields.titulo?.trim()) return { field: "titulo", message: "Informe o título do Canvas." };
-  if (fields.titulo.length > 200) return { field: "titulo", message: "Use até 200 caracteres no título." };
-  if ((fields.descricao ?? "").length > 600) return { field: "descricao", message: "Use até 600 caracteres na descrição." };
+  if (!fields.titulo?.trim()) return { field: "titulo", message: T.sync.canvasForm.titleRequired };
+  if (fields.titulo.length > 200) return { field: "titulo", message: T.sync.canvasForm.titleLong };
+  if ((fields.descricao ?? "").length > 600) return { field: "descricao", message: T.sync.canvasForm.descriptionLong };
   const missing = (parse(fields.nos, []) as string[]).find((n) => !nodeIds.has(n));
-  if (missing) return { field: "nos", message: `Nó não encontrado na cópia local: ${missing}` };
+  if (missing) return { field: "nos", message: T.sync.canvasForm.nodeMissing(missing) };
   const b = simpleBlock(fields, null);
   if (b?.tipo === "markdown" && !String(b.texto ?? "").trim())
-    return { field: "bloco.texto", message: "Escreva o texto do bloco Markdown." };
+    return { field: "bloco.texto", message: T.sync.canvasForm.textRequired };
   if (b?.tipo === "destaque" && !String(b.titulo ?? "").trim())
-    return { field: "bloco.titulo", message: "Informe o título do destaque." };
+    return { field: "bloco.titulo", message: T.sync.canvasForm.highlightRequired };
 }
 
 export function CanvasForm({
@@ -99,7 +94,7 @@ export function CanvasForm({
   const titles = new Map(nodes.map((n) => [n.id, n.title]));
   return (
     <fieldset className="canvas-guiado">
-      <legend>Canvas simples</legend>
+      <legend>{T.sync.canvasForm.legend}</legend>
       <label>
         {CANVAS_FIELD_LABEL.titulo}
         <input
@@ -135,21 +130,21 @@ export function CanvasForm({
             {linked.map((n) => (
               <li key={n}>
                 <code>{n}</code> {titles.get(n)}
-                <button type="button" aria-label={`Desvincular ${n}`} onClick={() => setNodes(linked.filter((x) => x !== n))}>
-                  Desvincular
+                <button type="button" aria-label={T.sync.canvasForm.unlinkLabel(n)} onClick={() => setNodes(linked.filter((x) => x !== n))}>
+                  {T.sync.canvasForm.unlink}
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="dica">Nenhum nó vinculado ainda.</p>
+          <p className="dica">{T.sync.canvasForm.noNodes}</p>
         )}
         <div className="sync-bar">
           <input
             ref={(el) => {
               refs.current.nos = el;
             }}
-            aria-label="Nó a vincular"
+            aria-label={T.sync.canvasForm.nodeToLink}
             list={id + "-lista"}
             placeholder="concept:…"
             value={pick}
@@ -164,7 +159,7 @@ export function CanvasForm({
               setPick("");
             }}
           >
-            Vincular nó
+            {T.sync.canvasForm.linkNode}
           </button>
         </div>
         {message("nos")}
@@ -177,10 +172,10 @@ export function CanvasForm({
         </datalist>
       </div>
       <label>
-        Tipo de bloco
+        {T.sync.canvasForm.blockType}
         <select value={block.tipo} onChange={(e) => setBlock({ ...block, tipo: e.target.value })}>
-          <option value="markdown">Texto (Markdown)</option>
-          <option value="destaque">Destaque</option>
+          <option value="markdown">{T.sync.canvasForm.markdown}</option>
+          <option value="destaque">{T.sync.canvasForm.highlight}</option>
         </select>
       </label>
       {block.tipo === "destaque" && (

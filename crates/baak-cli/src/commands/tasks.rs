@@ -59,6 +59,11 @@ pub enum TaskCommand {
         remove_canvas: Vec<String>,
         #[arg(long, alias = "sem-spec")]
         remove_spec: Vec<String>,
+        /// Change of this project that carries out the work (repeatable or comma separated).
+        #[arg(long)]
+        change: Vec<String>,
+        #[arg(long, alias = "sem-change")]
+        remove_change: Vec<String>,
         /// Shows the plan without writing (does not require an author).
         #[arg(long, alias = "simular")]
         dry_run: bool,
@@ -83,7 +88,11 @@ pub enum TaskCommand {
 /// The author, except in a dry run, which writes nothing and does not need one.
 fn meta(ctx: &Ctx, write: &WriteArgs, dry_run: bool) -> Result<WriteMeta> {
     match ctx.meta(write) {
-        Err(_) if dry_run => Ok(WriteMeta { task: None, note: write.note.clone(), ..Default::default() }),
+        Err(_) if dry_run => Ok(WriteMeta {
+            task: None,
+            note: write.note.clone(),
+            ..Default::default()
+        }),
         other => other,
     }
 }
@@ -92,7 +101,11 @@ fn list_of(o: &serde_json::Map<String, Value>, names: &[&str]) -> Result<Vec<Val
     match names.iter().find_map(|n| o.get(*n)) {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::Array(a)) => Ok(a.clone()),
-        Some(_) => Err(BaakError::invalid(format!("'{}' deve ser uma lista", names[0])).at(names[0]).into()),
+        Some(_) => Err(
+            BaakError::invalid(format!("'{}' deve ser uma lista", names[0]))
+                .at(names[0])
+                .into(),
+        ),
     }
 }
 
@@ -102,12 +115,19 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
     let baak = &ctx.baak;
     match command {
         TaskCommand::Dossier { id } => print(baak.task_dossier(&p, &id).await?),
-        TaskCommand::Report { id, base_url, projects, full } => {
+        TaskCommand::Report {
+            id,
+            base_url,
+            projects,
+            full,
+        } => {
             let projects = match split_list(&projects) {
                 v if v.is_empty() => vec![p],
                 v => v,
             };
-            let report = baak.task_report_multi(&projects, &id, base_url.as_deref()).await?;
+            let report = baak
+                .task_report_multi(&projects, &id, base_url.as_deref())
+                .await?;
             if full {
                 print(report)
             } else {
@@ -115,19 +135,36 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 Ok(())
             }
         }
-        TaskCommand::Link { id, node, canvas, spec, remove_node, remove_canvas, remove_spec, dry_run, write } => {
+        TaskCommand::Link {
+            id,
+            node,
+            canvas,
+            spec,
+            remove_node,
+            remove_canvas,
+            remove_spec,
+            change,
+            remove_change,
+            dry_run,
+            write,
+        } => {
             let meta = meta(ctx, &write, dry_run)?;
             let remove = LinkRequest {
                 nodes: split_list(&remove_node),
                 canvases: split_list(&remove_canvas),
                 specs: split_list(&remove_spec),
+                changes: split_list(&remove_change),
                 remove: None,
             };
-            let has_remove = !(remove.nodes.is_empty() && remove.canvases.is_empty() && remove.specs.is_empty());
+            let has_remove = !(remove.nodes.is_empty()
+                && remove.canvases.is_empty()
+                && remove.specs.is_empty()
+                && remove.changes.is_empty());
             let request = LinkRequest {
                 nodes: split_list(&node),
                 canvases: split_list(&canvas),
                 specs: split_list(&spec),
+                changes: split_list(&change),
                 remove: has_remove.then(|| Box::new(remove)),
             };
             match baak.task_link(&p, &id, &request, &meta, dry_run).await? {
@@ -138,22 +175,41 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 }
             }
         }
-        TaskCommand::Close { id, from_json, dry_run, write } => {
+        TaskCommand::Close {
+            id,
+            from_json,
+            dry_run,
+            write,
+        } => {
             let mut meta = meta(ctx, &write, dry_run)?;
             let request = match &from_json {
                 Some(path) => read_object(path, "o pedido de encerramento")?,
                 None => Default::default(),
             };
-            meta.note = meta.note.or_else(|| request.get("note").or_else(|| request.get("nota")).and_then(|v| v.as_str().map(str::to_string)));
+            meta.note = meta.note.or_else(|| {
+                request
+                    .get("note")
+                    .or_else(|| request.get("nota"))
+                    .and_then(|v| v.as_str().map(str::to_string))
+            });
             let syntheses = list_of(&request, &["syntheses", "sinteses"])?
                 .into_iter()
-                .map(|v| serde_json::from_value::<Synthesis>(v).map_err(|e| BaakError::invalid(e.to_string()).at("syntheses")))
+                .map(|v| {
+                    serde_json::from_value::<Synthesis>(v)
+                        .map_err(|e| BaakError::invalid(e.to_string()).at("syntheses"))
+                })
                 .collect::<Result<Vec<_>, _>>()?;
             let absorb = list_of(&request, &["absorb", "absorver"])?
                 .into_iter()
-                .map(|v| serde_json::from_value::<Absorb>(v).map_err(|e| BaakError::invalid(e.to_string()).at("absorb")))
+                .map(|v| {
+                    serde_json::from_value::<Absorb>(v)
+                        .map_err(|e| BaakError::invalid(e.to_string()).at("absorb"))
+                })
                 .collect::<Result<Vec<_>, _>>()?;
-            print(baak.task_close(&p, &id, syntheses, absorb, &meta, dry_run).await?)
+            print(
+                baak.task_close(&p, &id, syntheses, absorb, &meta, dry_run)
+                    .await?,
+            )
         }
     }
 }

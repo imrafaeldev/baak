@@ -1,17 +1,19 @@
 # Operação do Baak
 
-[Voltar ao README](../README.pt-BR.md)
+[Voltar ao README](../README.pt-BR.md) · [English](operations.en.md)
 
 - [Agentes e MCP](#agentes-e-mcp)
 - [Configuração inicial](#configuração-inicial)
 - [PostgreSQL gerenciado](#postgresql-gerenciado-neon-e-supabase)
 - [Diagnóstico de carregamento](#diagnóstico-de-carregamento)
 - [Cache de leitura e uso offline](#cache-de-leitura-e-uso-offline)
+- [Idiomas](i18n.pt-BR.md)
 
 ## Agentes e MCP
 
 Use `baak mcp` para iniciar o servidor MCP via stdio. Consulte `baak --help` para
-ver os comandos disponíveis.
+ver os comandos disponíveis. Ajuda, mensagens e skill seguem o idioma
+configurado; veja [Idiomas](i18n.pt-BR.md).
 
 A administração local fica em `#/admin`, no grupo **Mais → Esta instalação**. O
 endereço antigo `#/p/<projeto>/config` abre a mesma tela. Ela vale para a
@@ -188,7 +190,8 @@ e 1.024 entradas. Use `BAAK_READ_CACHE_PATH` para escolher outro arquivo privado
 ou uma string vazia para desativar o disco. Consultas de busca ficam em memória.
 `BAAK_SEARCH_CACHE_MIB` controla o orçamento estimado dos índices de busca
 (512 MiB por padrão). O cabeçalho `X-Baak-Read-Cache` informa `miss`, `memory`
-ou `sqlite`. Respostas têm ETag e aceitam If-None-Match.
+ou `sqlite`. Respostas têm ETag e aceitam If-None-Match. As respostas em cache são
+guardadas por idioma (`x-baak-locale`).
 
 O servidor reutiliza a verificação da revisão remota por até 750 ms.
 Um push ou pull do PWA invalida essa verificação. Início, Changes e busca

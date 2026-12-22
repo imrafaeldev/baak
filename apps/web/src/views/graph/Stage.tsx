@@ -1,6 +1,7 @@
 // Palco do grafo: chips dos filtros ativos, avisos (corte por limite, região mais conectada), fundo (grade e regiões),
 // o contêiner do cytoscape, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
+import { WorkFocusNotice } from "../../components/WorkBar";
 import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../../components/Icon";
 import { Notice, TabPanel, Tabs } from "../../components/ui";
@@ -13,6 +14,17 @@ import { ActiveChips, ForcedNote, useActiveFilters } from "./Cut";
 import { ContextBar } from "./Orientation";
 import { GraphList } from "./ListView";
 
+/** Foco no Trabalho ativo: o destaque (o resto esmaece) e o "Ver tudo". */
+function WorkFocusLine() {
+  const { work } = useGraph();
+  if (!work) return null;
+  return (
+    <div className="aviso-corte">
+      <WorkFocusNotice focus={work.focus} screen="grafo" kept={work.kept} left={work.left} graph />
+    </div>
+  );
+}
+
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
   const { view, state, mobile, actions } = useGraph();
   const chips = useActiveFilters();
@@ -22,6 +34,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       <ActiveChips chips={chips} />
       <ForcedNote />
       <ContextBar />
+      <WorkFocusLine />
       {view.vis.cut && (
         <div className="aviso-corte">
           <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>

@@ -57,6 +57,8 @@ The commands create a local SQLite database in the repository directory.
 
 ## Documentation
 
-- [Connect a coding agent](docs/quickstart.en.md) · [Agent integrations and MCP](docs/operacao.md#agentes-e-mcp)
+- [Connect a coding agent](docs/quickstart.en.md) · [Agent integrations and MCP](docs/operations.en.md#agents-and-mcp)
+- [Setup, databases, and offline use](docs/operations.en.md)
+- [Languages, glossary, and translation checks](docs/i18n.en.md)
 - [Context, evidence, and benchmarks (Português)](docs/contexto-baak.md)
-- [Setup, databases, and offline use (Português)](docs/operacao.md)
+- [Release notes](docs/releases/v0.2.0.md)

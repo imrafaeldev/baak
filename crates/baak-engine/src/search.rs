@@ -5,6 +5,7 @@
 //! The index (`Corpus`) is built once per project revision and kept in memory (see [`IndexCache`]).
 
 pub(crate) mod corpus;
+pub(crate) mod governance;
 pub(crate) mod ranking;
 mod snippet;
 
@@ -61,6 +62,14 @@ pub enum SearchNature {
     #[serde(alias = "no")]
     Node,
     Canvas,
+    /// Work item (project task); opt-in, like the other governance natures below.
+    #[serde(alias = "tarefa", alias = "trabalho")]
+    Task,
+    Change,
+    #[serde(alias = "requisito")]
+    Requirement,
+    #[serde(alias = "evidencia")]
+    Evidence,
 }
 
 impl FromStr for SearchNature {
@@ -70,7 +79,13 @@ impl FromStr for SearchNature {
         match value {
             "node" | "no" => Ok(Self::Node),
             "canvas" => Ok(Self::Canvas),
-            _ => Err(format!("unknown nature {value:?}; use node or canvas")),
+            "task" | "tarefa" | "trabalho" => Ok(Self::Task),
+            "change" => Ok(Self::Change),
+            "requirement" | "requisito" => Ok(Self::Requirement),
+            "evidence" | "evidencia" => Ok(Self::Evidence),
+            _ => Err(format!(
+                "unknown nature {value:?}; use node, canvas, task, change, requirement or evidence"
+            )),
         }
     }
 }
@@ -84,7 +99,8 @@ pub struct SearchOptions {
     pub domains: Vec<String>,
     pub include_obsolete: bool,
     pub mode: SearchMode,
-    /// Only these natures (empty: nodes and canvases). Canvases drop out when a node-only filter
+    /// Only these natures (empty: nodes and canvases; task, change, requirement and evidence only when listed).
+    /// Canvases and the governance natures drop out when a node-only filter
     /// (`types`, `repos`, `statuses`, `domains`) is given.
     pub natures: Vec<SearchNature>,
     /// Repositories of the sources.
@@ -177,6 +193,12 @@ pub struct SearchHit {
     pub similarity: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub associated_terms: Vec<String>,
+    /// Work items of a governance hit (the Change's for requirements and evidence).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work: Vec<String>,
+    /// Change of a requirement delta or an evidence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -439,6 +461,8 @@ fn hit(corpus: &Corpus, c: &Cand, terms: &[QueryTerm], now: Timestamp) -> Search
         reason: None,
         similarity: None,
         associated_terms: Vec::new(),
+        work: Vec::new(),
+        change: None,
     };
     match &doc.item {
         Item::Node(n) => {
@@ -720,8 +744,11 @@ struct IndexCache {
 
 const INDEX_CACHE_SIZE: usize = 6;
 static INDEX_BUDGET: LazyLock<usize> = LazyLock::new(|| {
-    std::env::var("BAAK_SEARCH_CACHE_MIB").ok().and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(512).saturating_mul(1024 * 1024)
+    std::env::var("BAAK_SEARCH_CACHE_MIB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(512)
+        .saturating_mul(1024 * 1024)
 });
 
 // Approximate the dominant allocations: text, term maps, and nested sections.
@@ -898,7 +925,7 @@ impl Baak {
             .map(semantic::provider_model)
             .unwrap_or("padrao");
         let path = semantic::cache_file(project, model);
-        Ok(run(
+        let mut report = run(
             &corpus,
             query,
             o,
@@ -906,7 +933,41 @@ impl Baak {
             provider.as_ref(),
             &path,
         )
-        .await)
+        .await;
+        self.add_governance(project, query, o, &mut report).await?;
+        Ok(report)
+    }
+
+    /// Governance natures asked in `o.natures` join the report (exact identifier first); nothing changes otherwise.
+    async fn add_governance(
+        &self,
+        project: &str,
+        query: &str,
+        o: &SearchOptions,
+        report: &mut SearchReport,
+    ) -> Result<Vec<governance::Item>> {
+        let wanted = governance::wanted(o);
+        if wanted.is_empty() {
+            return Ok(vec![]);
+        }
+        let items = self.governance_items(project).await?;
+        let mut gov = governance::hits(&items, query, &wanted, o.without_cutoff);
+        governance::task_filter(o, &mut gov);
+        if !gov.is_empty() {
+            report.total += gov.len();
+            let core = std::mem::take(&mut report.results);
+            report.results = governance::merge(core, gov, o.limit.max(1));
+            // a governance hit covers the query: the terms are no longer missing
+            if report
+                .results
+                .iter()
+                .any(|h| h.nature != SearchNature::Node && h.nature != SearchNature::Canvas)
+            {
+                report.partial = false;
+                report.missing_terms.clear();
+            }
+        }
+        Ok(items)
     }
 
     /// The viewer needs disjunctive facets and a small preview of its leading hit.
@@ -945,6 +1006,7 @@ impl Baak {
             }
             report.warnings = warnings;
         }
+        let items = self.add_governance(project, query, o, &mut report).await?;
         let mut result = json!(report);
         result["domains"] = corpus.domains.clone();
         let mut facets = json!({});
@@ -1018,12 +1080,47 @@ impl Baak {
             }
             facets[facet] = json!(counts);
         }
+        if !items.is_empty() {
+            // natureza ignores its own filter: every governance nature counts; tarefa counts the hits' Work items
+            let mut all = governance::hits(&items, query, &governance::NATURES, o.without_cutoff);
+            governance::task_filter(o, &mut all);
+            for h in &all {
+                let key = json!(h.nature).as_str().unwrap_or_default().to_string();
+                facets["natureza"][&key] =
+                    json!(facets["natureza"][&key].as_u64().unwrap_or(0) + 1);
+            }
+            let mut asked =
+                governance::hits(&items, query, &governance::wanted(o), o.without_cutoff);
+            governance::task_filter(
+                &SearchOptions {
+                    tags: vec![],
+                    task: None,
+                    ..o.clone()
+                },
+                &mut asked,
+            );
+            for w in asked
+                .iter()
+                .flat_map(|h| h.work.iter())
+                .collect::<HashSet<_>>()
+            {
+                let n = asked.iter().filter(|h| h.work.contains(w)).count() as u64;
+                facets["tarefa"][w.as_str()] =
+                    json!(facets["tarefa"][w.as_str()].as_u64().unwrap_or(0) + n);
+            }
+            if let Some(first) = report.results.first().filter(|h| {
+                h.reason.as_deref() == Some("identifier")
+                    && matches!(h.nature, SearchNature::Task | SearchNature::Change)
+            }) {
+                result["workFeatured"] = self.work_featured(project, first, &items).await?;
+            }
+        }
         result["facets"] = facets;
-        if let Some(first) = report
-            .results
-            .first()
-            .filter(|h| h.nature == SearchNature::Node && h.status == Some(Status::Active) && !query.trim().is_empty())
-        {
+        if let Some(first) = report.results.first().filter(|h| {
+            h.nature == SearchNature::Node
+                && h.status == Some(Status::Active)
+                && !query.trim().is_empty()
+        }) {
             let mut nodes = HashMap::new();
             let mut references = Vec::new();
             for doc in &corpus.docs {

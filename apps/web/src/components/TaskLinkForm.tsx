@@ -2,13 +2,10 @@
 // Só acrescenta: os vínculos que a tarefa já tem continuam (a remoção fica no modo avançado). Escreve nos mesmos
 // campos do editor offline (`nodes`, `canvases`, `specs` em texto JSON), então o motor e a fila são os de sempre.
 import { useId, useState } from "react";
+import { T } from "../i18n";
 
 export type LinkKind = "nodes" | "canvases" | "specs";
-export const LINK_KIND: Record<LinkKind, { label: string; one: string }> = {
-  nodes: { label: "Conhecimento (nós)", one: "Nó" },
-  canvases: { label: "Canvases", one: "Canvas" },
-  specs: { label: "Specs", one: "Spec" },
-};
+export const LINK_KIND = T.sync.taskLink.kinds as Record<LinkKind, { label: string; one: string }>;
 export interface Candidate {
   id: string;
   title?: string;
@@ -48,13 +45,11 @@ export function TaskLinkForm({
   const valid = known.has(value) && !chosen.includes(value) && !linked[kind].includes(value);
   return (
     <fieldset className="tarefa-vinculos">
-      <legend>Vincular à tarefa {task}</legend>
-      <p className="dica">
-        Tarefa de conhecimento (dossiê do grafo). Tarefas de execução de uma Change são atualizadas no Fluxo de Change.
-      </p>
+      <legend>{T.sync.taskLink.legend(task)}</legend>
+      <p className="dica">{T.sync.taskLink.hint}</p>
       <div className="sync-bar">
         <label>
-          Tipo de vínculo
+          {T.sync.taskLink.kind}
           <select
             value={kind}
             onChange={(e) => {
@@ -70,9 +65,9 @@ export function TaskLinkForm({
           </select>
         </label>
         <label>
-          {LINK_KIND[kind].one} a vincular
+          {T.sync.taskLink.toLink(LINK_KIND[kind].one)}
           <input
-            aria-label={`${LINK_KIND[kind].one} a vincular`}
+            aria-label={T.sync.taskLink.toLink(LINK_KIND[kind].one)}
             list={id + "-" + kind}
             value={pick}
             onChange={(e) => setPick(e.target.value)}
@@ -86,14 +81,14 @@ export function TaskLinkForm({
             setPick("");
           }}
         >
-          Vincular
+          {T.sync.taskLink.link}
         </button>
       </div>
       {value && !valid && (
         <p className="dica">
           {linked[kind].includes(value) || chosen.includes(value)
-            ? "Já vinculado a esta tarefa."
-            : "Escolha um item da cópia local deste projeto."}
+            ? T.sync.taskLink.already
+            : T.sync.taskLink.pickLocal}
         </p>
       )}
       <datalist id={id + "-" + kind}>
@@ -108,7 +103,7 @@ export function TaskLinkForm({
         return (
           <div key={k} className="vinculos">
             <strong>{LINK_KIND[k].label}</strong>
-            <span className="dica"> · {linked[k].length} já vinculado(s), mantidos</span>
+            <span className="dica">{T.sync.taskLink.kept(linked[k].length)}</span>
             {items.length > 0 && (
               <ul>
                 {items.map((item) => (
@@ -116,10 +111,10 @@ export function TaskLinkForm({
                     <code>{item}</code> {candidates[k].find((c) => c.id === item)?.title}
                     <button
                       type="button"
-                      aria-label={`Retirar ${item}`}
+                      aria-label={T.sync.taskLink.removeLabel(item)}
                       onClick={() => onChange({ ...fields, [k]: JSON.stringify(items.filter((x) => x !== item)) })}
                     >
-                      Retirar
+                      {T.sync.taskLink.remove}
                     </button>
                   </li>
                 ))}

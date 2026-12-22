@@ -57,10 +57,93 @@ function queryString(query?: Query | URLSearchParams): string {
   return s ? `?${s}` : "";
 }
 
-/** Endereço de uma tela. `arg` com barras vira segmentos (cada um codificado). */
-export function href(project: string, view = "home", arg?: string, query?: Query): string {
+/**
+ * Endereço de uma tela. `arg` com barras vira segmentos (cada um codificado). O Trabalho ativo do projeto
+ * (`w`, ver `activeWork`) acompanha o link, salvo quando `query` já traz a chave `w` (`{ w: undefined }` tira).
+ */
+export function href(project: string, view = "home", arg?: string, query?: Query | URLSearchParams): string {
   const tail = arg ? `/${arg.split("/").map(encodeURIComponent).join("/")}` : "";
-  return `#/p/${encodeURIComponent(project)}/${view}${tail}${queryString(query)}`;
+  return `#/p/${encodeURIComponent(project)}/${view}${tail}${queryString(withWork(project, query))}`;
+}
+
+function withWork(project: string, query?: Query | URLSearchParams): Query | URLSearchParams | undefined {
+  const explicit = query instanceof URLSearchParams ? query.has(WORK_PARAM) : !!query && WORK_PARAM in query;
+  if (explicit) return query;
+  const work = activeWork(project)?.id;
+  if (!work) return query;
+  if (query instanceof URLSearchParams) {
+    const q = new URLSearchParams(query);
+    q.set(WORK_PARAM, work);
+    return q;
+  }
+  return { ...query, [WORK_PARAM]: work };
+}
+
+// ------------------------------------------------------------------ Trabalho ativo (visualizador/trabalho-ativo)
+
+/** Parâmetro do Trabalho ativo na URL: o link compartilhado leva o contexto junto. */
+export const WORK_PARAM = "w";
+const workKey = (project: string) => `baak.work:${project}`;
+
+/** Trabalho guardado neste navegador para o projeto (sem armazenamento: nenhum). */
+export function storedWork(project: string): string | undefined {
+  try {
+    return localStorage.getItem(workKey(project)) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Trabalho ativo do projeto: o `w` da URL quando ela é deste projeto (`shared`: veio do link e não mexe no que o
+ * navegador guarda); senão o guardado em `baak.work:<projeto>`.
+ */
+export function activeWork(project: string): { id: string; shared: boolean } | undefined {
+  if (typeof location === "undefined") return undefined;
+  const route = currentRoute();
+  const fromUrl = route.project === project ? route.query.get(WORK_PARAM) : null;
+  const stored = storedWork(project);
+  if (fromUrl) return { id: fromUrl, shared: fromUrl !== stored };
+  return stored ? { id: stored, shared: false } : undefined;
+}
+
+/** Entrada explícita (abrir um Trabalho ou uma Change de um só Trabalho): guarda no navegador e põe `w` na URL. */
+export function activateWork(project: string, id: string) {
+  const route = currentRoute();
+  // o link compartilhado com `w` mostra o Trabalho sem trocar o que este navegador guarda
+  if (route.project === project && route.query.get(WORK_PARAM) === id && storedWork(project) !== id) return;
+  try {
+    localStorage.setItem(workKey(project), id);
+  } catch {
+    /* sem armazenamento: o contexto fica só na URL */
+  }
+  if (route.project === project && route.query.get(WORK_PARAM) !== id) setParams({ [WORK_PARAM]: id });
+  else emit();
+}
+
+/** Saída explícita: o Trabalho sai da URL e do navegador. */
+export function leaveWork(project: string) {
+  try {
+    localStorage.removeItem(workKey(project));
+  } catch {
+    /* sem armazenamento */
+  }
+  const route = currentRoute();
+  if (route.project === project && route.query.has(WORK_PARAM)) setParams({ [WORK_PARAM]: undefined });
+  else emit();
+}
+
+/** Trabalho ativo do projeto da rota; re-renderiza ao entrar, sair ou trocar de endereço. */
+export function useActiveWork(project?: string): { id: string; shared: boolean } | undefined {
+  useRoute();
+  return project ? activeWork(project) : undefined;
+}
+
+/** A URL aberta sem `w` recebe o Trabalho guardado, para o endereço copiado levar o contexto. */
+export function syncWorkParam(route: Route) {
+  if (!route.project || route.query.has(WORK_PARAM)) return;
+  const stored = storedWork(route.project);
+  if (stored) setParams({ [WORK_PARAM]: stored });
 }
 
 /** Nó ou relação selecionados no grafo (o parâmetro é `sel`, como no viewer). */
@@ -118,7 +201,8 @@ export function useRoute(): Route {
 export const routePlace = (r: Route) => `${r.project ?? ""}/${r.view}/${r.arg ?? ""}${r.view === "canvas" && r.query.has("comparar") ? "/comparação" : ""}`;
 
 type Origin = { hash: string; steps: number };
-type Position = { y: number; opener?: string };
+/** `openerIndex`: qual dos links com o mesmo `opener` abriu a navegação (a mesma menção pode aparecer mais de uma vez). */
+type Position = { y: number; opener?: string; openerIndex?: number };
 type EntryState = { baakOrigin?: Origin; baakPosition?: Position; baakLayer?: number; baakSearchCheckpoint?: string };
 
 const entry = (): EntryState => history.state ?? {};
@@ -148,7 +232,8 @@ export function restoreRoutePosition(main: HTMLElement): (() => void) | undefine
     clearTimeout(timeout);
   };
   const restore = () => {
-    const link = position.opener && main.querySelector<HTMLElement>(`a[href="${CSS.escape(position.opener)}"]`);
+    const links = position.opener ? main.querySelectorAll<HTMLElement>(`a[href="${CSS.escape(position.opener)}"]`) : [];
+    const link = links[position.openerIndex ?? 0] ?? links[0];
     if (position.y > document.documentElement.scrollHeight - innerHeight && !link) return;
     if (position.opener && !link) return;
     window.scrollTo(0, position.y);
@@ -163,7 +248,7 @@ export function restoreRoutePosition(main: HTMLElement): (() => void) | undefine
 }
 
 /** Vai para `url` (um `#/…`). `replace` troca a entrada atual do histórico em vez de criar outra. */
-export function navigate(url: string, opts: { replace?: boolean; opener?: string } = {}) {
+export function navigate(url: string, opts: { replace?: boolean; opener?: string; openerIndex?: number } = {}) {
   const target = url.startsWith("#") ? url : `#${url}`;
   if (target === location.hash) return;
   if (opts.replace) {
@@ -185,7 +270,7 @@ export function navigate(url: string, opts: { replace?: boolean; opener?: string
     if (previous.baakLayer && !samePlace) {
       history.replaceState(next, "", newUrl(target));
     } else {
-      history.replaceState({ ...previous, baakPosition: { y: scrollY, opener: opts.opener } }, "");
+      history.replaceState({ ...previous, baakPosition: { y: scrollY, opener: opts.opener, openerIndex: opts.openerIndex } }, "");
       history.pushState(next, "", newUrl(target));
       if (previous.baakLayer) window.dispatchEvent(new Event("baak-route-push"));
     }
@@ -331,7 +416,9 @@ export function saveListState(route: Route) {
   rememberTrail(route);
   if (!route.project || route.arg || route.view === "config" || route.view === "projects") return;
   try {
-    const q = route.query.toString();
+    const params = new URLSearchParams(route.query);
+    params.delete(WORK_PARAM);
+    const q = params.toString();
     if (q) sessionStorage.setItem(listKey(route.project, route.view), q);
     else sessionStorage.removeItem(listKey(route.project, route.view));
   } catch {
@@ -351,14 +438,14 @@ export function projectSwitchHref(project: string, from: Route): string {
   } catch {
     /* sem armazenamento */
   }
-  return `${href(project, view)}${saved ? `?${saved}` : ""}`;
+  return href(project, view, undefined, new URLSearchParams(saved));
 }
 
 /** `#sel=…&c=…` (estado do grafo do viewer, sem `/` no começo) → o endereço do grafo no projeto dado. */
 export function legacyTarget(hash: string, project: string): string | undefined {
   const raw = hash.replace(/^#/, "");
   if (!raw || raw.startsWith("/") || !raw.includes("=")) return undefined;
-  return `${href(project, "graph")}?${new URLSearchParams(raw).toString()}`;
+  return href(project, "graph", undefined, new URLSearchParams(raw));
 }
 
 /**
@@ -370,7 +457,7 @@ export function legacyHref(project: string, link: string): string {
   const [file, search = ""] = page.split("?");
   const q = new URLSearchParams(search);
   const name = file.replace(/^.*\//, "");
-  if (name === "" || name === "index.html") return hash ? `${href(project, "graph")}?${hash}` : href(project, "graph");
+  if (name === "" || name === "index.html") return href(project, "graph", undefined, new URLSearchParams(hash));
   if (name === "inicio.html") return href(project);
   if (name === "canvas.html") {
     const fragment = new URLSearchParams(hash);

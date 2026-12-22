@@ -498,6 +498,12 @@ input.switch:focus-visible {
   border-radius: 50%;
   flex: none;
 }
+/* forced colors repaint the fill with the background: the outline keeps the sample visible */
+@media (forced-colors: active) {
+  .amostra {
+    outline: 1px solid CanvasText;
+  }
+}
 .legenda-cats li {
   display: flex;
   align-items: center;

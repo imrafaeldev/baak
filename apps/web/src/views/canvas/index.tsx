@@ -1,4 +1,5 @@
 // Canvas: galeria, leitor e comparação (uma tela só, `canvas[/<id>]`), mais o documento encaixado.
+import { PreviewHost } from "../../components/ObjectPreview";
 import { href, returnToOrigin, useUrlParam } from "../../router";
 import { CanvasGallery } from "./CanvasGallery";
 import { CanvasReaderView } from "./CanvasReader";
@@ -17,6 +18,13 @@ export function CanvasScreen({ project, id }: { project: string; id?: string }) 
       </div>
     );
   }
-  return id ? <CanvasReaderView key={id} project={project} id={id} /> : <CanvasGallery project={project} />;
+  // visualizador/selecao: as menções a nós do leitor abrem a prévia do objeto no lugar
+  return id ? (
+    <PreviewHost project={project}>
+      <CanvasReaderView key={id} project={project} id={id} />
+    </PreviewHost>
+  ) : (
+    <CanvasGallery project={project} />
+  );
 }
 

@@ -1,4 +1,5 @@
-// Tela Busca (busca.html do viewer): busca unificada de nós e canvases pela rota `/api/projects/{p}/search`, com trechos
+// Tela Busca (busca.html do viewer): busca unificada de nós, canvases, Trabalhos, Changes, requisitos e evidências pela
+// rota `/api/projects/{p}/search` (o ID exato de um Trabalho ou Change vira destaque com o que pertence a ele), com trechos
 // destacados, seções de canvas, facetas com contagem, aviso de resultado parcial, cartão de destaque, "mais
 // resultados" e teclado (`/` foca a busca; setas percorrem os resultados). Consulta e filtros ficam na URL.
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { openSheet, useMobile } from "../../layers";
 import { href, setParams, setSearchTerm, useUrlList, useUrlParam } from "../../router";
 import { Facets, facetLabel } from "./Facets";
 import { Featured } from "./Featured";
+import { WorkFeatured } from "./WorkFeatured";
 import {
   canonical,
   type Facet,
@@ -145,7 +147,9 @@ export function SearchView({ project }: { project: string }) {
   const active = filterCount(selection);
   const facets = <Facets counts={counts} selection={selection} domains={domains} onChange={change} onClear={clearFilters} />;
   const loaded = report?.results ?? [];
-  const shown = featured ? loaded.slice(1) : loaded;
+  const workFeatured = report?.workFeatured;
+  const shown = featured || (workFeatured && loaded[0]?.id === workFeatured.id) ? loaded.slice(1) : loaded;
+  const unavailable = report?.unavailableNatures ?? [];
   const total = report?.total ?? 0;
 
   return (
@@ -205,6 +209,12 @@ export function SearchView({ project }: { project: string }) {
           {main.error && <Failure error={main.error} retry={main.reload} retained={!!report} />}
           {!report && !main.error && <Loading what={S.loading} />}
           {report && <Warning report={report} term={term} filtered={hasFilters(selection)} onClear={clearFilters} live={!main.error} />}
+          {unavailable.length > 0 && (
+            <Notice tone="atencao">
+              <p className="pb-indisponivel" data-naturezas={unavailable.join(" ")}>{S.unavailable(unavailable.map((n) => S.nature[n] ?? n).join(", "))}</p>
+            </Notice>
+          )}
+          {workFeatured && <WorkFeatured project={project} featured={workFeatured} />}
           {featured && (
             <Featured
               project={project}
