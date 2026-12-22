@@ -46,4 +46,9 @@ try {
   child.kill("SIGKILL");
 }
 await sleep(500);
-rmSync(home, { recursive: true, force: true, maxRetries: 15 });
+try {
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+} catch (error) {
+  // the web view of the killed app may still be writing there; every check above has already passed
+  console.warn(`temporary folder left behind: ${error.message}`);
+}
