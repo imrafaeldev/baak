@@ -88,6 +88,8 @@ export interface GraphActions {
   openAnalysis: (id: AnalysisId) => void;
   /** grafo local: saltos em volta da seleção (0 volta ao mapa inteiro) */
   setLocal: (hops: number) => void;
+  /** abre só a comunidade deste objeto ("" = todas) */
+  setCommunity: (id: string) => void;
   /** tira nós do mapa, com quem só se ligava a eles, ou os devolve */
   setOut: (ids: string[]) => void;
 }

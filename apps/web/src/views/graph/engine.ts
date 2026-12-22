@@ -48,6 +48,32 @@ const HOVER_FADE = 90;
 /** Zoom máximo de um enquadramento: de mais perto, poucos nós viram um cartaz. */
 const FIT_ZOOM = 1.6;
 const MOBILE_LEGIBLE_ZOOM = 0.6;
+/** nome do nó: tamanho no plano do grafo e, no celular, o menor tamanho na tela */
+const LABEL_FONT = 10;
+const MOBILE_LABEL = 11;
+/** diâmetro pelas ligações: a raiz separa 5 de 25 e também 25 de 250; sem ícone, o celular parte de menos */
+const DIAMETER = { base: 16, step: 6, max: 84 };
+const MOBILE_DIAMETER = { base: 10, step: 6.8, max: 84 };
+const diameter = (degree: number, mobile: boolean) => {
+  const d = mobile ? MOBILE_DIAMETER : DIAMETER;
+  return Math.min(d.max, d.base + d.step * Math.sqrt(Math.max(1, degree)));
+};
+/** o nome acompanha o nó, em passo mais curto: até 1,6 vez */
+const nameScale = (degree: number) => 1 + 0.6 * Math.min(1, Math.sqrt(degree) / 8);
+/** largura de uma linha do nome no celular, na escala de LABEL_FONT */
+const MOBILE_LINE = 96;
+/** lado do nó em que o nome fica */
+type Side = "bottom" | "top" | "right" | "left";
+const TEXT_SIDE: Record<Side, Record<string, string | number>> = {
+  bottom: { "text-valign": "bottom", "text-halign": "center", "text-margin-x": 0, "text-margin-y": 4 },
+  top: { "text-valign": "top", "text-halign": "center", "text-margin-x": 0, "text-margin-y": -4 },
+  right: { "text-valign": "center", "text-halign": "right", "text-margin-x": 4, "text-margin-y": 0 },
+  left: { "text-valign": "center", "text-halign": "left", "text-margin-x": -4, "text-margin-y": 0 },
+};
+/** daqui para cima o nome orienta mais do que um nó pequeno que ele cubra */
+const HUB_SIZE = 40;
+/** altura das duas linhas de controles sobre o mapa no celular */
+const MOBILE_CHROME = 116;
 const TOUCH_RADIUS = 24;
 
 // ------------------------------------------------------------------ utilidades determinísticas
@@ -217,6 +243,8 @@ export class GraphEngine {
   private complete = false;
   /** a câmera acompanha o mapa inteiro até alguém mexer nela */
   private following = true;
+  /** o que a câmera enquadra ao abrir, no lugar do mapa inteiro: os nós do Trabalho ativo */
+  private preferred: string[] = [];
   private worker: Worker | null = null;
   private settlingNow: { job: number; ids: string[]; key: string; first: boolean; quiet: boolean; movable: Set<string> | null; view: GraphView; state: GraphState } | null = null;
   private job = 0;
@@ -251,7 +279,8 @@ export class GraphEngine {
       wheelSensitivity: 0.3,
       hideEdgesOnViewport: largeGraph,
       textureOnViewport: largeGraph,
-      pixelRatio: largeGraph ? 1 : undefined,
+      // na tela densa do celular, 1 ponto por pixel borra nomes e ícones; o palco é pequeno e 2 bastam
+      pixelRatio: largeGraph ? (opts.mobile ? Math.min(2, window.devicePixelRatio || 1) : 1) : undefined,
       style: this.style(),
       boxSelectionEnabled: false,
     });
@@ -496,7 +525,12 @@ export class GraphEngine {
       this.cy.style(this.style());
       if (this.curved()) restyle(this.cy.edges());
     }
-    if (before.mobile !== this.opts.mobile) this.scheduleLabels();
+    if (before.mobile !== this.opts.mobile) {
+      // tamanho e cor dos nós mudam com a tela: a próxima sincronização regrava todos
+      this.epoch++;
+      if (!this.opts.mobile) this.cy.nodes().removeStyle("font-size text-wrap text-max-width text-valign text-halign text-margin-x text-margin-y");
+      this.scheduleLabels();
+    }
   }
 
   /** Troca de tema: relê os tokens e regrava as cores dos elementos. */
@@ -547,7 +581,7 @@ export class GraphEngine {
           height: "data(size)",
           opacity: "data(opacity)",
           label: "data(label)",
-          "font-size": 10,
+          "font-size": LABEL_FONT,
           "font-family": T.font,
           color: T.text,
           "text-valign": "bottom",
@@ -566,6 +600,7 @@ export class GraphEngine {
           ...tn,
         },
       },
+      { selector: "node[font]", style: { "font-size": "data(font)" } },
       { selector: "node.sem-icone", style: { "background-image": "none" } },
       {
         selector: ":parent",
@@ -839,6 +874,7 @@ export class GraphEngine {
 
   private nodeDef(idx: GraphIndex, state: GraphState, id: string, label: string, extra: number, parent?: string): ElementDef {
     const T = this.tokens;
+    const { mobile } = this.opts;
     const n = idx.nodes.get(id)!;
     const h = health(idx, n);
     const lens = lensActive(state.filters.lens) ? state.filters.lens : null;
@@ -857,11 +893,14 @@ export class GraphEngine {
       title: n.title,
       label: shortLabel(label) + (extra ? ` (+${extra})` : ""),
       shape: TYPE_SHAPE[n.type] ?? "ellipse",
-      fill: painted ? mix(T.sup2, base, 0.68) : this.fill(base, byDomain || !!lens),
+      // no celular não há ícone: o tipo é a cor cheia e a forma, e a borda só fala quando há algo a revisar
+      fill: mobile ? mix(T.sup2, base, 0.8) : painted ? mix(T.sup2, base, 0.68) : this.fill(base, byDomain || !!lens),
       img: this.icon(n.type, painted ? T.text : accent, badge, idx.canvasesOf.has(id) ? T.est.canvas : "", risk),
-      border: T.st[h.status],
-      borderWidth: 1.5 + (n.cycle.level ?? 0) * 1.3,
-      size: 22 + Math.min(idx.degree.get(id) ?? 0, 24) * 1.2,
+      border: mobile && h.status === "active" ? base : T.st[h.status],
+      borderWidth: mobile ? 2 : 1.5 + (n.cycle.level ?? 0) * 1.3,
+      size: diameter(idx.degree.get(id) ?? 0, mobile),
+      nameScale: nameScale(idx.degree.get(id) ?? 0),
+      font: LABEL_FONT * nameScale(idx.degree.get(id) ?? 0),
       borderStyle: h.status === "suspect" ? "dashed" : h.status === "obsolete" ? "dotted" : "solid",
       opacity: h.status === "obsolete" ? 0.45 : 1,
       riskColor: risk || T.sup0,
@@ -961,7 +1000,7 @@ export class GraphEngine {
       const existing = new Set(cy.elements().map((e) => e.id()));
       const ordered = [...defs].sort((a, b) => (a[0] < b[0] ? -1 : 1));
       const z = cy.zoom();
-      const withIcon = (d: ElementDef) => (d.kind === "n" && ((d.data.size as number) || 24) * z < 14 ? `${d.classes} sem-icone` : d.classes);
+      const withIcon = (d: ElementDef) => (d.kind === "n" && (this.opts.mobile || ((d.data.size as number) || 24) * z < 14) ? `${d.classes} sem-icone` : d.classes);
       const toAdd = (filter: (d: ElementDef) => boolean) =>
         ordered
           .filter(([id, d]) => !existing.has(id) && filter(d))
@@ -1015,7 +1054,9 @@ export class GraphEngine {
   // -------------------------------------------------------------- layout
 
   private radius(n: NodeSingular) {
-    return ((n.data("size") as number) || 24) / 2 + 22;
+    const size = (n.data("size") as number) || 24;
+    // a folga cresce com o nó: em volta de um grande sobra espaço para ele se destacar e para o nome dele
+    return size / 2 + 22 + Math.max(0, size - 40) * 0.4;
   }
 
   /** Pós-passe determinístico: distância mínima entre pares próximos (× repInter entre grupos diferentes). */
@@ -1024,7 +1065,8 @@ export class GraphEngine {
     const g = groupKey && repInter > 1 ? new Map(list.map((n) => [n.id(), groupKey(n.id())])) : null;
     const p = new Map(list.map((n) => [n.id(), { ...n.position() }]));
     const r = new Map(list.map((n) => [n.id(), (n.hasClass("grupo-colapsado") ? 28 : this.radius(n)) * gap]));
-    const cell = 64 * Math.max(gap, repInter);
+    // a célula cobre o maior par possível: só as vizinhas são conferidas
+    const cell = Math.max(64 * Math.max(gap, repInter), 2 * Math.max(0, ...r.values()) * repInter);
     for (let it = 0; it < 120; it++) {
       const grid = new Map<string, string[]>();
       for (const n of list) {
@@ -1125,7 +1167,7 @@ export class GraphEngine {
       } as unknown as cytoscape.LayoutOptions).run();
     } else if (state.layout === "dominio") {
       this.layoutByDomain(nodes, rep);
-    } else if (state.layout === "bussola" && view.local) {
+    } else if (state.layout === "bussola" && view.local?.hops) {
       // as regiões já reservam lugar para cada nó: afastar daqui tiraria alguém do lado certo
       const { at } = compass(idx, view, view.local.root, slack);
       nodes.forEach((n) => {
@@ -1271,9 +1313,14 @@ export class GraphEngine {
       if (!taken.has(k)) taken.set(k, []);
       taken.get(k)!.push({ x, y, r });
     };
+    let widest = 0;
+    nodes.forEach((n) => {
+      widest = Math.max(widest, this.radius(n as NodeSingular));
+    });
     const free = (x: number, y: number, r: number) => {
-      for (let gx = Math.floor((x - 80) / 64); gx <= Math.floor((x + 80) / 64); gx++)
-        for (let gy = Math.floor((y - 80) / 64); gy <= Math.floor((y + 80) / 64); gy++)
+      const reach = r + widest;
+      for (let gx = Math.floor((x - reach) / 64); gx <= Math.floor((x + reach) / 64); gx++)
+        for (let gy = Math.floor((y - reach) / 64); gy <= Math.floor((y + reach) / 64); gy++)
           for (const o of taken.get(`${gx},${gy}`) ?? []) if (Math.hypot(o.x - x, o.y - y) < o.r + r) return false;
       return true;
     };
@@ -1305,7 +1352,7 @@ export class GraphEngine {
 
   /** Layout livre: forças, sem grupos (o único em que o mapa se acomoda e os vizinhos seguem o arraste). */
   private get free() {
-    return !!this.shape && (this.shape.layout === "forcas" || (this.shape.layout === "bussola" && !this.view?.local)) && this.shape.group === "nenhum";
+    return !!this.shape && (this.shape.layout === "forcas" || (this.shape.layout === "bussola" && !this.view?.local?.hops)) && this.shape.group === "nenhum";
   }
 
   private forceInput(nodes: Collection, view: GraphView, state: GraphState, movable: Set<string> | null, alpha: number): ForceInput {
@@ -1500,8 +1547,8 @@ export class GraphEngine {
 
   layoutKey(state: GraphState, view = this.view) {
     return (
-      (view?.local ? `perto:${view.local.root}:${view.local.hops}|` : "") +
-      `${state.group}|${state.layout === "bussola" && !view?.local ? "forcas" : state.layout}` +
+      (view?.local ? `perto:${view.local.scope ?? ""}${view.local.root}:${view.local.hops}|` : "") +
+      `${state.group}|${state.layout === "bussola" && !view?.local?.hops ? "forcas" : state.layout}` +
       (state.layout === "hierarquico" ? `|${this.hierRoot ?? ""}` : "") +
       (state.rep !== 1 ? `|rep${state.rep}` : "") +
       (state.repInter !== 1 ? `|repi${state.repInter}` : "")
@@ -1737,36 +1784,71 @@ export class GraphEngine {
     const onDemand = z < 0.9;
     // abaixo disso o nome do nó não se lê: quem orienta é o panorama das comunidades
     const unreadable = z < 0.55;
+    // no celular o nome tem tamanho de leitura em qualquer zoom; o que não couber fica de fora
+    const font = this.opts.mobile ? Math.max(LABEL_FONT, Math.min(MOBILE_LABEL / z, LABEL_FONT * 4)) : LABEL_FONT;
+    const community = this.view?.local?.hops === 0;
     const candidates: { n: NodeSingular; pri: boolean }[] = [];
     nodes.forEach((n) => {
       const node = n as NodeSingular;
       if (!inView(node.position())) return;
       const pri = priority(node);
       const deg = (node.data("degree") as number) ?? 0;
-      if (mobileSmall ? deg >= 10 || node.selected() : !onDemand || pri || (deg >= 10 && !unreadable)) candidates.push({ n: node, pri });
+      if (community || (mobileSmall ? deg >= 10 || node.selected() : !onDemand || pri || (deg >= 10 && !unreadable))) candidates.push({ n: node, pri });
     });
     candidates.sort((a, b) => Number(b.pri) - Number(a.pri) || ((b.n.data("degree") as number) ?? 0) - ((a.n.data("degree") as number) ?? 0) || (a.n.id() < b.n.id() ? -1 : 1));
     const cell = 64;
-    const grid = new Map<string, { x1: number; y1: number; x2: number; y2: number }[]>();
-    const shown = new Set<string>();
+    type Spot = { x1: number; y1: number; x2: number; y2: number; small?: boolean };
+    const grid = new Map<string, Spot[]>();
+    const shown = new Map<string, Side>();
+    const reserve = (box: Spot) => {
+      for (let gx = Math.floor(box.x1 / cell); gx <= Math.floor(box.x2 / cell); gx++)
+        for (let gy = Math.floor(box.y1 / cell); gy <= Math.floor(box.y2 / cell); gy++) {
+          const k = `${gx},${gy}`;
+          if (!grid.has(k)) grid.set(k, []);
+          grid.get(k)!.push(box);
+        }
+    };
+    // no celular o nome é grande perto dos nós: ele também não pode cobrir nenhum
+    if (this.opts.mobile)
+      nodes.forEach((n) => {
+        if (!inView((n as NodeSingular).position())) return;
+        const p = (n as NodeSingular).renderedPosition();
+        const r = (n as NodeSingular).renderedWidth() / 2 - 1;
+        reserve({ x1: p.x - r, y1: p.y - r, x2: p.x + r, y2: p.y + r, small: ((n.data("size") as number) || 24) < HUB_SIZE });
+      });
     for (const { n, pri } of candidates) {
       const p = n.renderedPosition();
       const label = String(n.data("label") ?? "");
       // a fonte acompanha o zoom sem teto; a caixa de colisão também, senão os rótulos se sobrepõem de perto
-      const w = Math.max(20, label.length * 6 * z);
-      const h = 14 * z;
-      const top = p.y + (n.renderedHeight() / 2) + 4 * z;
-      const box = { x1: p.x - w / 2, y1: top, x2: p.x + w / 2, y2: top + h };
-      const cells: string[] = [];
-      for (let gx = Math.floor(box.x1 / cell); gx <= Math.floor(box.x2 / cell); gx++)
-        for (let gy = Math.floor(box.y1 / cell); gy <= Math.floor(box.y2 / cell); gy++) cells.push(`${gx},${gy}`);
-      const hit = cells.some((c) => (grid.get(c) ?? []).some((o) => o.x1 < box.x2 && o.x2 > box.x1 && o.y1 < box.y2 && o.y2 > box.y1));
-      if (hit && !pri) continue;
-      shown.add(n.id());
-      for (const c of cells) {
-        if (!grid.has(c)) grid.set(c, []);
-        grid.get(c)!.push(box);
-      }
+      const scale = (font / LABEL_FONT) * z * ((n.data("nameScale") as number) || 1);
+      // no celular o nome quebra em linhas curtas: cabe entre os vizinhos e na largura da tela
+      const lines = this.opts.mobile ? Math.ceil((label.length * 6 * 1.1) / MOBILE_LINE) : 1;
+      const w = Math.max(20, Math.min(label.length * 6, lines > 1 ? MOBILE_LINE : Infinity) * scale);
+      const h = (lines * 12 + 2) * scale;
+      const hub = ((n.data("size") as number) || 24) >= HUB_SIZE;
+      const half = n.renderedHeight() / 2 + 4 * z;
+      const spots: Record<Side, Spot> = {
+        bottom: { x1: p.x - w / 2, y1: p.y + half, x2: p.x + w / 2, y2: p.y + half + h },
+        top: { x1: p.x - w / 2, y1: p.y - half - h, x2: p.x + w / 2, y2: p.y - half },
+        right: { x1: p.x + half, y1: p.y - h / 2, x2: p.x + half + w, y2: p.y + h / 2 },
+        left: { x1: p.x - half - w, y1: p.y - h / 2, x2: p.x - half, y2: p.y + h / 2 },
+      };
+      const fits = (box: Spot, over: boolean) => {
+        if (this.opts.mobile && (box.x1 < 0 || box.x2 > cy.width())) return false;
+        for (let gx = Math.floor(box.x1 / cell); gx <= Math.floor(box.x2 / cell); gx++)
+          for (let gy = Math.floor(box.y1 / cell); gy <= Math.floor(box.y2 / cell); gy++)
+            if ((grid.get(`${gx},${gy}`) ?? []).some((o) => !(over && o.small) && o.x1 < box.x2 && o.x2 > box.x1 && o.y1 < box.y2 && o.y2 > box.y1)) return false;
+        return true;
+      };
+      // no celular o nome vai para o lado livre do nó; só o de um nó grande pode cobrir um pequeno
+      const sides: Side[] = this.opts.mobile ? ["bottom", "top", "right", "left"] : ["bottom"];
+      let side = sides.find((s) => fits(spots[s], false)) ?? (hub && this.opts.mobile ? sides.find((s) => fits(spots[s], true)) : undefined);
+      // no celular os destacados só têm a vez antes dos outros: sempre com nome, o selecionado ou quem nomeia a parte à vista
+      const always = this.opts.mobile ? n.selected() || (community && !cy.nodes(":selected").length && n.id() === this.view?.local?.root) : pri;
+      if (!side && !always) continue;
+      side ??= "bottom";
+      shown.set(n.id(), side);
+      reserve(spots[side]);
     }
     const edgeLabels = new Set<string>();
     if (z >= 1.6) {
@@ -1784,7 +1866,11 @@ export class GraphEngine {
         const node = n as NodeSingular;
         const hide = !shown.has(node.id());
         if (hide !== node.hasClass("sem-rotulo")) node.toggleClass("sem-rotulo", hide);
-        const small = ((node.data("size") as number) || 24) * z < 14;
+        if (!hide && this.opts.mobile) {
+          const size = font * ((node.data("nameScale") as number) || 1);
+          node.style({ "font-size": size, "text-wrap": "wrap", "text-max-width": `${(size / LABEL_FONT) * MOBILE_LINE}px`, ...TEXT_SIDE[shown.get(node.id())!] });
+        }
+        const small = this.opts.mobile || ((node.data("size") as number) || 24) * z < 14;
         if (small !== node.hasClass("sem-icone")) node.toggleClass("sem-icone", small);
       });
       cy.edges().forEach((e) => {
@@ -1814,7 +1900,7 @@ export class GraphEngine {
     const at = container.getBoundingClientRect();
     const near = container.closest(".grafo");
     const below = this.opts.mobile
-      ? [near?.querySelector(".previa-no") ?? document.querySelector(".folha.metade"), near?.querySelector(".barra-tempo"), near?.querySelector(".analise")]
+      ? [near?.querySelector(".previa-no") ?? document.querySelector(".folha.metade"), near?.querySelector(".barra-tempo"), near?.querySelector(".analise"), near?.querySelector(".cores-mapa")]
       : [near?.querySelector(".barra-tempo")];
     for (const el of below) {
       const box = el?.getBoundingClientRect();
@@ -1828,16 +1914,50 @@ export class GraphEngine {
     return area;
   }
 
+  /** Caixa a enquadrar. No celular o nome tem tamanho fixo na tela: contá-lo afastaria a câmera e ele cresceria de novo. */
+  private boxOf(eles: Collection) {
+    const moving = eles.nodes().some((n) => (n as NodeSingular).animated());
+    if (!moving) return eles.boundingBox({ includeLabels: !this.opts.mobile });
+    // no meio de uma mudança de lugar vale o destino: medir em trânsito deixaria o mapa fora do centro
+    const bb = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+    eles.nodes(":childless").forEach((e) => {
+      const n = e as NodeSingular;
+      const { x, y } = this.positions.get(n.id()) ?? n.position();
+      const r = ((n.data("size") as number) || 24) / 2 + 4;
+      bb.x1 = Math.min(bb.x1, x - r);
+      bb.y1 = Math.min(bb.y1, y - r);
+      bb.x2 = Math.max(bb.x2, x + r);
+      bb.y2 = Math.max(bb.y2, y + r);
+    });
+    return bb;
+  }
+
   /** Câmera que centra a caixa na área descoberta; com `padding`, também escolhe o zoom em que ela cabe. */
   private frame(bb: { x1: number; y1: number; x2: number; y2: number }, padding: number | null, zoom = this.cy.zoom()) {
-    const { width, height } = this.uncovered();
+    const { width, height: free } = this.uncovered();
+    // comunidade aberta no celular: tudo dela cabe abaixo dos controles do alto do palco
+    const top = this.opts.mobile && this.view?.local?.hops === 0 && free > 2 * MOBILE_CHROME ? MOBILE_CHROME : 0;
+    const height = free - top;
     if (padding !== null) zoom = Math.min(FIT_ZOOM, (width - 2 * padding) / Math.max(1, bb.x2 - bb.x1), (height - 2 * padding) / Math.max(1, bb.y2 - bb.y1));
     zoom = Math.max(this.cy.minZoom(), Math.min(this.cy.maxZoom(), zoom));
-    return { zoom, pan: { x: (width - (bb.x1 + bb.x2) * zoom) / 2, y: (height - (bb.y1 + bb.y2) * zoom) / 2 } };
+    return { zoom, pan: { x: (width - (bb.x1 + bb.x2) * zoom) / 2, y: top + (height - (bb.y1 + bb.y2) * zoom) / 2 } };
   }
 
   /** Enquadramento do próprio mapa: a câmera segue acompanhando até alguém mexer nela. */
   private frameAll(animate: boolean) {
+    const wanted = this.view?.local ? [] : this.preferred.filter((id) => this.has(id));
+    if (wanted.length) {
+      let eles = this.cy.collection();
+      for (const id of wanted) eles = eles.union(this.cy.getElementById(id));
+      const frame = this.frame(this.boxOf(eles), this.opts.mobile ? 24 : 120);
+      if (animate) this.animateTo(frame, 300);
+      else {
+        this.cy.stop(true, false);
+        this.cy.viewport(frame);
+      }
+      this.following = true;
+      return false;
+    }
     // uma vizinhança é pequena e a bússola só se entende inteira
     const densest = this.fitAll(this.opts.mobile && !this.view?.local, animate);
     this.following = true;
@@ -1856,6 +1976,13 @@ export class GraphEngine {
     this.cy.viewport(this.frame({ x1: x1 - 30, y1: y1 - 30, x2: x2 + 30, y2: y2 + 30 }, 30));
   }
 
+  /** Nós que abrem no centro da tela; não tira a câmera de quem já a moveu. */
+  prefer(ids: string[]) {
+    if (ids.join("|") === this.preferred.join("|")) return;
+    this.preferred = ids;
+    if (this.cy.nodes().length) this.refit();
+  }
+
   /** Um painel abriu ou fechou sobre o palco: enquadra de novo, a menos que a pessoa já tenha mexido na câmera. */
   refit() {
     if (this.following && !this.settlingNow) this.frameAll(true);
@@ -1870,7 +1997,7 @@ export class GraphEngine {
 
   /** Caixa do mapa inteiro. No mapa numa data ela conta também com quem ainda não surgiu: reproduzir não move a câmera. */
   private whole() {
-    const bb = this.cy.elements().boundingBox();
+    const bb = this.boxOf(this.cy.elements());
     if (!this.absent.size) return bb;
     this.cy.nodes(".ausente").forEach((n) => {
       const { x, y } = (n as NodeSingular).position();
@@ -1892,7 +2019,7 @@ export class GraphEngine {
     const partial = this.opts.mobile && legible && frame.zoom < MOBILE_LEGIBLE_ZOOM;
     if (partial) {
       const hub = cy.nodes(":childless").max((n) => n.degree(false)).ele;
-      frame = this.frame(hub.closedNeighborhood("node:childless").boundingBox(), null, MOBILE_LEGIBLE_ZOOM);
+      frame = this.frame(this.boxOf(hub.closedNeighborhood("node:childless")), null, MOBILE_LEGIBLE_ZOOM);
     }
     if (animate) this.animateTo(frame, 300);
     else cy.viewport(frame);
@@ -1921,7 +2048,7 @@ export class GraphEngine {
     for (const id of ids) eles = eles.union(cy.getElementById(id));
     if (!eles.length) return;
     const zoom = Math.max(cy.zoom(), opts.zoomMin ?? 1.1);
-    this.animateTo(this.frame(eles.boundingBox(), opts.fit ? opts.padding ?? (this.opts.mobile ? 24 : 70) : null, zoom));
+    this.animateTo(this.frame(this.boxOf(eles), opts.fit ? opts.padding ?? (this.opts.mobile ? 24 : 70) : null, zoom));
   }
 
   /** Centraliza a seleção (ou tudo) sem forçar zoom. */
@@ -1931,7 +2058,7 @@ export class GraphEngine {
     const el = id ? cy.getElementById(id) : cy.collection();
     const eles = el.length ? el : cy.elements();
     if (!eles.length) return;
-    this.animateTo(this.frame(eles.boundingBox(), null));
+    this.animateTo(this.frame(this.boxOf(eles), null));
   }
 
   /** Centraliza num ponto do modelo sem mudar o zoom (minimapa). */

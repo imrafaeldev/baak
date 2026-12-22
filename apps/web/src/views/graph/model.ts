@@ -516,6 +516,23 @@ export function giants(idx: GraphIndex): string[] {
     .map(([id]) => id);
 }
 
+/**
+ * O Trabalho numa tela pequena: os nós dele e, se couber, quem se liga a eles (primeiro quem tem mais ligações com o
+ * Trabalho). Os gigantes ficam de fora, a menos que sejam do Trabalho: ligam-se a tudo e não dizem nada dele.
+ */
+export function workSurroundings(idx: GraphIndex, work: Set<string>, f: Filters, stops: Set<string>, room: number): Set<string> {
+  const out = new Set([...work].filter((id) => idx.nodes.has(id) && passes(idx, idx.nodes.get(id)!, f)));
+  const near = new Map<string, number>();
+  for (const id of out)
+    for (const e of idx.edgesOf.get(id) ?? []) {
+      const other = e.from === id ? e.to : e.from;
+      if (!out.has(other) && !stops.has(other) && idx.nodes.has(other) && passes(idx, idx.nodes.get(other)!, f)) near.set(other, (near.get(other) ?? 0) + 1);
+    }
+  const order = [...near].sort((a, b) => b[1] - a[1] || idx.degree.get(b[0])! - idx.degree.get(a[0])! || (a[0] < b[0] ? -1 : 1));
+  for (const [id] of order.slice(0, Math.max(0, room - out.size))) out.add(id);
+  return out;
+}
+
 /** O nó e quem está até `hops` relações dele. Um gigante no caminho aparece, mas não puxa a vizinhança inteira. */
 export function neighborhood(idx: GraphIndex, root: string, hops: number, f: Filters, stops: Set<string>): Set<string> {
   const seen = new Set([root]);
@@ -1059,7 +1076,8 @@ export interface ViewOptions {
   /** nós que não podem sumir dentro de um hub (seleção, forçados) */
   protect: Set<string>;
   /** grafo local: em volta de quem e até quantos saltos */
-  local?: { root: string; hops: number };
+  /** só uma parte do mapa em volta de `root`; `hops` 0: um conjunto pronto (comunidade ou Trabalho, dito em `scope`) */
+  local?: { root: string; hops: number; scope?: string };
 }
 
 export interface ViewNode {
@@ -1100,7 +1118,8 @@ export interface GraphView {
   /** por que um nó filtrado-visível não está no canvas: recolhido num hub ou num grupo */
   hidden: Map<string, { kind: "hub" | "group"; id: string }>;
   vis: Visible;
-  local?: { root: string; hops: number };
+  /** só uma parte do mapa em volta de `root`; `hops` 0: um conjunto pronto (comunidade ou Trabalho, dito em `scope`) */
+  local?: { root: string; hops: number; scope?: string };
 }
 
 export const groupId = (mode: GroupMode, key: string) => `__grupo__:${mode}:${key}`;

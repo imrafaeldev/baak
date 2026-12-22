@@ -21,6 +21,7 @@ import { buildCommands, type CommandContext, isEditable } from "./graph/commands
 import { key as scopeOf } from "../snapshots";
 import { ask, asksUsage } from "./graph/ask";
 import type { Bridge } from "./graph/bridges";
+import { panorama, READABLE } from "./graph/communities";
 import { type AnalysisInfo, type ChangeMark, type ChangesInfo, createStore, GraphContext, type GraphCtx, type ScreenActions, type SearchInfo } from "./graph/context";
 import { GraphEngine, type HoverInfo } from "./graph/engine";
 import {
@@ -33,6 +34,7 @@ import {
   type GraphIndex,
   hiddenReason,
   neighborhood,
+  workSurroundings,
   withUsage,
   impact as computeImpact,
   type IdResolver,
@@ -194,6 +196,8 @@ function writeReturn(project: string, p: ReturnPoint | null) {
   }
 }
 /** Visão comum: sem modo de análise, sem visão por domínio e sem trilha. */
+/** nós que cabem com nome ao mostrar só o Trabalho */
+const WORK_ROOM = 30;
 const plainView = (s: GraphState) => s.mode === "foco" && s.group !== "dominio" && !s.trail;
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((x) => b.has(x));
@@ -397,9 +401,48 @@ function GraphScreen({
   const stableForced = forcedRef.current;
 
   const filtersKey = JSON.stringify(state.filters);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const within = useMemo(() => (local ? neighborhood(idx, local.root, local.hops, state.filters, new Set(giants)) : null), [idx, local, filtersKey, giants]);
   const outKey = state.out.join(",");
+  const hubsKey = `${state.hub}|${state.collapsedHubs.join(",")}|${state.expandedHubs.join(",")}`;
+  // comunidade aberta: calculada sobre a visão inteira, sem a seleção, para não mudar conforme se toca nela
+  const buildWhole = () =>
+    buildView(idx, computeVisible(idx, state.filters, new Set(), { out: new Set(state.out) }), {
+      sel: "", group: "nenhum", collapsedGroups: [], hub: state.hub, collapsedHubs: state.collapsedHubs, expandedHubs: state.expandedHubs, protect: new Set(),
+    });
+  // o Trabalho ativo vem primeiro: numa tela pequena, só ele e quem se liga a ele, até a pessoa pedir tudo ou outra análise
+  const workFocus = useWorkFocus(project);
+  const plain = state.mode === "foco" && state.group === "nenhum" && !state.analysis && !state.canvas && !state.changes && !state.q.trim() && !route.query.get("consulta");
+  const workSet = useMemo(() => {
+    if (!mobile || !plain || local || state.community || !workFocus?.scope || workFocus.all || idx.nodes.size <= READABLE) return null;
+    const ids = workSurroundings(idx, workFocus.nodes, state.filters, new Set(giants), WORK_ROOM);
+    return ids.size ? ids : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mobile, plain, local, state.community, workFocus, idx, filtersKey, giants]);
+  // um link para um objeto de fora do Trabalho mostra o objeto, com o mapa em volta
+  const workOnly = !!workSet && (!idx.nodes.has(state.sel) || workSet.has(state.sel));
+  const partial = !local && (!!state.community || workOnly);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const whole = useMemo(() => (partial ? buildWhole() : null), [partial, idx, filtersKey, outKey, hubsKey]);
+  const community = useMemo(
+    () => (whole && state.community ? (panorama(idx, whole).communities.find((c) => c.members.includes(state.community)) ?? null) : null),
+    [idx, whole, state.community],
+  );
+  const within = useMemo(() => {
+    if (local) return neighborhood(idx, local.root, local.hops, state.filters, new Set(giants));
+    if (workOnly) return workSet;
+    if (!community || !whole) return null;
+    const ids = new Set(community.members);
+    // folhas recolhidas num hub da comunidade continuam sendo dele
+    for (const [id, by] of whole.hidden) if (by.kind === "hub" && ids.has(by.id)) ids.add(id);
+    return ids;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, local, community, whole, workOnly, workSet, filtersKey, giants]);
+  // o mais ligado fica no centro
+  const part = useMemo(() => {
+    if (community) return { root: community.hub, hops: 0 };
+    if (!workOnly || !workSet || !workFocus) return undefined;
+    const own = [...workSet].filter((id) => workFocus.nodes.has(id));
+    return { root: own.reduce((a, b) => (idx.degree.get(b)! > idx.degree.get(a)! ? b : a)), hops: 0, scope: `trabalho:${workFocus.work}:` };
+  }, [community, workOnly, workSet, workFocus, idx]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const vis = useMemo(() => computeVisible(idx, state.filters, stableForced, { out: new Set(state.out), within }), [idx, filtersKey, stableForced, outKey, within]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -411,7 +454,7 @@ function GraphScreen({
     () =>
       buildView(idx, vis, {
         sel: state.sel,
-        local: local ?? undefined,
+        local: local ?? part,
         group,
         collapsedGroups: state.collapsedGroups,
         hub: state.hub,
@@ -420,7 +463,7 @@ function GraphScreen({
         protect,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [idx, vis, group, local, state.collapsedGroups.join(","), state.hub, state.collapsedHubs.join(","), state.expandedHubs.join(","), protect],
+    [idx, vis, group, local, part, state.collapsedGroups.join(","), state.hub, state.collapsedHubs.join(","), state.expandedHubs.join(","), protect],
   );
   const forcedOutside = useMemo(() => new Set([...stableForced].filter((id) => !passes(idx, idx.nodes.get(id)!, state.filters))), [idx, stableForced, state.filters]);
 
@@ -527,7 +570,7 @@ function GraphScreen({
     const r = engine.render(idx, view, { ...state, group }, { force, complete: graph.nextOffset === null, paint: colors.paint });
     if (r.densest) setDensest(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, idx, view, theme, relayoutToken, state.layout, state.rep, state.repInter, state.color, state.filters.lens, group, colors.paint]);
+  }, [engine, idx, view, theme, relayoutToken, state.layout, state.rep, state.repInter, state.color, state.filters.lens, group, colors.paint, mobile]);
 
   // classes de estado (seleção, vizinhança, modo, busca, canvas, mudanças)
   const canvasIds = useMemo(() => new Set(openCanvasEntry ? canvasNodes(openCanvasEntry) : []), [openCanvasEntry, canvasNodes]);
@@ -542,7 +585,6 @@ function GraphScreen({
   );
   // foco no Trabalho ativo (visualizador/foco-no-trabalho): os nós do Trabalho e das Changes vinculadas ganham halo; sem
   // outra análise em curso, o resto esmaece (o contexto vizinho continua à vista). "Ver tudo" (`tudo=1`) desliga.
-  const workFocus = useWorkFocus(project);
   const workIds = useMemo(() => {
     if (!workFocus?.scope || workFocus.all) return null;
     return new Set(view.ids.filter((id) => workFocus.nodes.has(id)));
@@ -643,7 +685,7 @@ function GraphScreen({
         }
       }
     }
-    if (!keep && workIds?.size) {
+    if (!keep && workIds?.size && !workOnly) {
       keep = new Set(workIds);
       for (const e of view.edges) if (workIds.has(e.source) && workIds.has(e.target)) keep.add(e.id);
     }
@@ -651,7 +693,9 @@ function GraphScreen({
     if (pathResult?.kind) engine.pulsePath(pathResult.steps.map((s) => s.edge.id));
     else engine.pulsePath([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds, queryIds, found, colors.paint, state.color]);
+  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds, queryIds, found, colors.paint, state.color, workOnly]);
+  // o Trabalho ativo abre no centro
+  useEffect(() => engine?.prefer(plain && workIds ? [...workIds].sort() : []), [engine, plain, workIds]);
   // o par sugerido aparece tracejado: ainda não é relação
   useEffect(() => {
     engine?.showBridges(bridge ? [bridge.pair] : []);
@@ -1177,6 +1221,7 @@ function GraphScreen({
         updateState((s) => {
           s.date = day;
         }),
+      setCommunity: (id) => updateState((s) => Object.assign(s, { community: id, sel: "", local: 0 }), { push: true }),
       setLocal: (hops) => {
         updateState((s) => {
           s.local = hops;
@@ -1394,6 +1439,9 @@ function GraphScreen({
   };
   const ctx: GraphCtx = {
     analysis,
+    community,
+    workOnly,
+    whole,
     partial: graph.nextOffset !== null,
     basket:{picked,setPicked,expanded,setExpanded},
     project,

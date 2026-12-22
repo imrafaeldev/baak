@@ -72,6 +72,8 @@ export interface GraphState {
   workAll: boolean;
   /** grafo local: saltos em volta da seleção (0 = mapa inteiro) */
   local: number;
+  /** comunidade aberta sozinha no mapa: um objeto dela, em geral o mais ligado ("" = todas) */
+  community: string;
   /** nós tirados do mapa (e quem só se ligava a eles) */
   out: string[];
   /** buscas que ganham cor, na ordem */
@@ -169,6 +171,7 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
     list: q.get("vista") === "lista",
     workAll: q.get("tudo") === "1",
     local: clamp(Math.floor(num("local", 0)), 0, LOCAL_MAX),
+    community: resolve(q.get("comunidade") ?? ""),
     out: list("fora").map(resolve),
     colors: (q.get("cores") ?? "").split("~").map((c) => c.trim()).filter(Boolean).slice(0, COLORS_MAX),
     analysis: (ANALYSES as string[]).includes(q.get("analise") ?? "") ? (q.get("analise") as AnalysisId) : "",
@@ -227,6 +230,7 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
     vista: s.list ? "lista" : undefined,
     tudo: s.workAll ? "1" : undefined,
     local: s.local ? String(s.local) : undefined,
+    comunidade: s.community || undefined,
     fora: s.out.join(",") || undefined,
     cores: s.colors.map((c) => c.replace(/~/g, " ")).join("~") || undefined,
     analise: s.analysis || undefined,
@@ -261,6 +265,7 @@ export function viewQuery(s: GraphState, valid: { item: (id: string) => boolean;
   next.collapsedHubs = next.collapsedHubs.filter(valid.item);
   next.expandedHubs = next.expandedHubs.filter(valid.item);
   next.out = next.out.filter(valid.item);
+  if (!valid.item(next.community)) next.community = "";
   if (next.sim && !valid.item(next.sim.id)) next.sim = null;
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(stateParams(next))) if (v !== undefined && v !== "") q.set(k, v);

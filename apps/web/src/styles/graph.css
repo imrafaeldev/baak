@@ -1655,6 +1655,37 @@ input.switch:focus-visible {
   .pano-indice > div {top:52px}
 }
 
+/* celular: o mapa abre por comunidades e só depois pelos nós (Overview.tsx) */
+.visao-comunidades {position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;padding-top:62px;background:var(--sup-0)}
+.visao-mapa {position:relative;flex:1;min-height:0;overflow:hidden}
+.visao-mapa > p {margin:24px;text-align:center;color:var(--texto-2)}
+.visao-mapa svg {position:absolute;inset:0;width:100%;height:100%;stroke:var(--texto-3);stroke-opacity:.45}
+.visao-mapa button {position:absolute;transform:translate(-50%,-50%);display:grid;grid-template-rows:54px 34px;justify-items:center;align-items:center;gap:2px;width:108px;padding:3px 2px;background:none;border:0;border-radius:var(--raio-p)}
+.visao-mapa b {display:grid;place-items:center;font-size:13px;color:var(--texto);background:color-mix(in srgb,var(--cor) 28%,var(--sup-1));border:2px solid var(--cor);border-radius:50%}
+.visao-mapa span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;align-self:start;max-width:100%;padding:0 3px;overflow:hidden;white-space:normal;overflow-wrap:anywhere;text-align:center;font-weight:500;line-height:17px;color:var(--texto);background:var(--sup-0);border-radius:4px}
+.visao-acoes {display:flex;gap:8px;padding:6px 10px 8px}
+.visao-acoes button {flex:1;min-height:44px;font-size:13px}
+.em-comunidades :is(.controles,.grafo-cy) {visibility:hidden}
+.nota-comunidade {display:flex;align-items:center;gap:10px}
+.nota-comunidade .link {flex:none;min-height:32px;font-size:14px}
+.nota-comunidade strong {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--texto)}
+@media (max-width:767px) {
+  .nota-comunidade .link {min-height:44px}
+  .nota-comunidade {padding-block:0}
+}
+.cores-mapa {position:absolute;z-index:5;left:0;right:0;bottom:0;display:flex;gap:14px;margin:0;padding:6px 12px;overflow-x:auto;list-style:none;scrollbar-width:none;font-size:12px;color:var(--texto-2);background:color-mix(in srgb,var(--sup-0) 88%,transparent)}
+.cores-mapa li {display:flex;flex:none;align-items:center;gap:6px}
+.cores-mapa li::before {content:"";width:10px;height:10px;background:var(--cor);border-radius:50%}
+/* sem os controles do mapa, tudo cabe numa linha; em telas muito estreitas o índice segue embaixo */
+@media (min-width:360px) and (max-width:767px) {
+  .em-comunidades .pano-indice {top:8px;left:130px}
+  .em-comunidades .pano-indice > div {left:-120px}
+  .em-comunidades .invest-open {top:8px}
+}
+@media (max-width:359px) {
+  .visao-comunidades {padding-top:118px}
+}
+
 /* análises do mapa: painel no lugar do recorte, barra do tempo, bússola e o que saiu do mapa (Analyses.tsx) */
 .modos button[aria-pressed="true"] {background:var(--acento-fundo);border-color:var(--acento);font-weight:600}
 .alcance {padding:2px 0 4px;border-top:1px solid var(--borda)}

@@ -3,6 +3,7 @@
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
 import { AnalysisPanel, CompassLabels, ReachNotice, TimeBar } from "./Analyses";
 import { Investigation } from "./Investigation";
+import { ColorKey, CommunityNotice, Overview } from "./Overview";
 import { PanoramaIndex, PanoramaLayer, usePanorama } from "./Panorama";
 import { WorkFocusNotice } from "../../components/WorkBar";
 import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -21,11 +22,12 @@ import { GraphList } from "./ListView";
 
 /** Foco no Trabalho ativo: o destaque (o resto esmaece) e o "Ver tudo". */
 function WorkFocusLine() {
-  const { work } = useGraph();
-  if (!work) return null;
+  const { work, workOnly, community } = useGraph();
+  // com uma comunidade aberta, a faixa dela já diz o que está à vista
+  if (!work || community) return null;
   return (
     <div className="aviso-corte">
-      <WorkFocusNotice focus={work.focus} screen="grafo" kept={work.kept} left={work.left} graph />
+      <WorkFocusNotice focus={work.focus} screen="grafo" kept={work.kept} left={work.left} graph near={workOnly} />
     </div>
   );
 }
@@ -58,7 +60,7 @@ function SavedQueryLine() {
 }
 
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
-  const { view, state, mobile, actions } = useGraph();
+  const { view, state, mobile, actions, community } = useGraph();
   const chips = useActiveFilters();
   const tabs = useId();
   const pano = usePanorama();
@@ -67,15 +69,21 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       <ActiveChips chips={chips} />
       <ForcedNote />
       <ReachNotice />
+      <CommunityNotice />
       <ContextBar />
       <WorkFocusLine />
       <SavedQueryLine />
-      {view.vis.cut && (
-        <div className="aviso-corte">
-          <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>
-        </div>
-      )}
-      {densest && !state.analysis && (
+      {view.vis.cut &&
+        (mobile ? (
+          <p className="nota-alcance" role="note">
+            {T.graph.cutShort(view.vis.total, state.filters.limit)}
+          </p>
+        ) : (
+          <div className="aviso-corte">
+            <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>
+          </div>
+        ))}
+      {densest && !state.analysis && !pano.overview && !community && (
         <div className="aviso-corte aviso-efemero">
           <Notice>
             {T.graph.densest}{" "}
@@ -92,7 +100,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
           </Notice>
         </div>
       )}
-      <div className={`palco-area ${state.list ? "em-lista" : ""}`}>
+      <div className={`palco-area ${state.list ? "em-lista" : ""} ${pano.overview ? "em-comunidades" : ""}`}>
         <Investigation />
         <AnalysisPanel />
         <PanoramaIndex pano={pano} />
@@ -113,6 +121,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
           <div className="palco" inert={state.list} aria-hidden={state.list || undefined}>
             <Backdrop />
             <PanoramaLayer pano={pano} />
+            {pano.overview ? <Overview pano={pano} /> : <ColorKey />}
             <p id="grafo-instrucoes" className="vh">
               {T.graph.instructions}
             </p>

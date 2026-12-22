@@ -6,6 +6,7 @@ import type { QueryRun } from "../../api";
 import type { CanvasIndexEntry, JournalRange, UsageSession, UsageTrail, WhatIfResult } from "../../api";
 import type { Answer } from "./ask";
 import type { Bridge } from "./bridges";
+import type { Community } from "./communities";
 import type { Command, CommandContext, GraphActions } from "./commands";
 import type { GraphEngine } from "./engine";
 import type { Facets, Filters, GraphIndex, GraphView, IdResolver, ImpactResult, PathResult } from "./model";
@@ -107,7 +108,14 @@ export interface AnalysisInfo {
   beyond: number;
 }
 
+
 export interface GraphCtx {
+  /** comunidade aberta sozinha no mapa */
+  community: Community | null;
+  /** o mapa mostra só o Trabalho ativo e quem se liga a ele (celular) */
+  workOnly: boolean;
+  /** a visão inteira, quando o mapa mostra só uma parte dela */
+  whole: GraphView | null;
   partial: boolean;
   basket: {picked:string[]; setPicked:(ids:string[])=>void; expanded:string[]; setExpanded:(ids:string[])=>void};
   project: string;

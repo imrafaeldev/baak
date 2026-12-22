@@ -133,3 +133,64 @@ export function panorama(idx: GraphIndex, view: Pick<GraphView, "ids" | "realEdg
 
 /** Quanto do panorama aparece neste zoom: inteiro de longe, nada quando os nomes dos nós já se leem. */
 export const farness = (zoom: number) => Math.max(0, Math.min(1, (0.9 - zoom) / 0.2));
+
+export interface Placed {
+  community: Community;
+  /** centro da comunidade no palco, em pixels */
+  x: number;
+  y: number;
+}
+/** até aqui o mapa inteiro ainda se lê no celular */
+export const READABLE = 60;
+/** menor lugar em que cabem o círculo e duas linhas de nome */
+const SLOT = { w: 112, h: 98, stagger: 20 };
+
+/**
+ * Comunidades numa tela estreita: as maiores que cabem, cada uma num lugar só seu (nada se sobrepõe), com as mais
+ * ligadas entre si lado a lado. `links` são só as ligações mais fortes entre as que aparecem.
+ */
+export function arrange(list: Community[], width: number, height: number): { placed: Placed[]; links: { from: number; to: number; count: number }[] } {
+  const cols = Math.max(1, Math.floor(width / SLOT.w));
+  const stagger = cols > 1 ? SLOT.stagger : 0;
+  const fit = Math.max(1, Math.floor((height - stagger) / SLOT.h));
+  const rows = Math.min(fit, Math.ceil(list.length / cols));
+  const cellW = width / cols;
+  const cellH = Math.min((height - stagger) / rows, SLOT.h * 1.4);
+  const top = Math.max(0, (height - stagger - cellH * rows) / 2);
+  const shown = list.slice(0, cols * rows);
+  // colunas desencontradas: uma ligação entre vizinhos de vizinhos não passa pelo meio de quem está no caminho
+  const slots = Array.from({ length: cols * rows }, (_, i) => ({
+    x: ((i % cols) + 0.5) * cellW,
+    y: top + (Math.floor(i / cols) + 0.5) * cellH + (i % cols) % 2 * stagger,
+  }));
+  if (shown.length < slots.length) slots.length = shown.length;
+  const at = new Map(shown.map((c, i) => [c.key, i]));
+  const pairs = new Map<string, { from: number; to: number; count: number }>();
+  shown.forEach((c, i) => {
+    for (const n of c.near) {
+      const j = at.get(n.key);
+      if (j !== undefined) pairs.set(`${Math.min(i, j)}|${Math.max(i, j)}`, { from: Math.min(i, j), to: Math.max(i, j), count: n.count });
+    }
+  });
+  const links = [...pairs.values()];
+  const slotOf = shown.map((_, i) => i);
+  const cost = () => links.reduce((sum, l) => {
+    const a = slots[slotOf[l.from]];
+    const b = slots[slotOf[l.to]];
+    return sum + Math.log2(1 + l.count) * Math.hypot(a.x - b.x, a.y - b.y);
+  }, 0);
+  let best = cost();
+  for (let pass = 0, better = true; better && pass < 8; pass++) {
+    better = false;
+    for (let i = 0; i < shown.length; i++)
+      for (let j = i + 1; j < shown.length; j++) {
+        [slotOf[i], slotOf[j]] = [slotOf[j], slotOf[i]];
+        const now = cost();
+        if (now < best - 1e-6) {
+          best = now;
+          better = true;
+        } else [slotOf[i], slotOf[j]] = [slotOf[j], slotOf[i]];
+      }
+  }
+  return { placed: shown.map((community, i) => ({ community, ...slots[slotOf[i]] })), links };
+}

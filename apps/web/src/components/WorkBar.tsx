@@ -59,12 +59,14 @@ function Bar({ project, id, shared }: { project: string; id: string; shared: boo
  * fora e o "Ver tudo"; com o projeto inteiro à vista, volta ao foco. `kept` e `left` contam o que a tela filtra ou
  * esmaece; `graph` troca o texto para o destaque do Grafo (o restante esmaece, não some).
  */
-export function WorkFocusNotice({ focus, screen, kept, left, graph }: {
+export function WorkFocusNotice({ focus, screen, kept, left, graph, near }: {
   focus: WorkFocus;
   screen: string;
   kept: number;
   left: number;
   graph?: boolean;
+  /** o resto à vista são os vizinhos do Trabalho, não o projeto */
+  near?: boolean;
 }) {
   const text = focus.all
     ? W.allShown(focus.work)
@@ -73,7 +75,7 @@ export function WorkFocusNotice({ focus, screen, kept, left, graph }: {
       : kept === 0
         ? W.focusNone(focus.work)
         : graph
-          ? `${W.focusGraph(focus.work, kept)} · ${W.faded(left)}`
+          ? `${W.focusGraph(focus.work, kept)}${near ? (left ? ` · ${W.linked(left)}` : "") : ` · ${W.faded(left)}`}`
           : `${W.focus(focus.work, kept, kept + left)} · ${W.outside(left)}`;
   return (
     <div className="foco-trabalho" role="group" aria-label={W.focusRegion} data-tela={screen} data-work={focus.work} data-tudo={focus.all ? "1" : "0"}>

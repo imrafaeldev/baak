@@ -413,6 +413,7 @@ function englishGraph(T: Catalog): void {
     toggleInspectorTitle: "Inspector (])",
     cut: (total: number, limit: number) =>
       `${fmt(total)} nodes match the filters; showing the ${fmt(limit)} with the highest degree. Refine with filters or search to see the rest.`,
+    cutShort: (total: number, limit: number) => `Showing ${fmt(limit)} of ${fmt(total)} nodes, by highest degree.`,
     densest: "Showing the most connected region.",
     seeAll: "Show all",
     sideLabel: "Exploration and filters",
@@ -641,8 +642,8 @@ function englishGraph(T: Catalog): void {
     legendBandAll: "Show all bands",
     legendNodes: "Nodes",
     legendBorder: "Border: status (solid active, dashed suspect, dotted obsolete); thickness: consolidation level.",
-    legendSize: "Size: number of relations.",
-    legendBadge: "Badge on the icon: expired or suspect; square: cited by a canvas.",
+    legendSize: "Node and name size: number of relations.",
+    legendBadge: "Badge on the icon: expired or suspect; square: cited by a canvas. On a phone there are no icons: color and shape tell the type.",
     legendEdges: "Relations (category color when highlighted)",
     categories: {
       dependency: "dependency",

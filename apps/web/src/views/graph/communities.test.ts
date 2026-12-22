@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { GraphIndex, GraphView } from "./model";
-import { farness, panorama } from "./communities";
+import { arrange, type Community, farness, panorama } from "./communities";
 
 const link = (from: string, to: string, proximity = 0.9) => ({ id: `${from}|depends-on|${to}`, from, to, type: "depends-on", proximity });
 const ids = ["a", "a1", "a2", "a3", "b", "b1", "b2", "b3", "solto"];
@@ -34,4 +34,26 @@ it("não inventa comunidade sem relação", () => {
   expect(panorama(idx, { ids, realEdges: [] } as unknown as GraphView)).toEqual({ communities: [], loose: ids });
   expect(farness(0.4)).toBe(1);
   expect(farness(1)).toBe(0);
+});
+
+it("arruma as comunidades numa tela estreita sem sobrepor nenhuma", () => {
+  const list = Array.from({ length: 39 }, (_, i): Community => ({
+    key: `c${i}`, hub: `c${i}`, title: `Comunidade ${i}`, members: Array(40 - i).fill("x"), review: 0, spine: [],
+    near: [{ key: `c${(i + 5) % 39}`, title: "", count: 3 }],
+  }));
+  for (const [w, h] of [[402, 480], [320, 300], [320, 60]]) {
+    const { placed, links } = arrange(list, w, h);
+    expect(placed.length).toBeGreaterThan(0);
+    // ficam as maiores, dentro do palco
+    expect(placed.map((p) => p.community.key)).toEqual(list.slice(0, placed.length).map((c) => c.key));
+    for (const [i, a] of placed.entries()) {
+      expect(a.x).toBeGreaterThanOrEqual(50);
+      expect(a.x).toBeLessThanOrEqual(w - 50);
+      if (h > 200) expect(a.y + 48).toBeLessThanOrEqual(h);
+      for (const b of placed.slice(i + 1)) expect(Math.abs(a.x - b.x) >= 108 || Math.abs(a.y - b.y) >= 90).toBe(true);
+    }
+    for (const l of links) expect(placed[l.from].community.near.concat(placed[l.to].community.near).some((n) => [placed[l.from].community.key, placed[l.to].community.key].includes(n.key))).toBe(true);
+  }
+  expect(arrange(list, 402, 480).placed).toEqual(arrange(list, 402, 480).placed);
+  expect(arrange(list.slice(0, 2), 402, 480).placed).toHaveLength(2);
 });

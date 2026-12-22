@@ -10,7 +10,7 @@ import { useGraph } from "./context";
 import { digest } from "./digest";
 import { domainToken } from "./engine";
 import { shortLabel, STATUSES } from "./model";
-import { type Community, farness, panorama } from "./communities";
+import { type Community, farness, panorama, READABLE } from "./communities";
 import { usePref } from "./state";
 
 const t = (pt: string, en: string) => (browserLocale() === "en-US" ? en : pt);
@@ -19,14 +19,21 @@ const NAMED = 3;
 const MAX_NAMES = 24;
 
 export function usePanorama() {
-  const { idx, view, state } = useGraph();
+  const { idx, view: current, state, mobile, community, workOnly, whole, analysis, work, savedQuery } = useGraph();
   const [on, setOn] = usePref("panorama", true);
+  // com só uma parte à vista, o índice segue listando todas
+  const view = whole ?? current;
   const data = useMemo(() => panorama(idx, view), [idx, view]);
   // seleção, modo, canvas e agrupamento já dizem para onde olhar
   const idle = state.mode === "foco" && !state.sel && !state.canvas && !state.changes && state.group === "nenhum";
-  return { data, on, setOn, drawn: on && idle && !state.list };
+  const drawn = on && idle && !state.list && !community && !workOnly;
+  // sem nada do Trabalho nesta visão, ou depois de "Ver tudo", as comunidades voltam a orientar
+  const working = !!work && !work.focus.all && (!work.focus.scope || work.kept > 0);
+  const highlights = state.analysis || state.q || analysis.local || working || savedQuery;
+  const overview = drawn && mobile && !highlights && view.ids.length > READABLE && data.communities.length > 1;
+  return { data, view, on, setOn, overview, drawn: drawn && !overview };
 }
-type Panorama = ReturnType<typeof usePanorama>;
+export type Panorama = ReturnType<typeof usePanorama>;
 
 export function PanoramaLayer({ pano }: { pano: Panorama }) {
   const { engine, idx, mobile } = useGraph();
@@ -181,13 +188,15 @@ export function PanoramaLayer({ pano }: { pano: Panorama }) {
 }
 
 function useApproach() {
-  const { engine } = useGraph();
+  const { actions, engine, mobile, community } = useGraph();
   return (c: Community) => {
-    engine?.goTo(c.members, { fit: true, padding: 70 });
+    // numa tela estreita, enquadrar a comunidade no meio das outras não a deixa legível
+    if (mobile || community) actions.setCommunity(c.hub);
+    else engine?.goTo(c.members, { fit: true, padding: 70 });
     announce(t(`Comunidade ${c.title}, ${c.members.length} objetos`, `Community ${c.title}, ${c.members.length} objects`));
   };
 }
-const reviewText = (n: number) => t(`${n} a revisar`, `${n} to review`);
+export const reviewText = (n: number) => t(`${n} a revisar`, `${n} to review`);
 
 function Name({ c }: { c: Community }) {
   const approach = useApproach();
@@ -203,10 +212,10 @@ function Name({ c }: { c: Community }) {
 }
 
 /** Do que a comunidade trata, contado na hora em que se abre; a explicação em texto é pedida à parte. */
-function Digest({ c, onSelect }: { c: Community; onSelect: () => void }) {
-  const { idx, view, project, actions } = useGraph();
+function Digest({ c, within, onSelect }: { c: Community; within: string[]; onSelect: () => void }) {
+  const { idx, project, actions } = useGraph();
   const [open, toggle] = useState(false);
-  const d = useMemo(() => (open ? digest(idx, c.members, view.ids) : null), [open, idx, c, view.ids]);
+  const d = useMemo(() => (open ? digest(idx, c.members, within) : null), [open, idx, c, within]);
   return (
     <details className="pano-resumo" onToggle={(e) => toggle(e.currentTarget.open)}>
       <summary aria-label={t("Resumo de ", "Summary of ") + c.title}>{t("Resumo", "Summary")}</summary>
@@ -265,7 +274,7 @@ function Digest({ c, onSelect }: { c: Community; onSelect: () => void }) {
 
 /** O panorama em texto: comunidades, com quem se ligam, e os objetos soltos. */
 export function PanoramaIndex({ pano }: { pano: Panorama }) {
-  const { actions, basket, idx, partial, state } = useGraph();
+  const { actions, basket, idx, mobile, partial, state } = useGraph();
   const approach = useApproach();
   const root = useRef<HTMLDetailsElement>(null);
   const { communities: list, loose } = pano.data;
@@ -299,7 +308,7 @@ export function PanoramaIndex({ pano }: { pano: Panorama }) {
         </p>
         <label>
           <input type="checkbox" checked={pano.on} onChange={(e) => pano.setOn(e.target.checked)} />
-          {t("Mostrar no mapa, de longe", "Show on the map when zoomed out")}
+          {mobile ? t("Abrir o mapa por comunidades", "Open the map by communities") : t("Mostrar no mapa, de longe", "Show on the map when zoomed out")}
         </label>
         <ul>
           {list.map((c) => (
@@ -323,7 +332,7 @@ export function PanoramaIndex({ pano }: { pano: Panorama }) {
               <button type="button" aria-label={t("Levar ao recorte: ", "Add to selection: ") + c.title} onClick={() => take(c.members)}>
                 + {t("Recorte", "Selection")}
               </button>
-              <Digest c={c} onSelect={close} />
+              <Digest c={c} within={pano.view.ids} onSelect={close} />
             </li>
           ))}
         </ul>

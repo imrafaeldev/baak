@@ -71,7 +71,8 @@ export function settling({ nodes, links, sectors, repulsion, alpha }: ForceInput
   const slack = 1 + (repulsion - 1) * 0.45;
   // sem ligação nada puxa o nó de volta: o centro puxa mais, para ele não esticar o mapa sozinho
   const pull = (b: Body, usual: number) => (degree.get(b.id) ? usual : 0.08) / repulsion;
-  const ends = lines.map((l) => ({ least: Math.min(degree.get(l.source)!, degree.get(l.target)!), most: Math.max(degree.get(l.source)!, degree.get(l.target)!) }));
+  const reach = new Map(bodies.map((b) => [b.id, Math.max(0, b.r - 40)]));
+  const ends = lines.map((l) => ({ wide: reach.get(l.source)! + reach.get(l.target)!, least: Math.min(degree.get(l.source)!, degree.get(l.target)!), most: Math.max(degree.get(l.source)!, degree.get(l.target)!) }));
   return forceSimulation(bodies)
     .alpha(alpha)
     .alphaDecay(1 - Math.pow(0.001, 1 / 260))
@@ -80,12 +81,14 @@ export function settling({ nodes, links, sectors, repulsion, alpha }: ForceInput
       "link",
       forceLink<Body, (typeof lines)[number]>(lines)
         .id((b) => b.id)
-        // quem tem muitas ligações precisa de um anel maior para caber a vizinhança
-        .distance((l, i) => (70 + (1 - l.proximity) * 60 + Math.sqrt(ends[i].most) * 9) * slack)
+        // quem tem muitas ligações precisa de um anel maior para caber a vizinhança; e um nó grande, de folga em volta dele
+        .distance((l, i) => (70 + (1 - l.proximity) * 60 + Math.sqrt(ends[i].most) * 9 + ends[i].wide) * slack)
         .strength((l, i) => (0.35 + l.proximity * 0.5) / Math.max(1, Math.min(ends[i].least, 6)))
         .iterations(2),
     )
-    .force("charge", forceManyBody<Body>().strength((b) => -(170 + Math.min(degree.get(b.id)!, 40) * 14) * repulsion).distanceMax(1100 * slack).theta(0.9))
+    .force("charge", forceManyBody<Body>()
+      // os maiores abrem espaço em volta: além das ligações, conta o tamanho com que são desenhados
+      .strength((b) => -(170 + Math.min(degree.get(b.id)!, 40) * 14 + Math.max(0, b.r - 40) * 24) * repulsion).distanceMax(1100 * slack).theta(0.9))
     .force("collide", forceCollide<Body>((b) => b.r * slack).strength(0.85).iterations(2))
     .force("x", forceX<Body>((b) => home(b.id, b.sector, sectors, radius).x * 0.25).strength((b) => pull(b, 0.035)))
     .force("y", forceY<Body>((b) => home(b.id, b.sector, sectors, radius).y * 0.25).strength((b) => pull(b, 0.045)))

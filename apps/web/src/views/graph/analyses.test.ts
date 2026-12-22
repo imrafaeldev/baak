@@ -5,7 +5,7 @@ import { bridges } from "./bridges";
 import { compass, sideOf } from "./compass";
 import { digest } from "./digest";
 import { settle } from "./forces";
-import { bandOf, buildIndex, buildView, computeVisible, DEFAULT_STATUS, type Filters, giants, hiddenReason, neighborhood, withUsage } from "./model";
+import { bandOf, buildIndex, buildView, computeVisible, DEFAULT_STATUS, type Filters, giants, hiddenReason, neighborhood, withUsage, workSurroundings } from "./model";
 import { panorama } from "./communities";
 import { parseState, stateParams, viewQuery } from "./state";
 import { at, existed, timeline } from "./timeline";
@@ -188,4 +188,28 @@ it("as análises vão e voltam pela URL, sem levar ids que não existem", () => 
   expect(parseState(new URLSearchParams("local=9&analise=xis&simular=apagar:a&em=2026-13-40"))).toMatchObject({ local: 3, analysis: "", sim: null, date: "" });
   const kept = new URLSearchParams(viewQuery(s, { item: (id) => id === "module:fila", canvas: () => false }));
   expect([kept.get("fora"), kept.get("simular"), kept.get("sel")]).toEqual([null, null, "module:fila"]);
+});
+
+it("o Trabalho numa tela pequena: os nós dele e quem mais se liga a eles, sem os gigantes, até o limite", () => {
+  const nodes = ["a", "b", "perto", "ponte", "gigante", "longe"].map((k) => node(`concept:${k}`, k));
+  const idx = index(nodes, [
+    edge("concept:a", "related-to", "concept:ponte"), edge("concept:b", "related-to", "concept:ponte"), edge("concept:a", "related-to", "concept:perto"),
+    edge("concept:a", "related-to", "concept:gigante"), edge("concept:perto", "related-to", "concept:longe"),
+  ]);
+  const work = new Set(["concept:a", "concept:b", "concept:apagado"]);
+  const get = (room: number) => [...workSurroundings(idx, work, filters, new Set(["concept:gigante"]), room)];
+  expect(get(30)).toEqual(["concept:a", "concept:b", "concept:ponte", "concept:perto"]);
+  expect(get(3)).toEqual(["concept:a", "concept:b", "concept:ponte"]);
+  // o Trabalho nunca é cortado
+  expect(get(1)).toEqual(["concept:a", "concept:b"]);
+});
+
+it("um nó grande abre mais espaço em volta do que um pequeno", () => {
+  const ids = Array.from({ length: 13 }, (_, i) => `n${i}`);
+  const nearest = (r: number) => {
+    const at = settle({ nodes: ids.map((id, i) => ({ id, r: i ? 30 : r, sector: -1 })), links: ids.slice(1).map((id) => ({ source: "n0", target: id, proximity: 0.8 })), sectors: 1, repulsion: 1, alpha: 1 });
+    const c = at.get("n0")!;
+    return Math.min(...ids.slice(1).map((id) => Math.hypot(at.get(id)!.x - c.x, at.get(id)!.y - c.y)));
+  };
+  expect(nearest(82)).toBeGreaterThan(nearest(33) + 35);
 });

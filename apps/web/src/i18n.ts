@@ -354,6 +354,7 @@ export const T = {
     toggleInspectorTitle: "Inspector (])",
     cut: (total: number, limit: number) =>
       `${fmt(total)} nós atendem aos filtros; exibindo os ${fmt(limit)} de maior grau. Refine com filtros ou com a busca para ver o restante.`,
+    cutShort: (total: number, limit: number) => `Exibindo ${fmt(limit)} de ${fmt(total)} nós, os de maior grau.`,
     densest: "Mostrando a região mais conectada.",
     seeAll: "Ver tudo",
     // barra lateral
@@ -589,8 +590,8 @@ export const T = {
     legendBandAll: "Mostrar todas as faixas",
     legendNodes: "Nós",
     legendBorder: "Borda: status (contínua ativo, tracejada suspeito, pontilhada obsoleto); espessura: nível de consolidação.",
-    legendSize: "Tamanho: número de relações.",
-    legendBadge: "Selo no ícone: vencido ou suspeito; quadrado: citado por canvas.",
+    legendSize: "Tamanho do nó e do nome: número de relações.",
+    legendBadge: "Selo no ícone: vencido ou suspeito; quadrado: citado por canvas. No celular não há ícones: a cor e a forma dizem o tipo.",
     legendEdges: "Relações (cor da categoria ao destacar)",
     categories: {
       dependency: "dependência",
@@ -1642,6 +1643,7 @@ export const T = {
     focusGraph: (id: string, n: number) => `Destacando ${n === 1 ? "1 nó" : `${n} nós`} do Trabalho ${id}`,
     outside: (n: number) => `${n} fora`,
     faded: (n: number) => `${n} esmaecidos`,
+    linked: (n: number) => (n === 1 ? "1 ligado a eles" : `${n} ligados a eles`),
     showAll: "Ver tudo",
     allShown: (id: string) => `Mostrando o projeto inteiro (Trabalho ${id} ativo)`,
     focusAgain: "Focar no Trabalho",
@@ -2853,6 +2855,7 @@ if (LOCALE === "en-US") {
     focusGraph: (id: string, n: number) => `Highlighting ${n === 1 ? "1 node" : `${n} nodes`} of work item ${id}`,
     outside: (n: number) => `${n} left out`,
     faded: (n: number) => `${n} faded`,
+    linked: (n: number) => `${n} linked to them`,
     showAll: "Show all",
     allShown: (id: string) => `Showing the whole project (work item ${id} active)`,
     focusAgain: "Focus on the work item",
