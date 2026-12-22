@@ -413,6 +413,21 @@ try {
     assert.deepEqual(after.blocos.slice(1), before.blocos.slice(1));
     await ai.getByText("Fechar").click();
     await page.unroute("http://127.0.0.1:11434/api/chat");
+
+    // o formulário de edição não cria nem edita Canvas, mas remove
+    await page.goto(`${origin}/#/p/${project}/home`);
+    await page.getByRole("button", { name: "Editar", exact: true }).click();
+    await button("Nova edição").click();
+    await dialog.getByLabel("Entidade", { exact: true }).selectOption("canvases");
+    assert.deepEqual(await dialog.getByLabel("Operação", { exact: true }).locator("option").allTextContents(), ["Remover Canvas"]);
+    const record = dialog.getByLabel("Registro");
+    await record.selectOption(await record.locator("option").filter({ hasText: id }).getAttribute("value"));
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await button("Remover Canvas").click();
+    for (let n = 0; n < 60 && (await fetch(`${origin}/live/${project}/canvas/${id}.json`)).ok; n++) await sleep(200);
+    assert.equal((await fetch(`${origin}/live/${project}/canvas/${id}.json`)).ok, false, "o Canvas foi removido");
+    assert.equal((await canvasOf("canvas-avancado")).revisao, after.revisao, "os outros Canvases ficam");
+    await button("Fechar").click();
     seed(["canvas", "create", "--from-json", "-"], {
       versao: 1, titulo: "Guia de retenção", fontes: ["conversa:escrita"], nos: ["concept:a"], blocos: advanced,
     });

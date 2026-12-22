@@ -2,8 +2,9 @@ import { rememberCanvas } from "../canvas/return";
 import "../styles/canvas.css";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type CanvasDoc, type Edge, type HandoffPackage } from "../api";
+import { api, sourceState, type CanvasDoc, type Edge, type HandoffPackage } from "../api";
 import { blocksAt, changeBlock, generate, proposal } from "../canvas/assistant";
+import { T } from "../i18n";
 import { browserLocale } from "../i18n/locale";
 import { download, read, queue, refreshSnapshot, uuid } from "../snapshots";
 import { href } from "../router";
@@ -348,7 +349,7 @@ function Request({ project, selection = [], edges = [], doc, section, block, clo
               )}
               {context?.sources.map((s, i) => (
                 <p key={i}>
-                  {s.source} · {s.state}
+                  {s.source} · {T.graph.sourceState[sourceState(s.state)] ?? s.state}
                 </p>
               ))}
               {context?.gaps.map((g, i) => (

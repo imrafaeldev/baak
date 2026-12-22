@@ -62,7 +62,7 @@ function ResumeCanvas({ project, point }: {project: string; point: NonNullable<R
         <h2>{doc.titulo}</h2>
       </div>
       <a className="botao" href={graphOfCanvas(project, doc.id, point.section)}><Icon name="rede" />{T.nav.graph}</a>
-      <a className="botao primario" href={href(project, "canvas", doc.id, { secao: point.section })}>{T.nav.canvas}</a>
+      <a className="botao primario" href={href(project, "canvas", doc.id, { secao: point.section })}>{browserLocale()==="en-US" ? "Open Canvas" : "Abrir Canvas"}</a>
     </section>
   );
 }

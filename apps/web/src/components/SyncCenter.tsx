@@ -102,6 +102,8 @@ const labels = T.sync.labels;
 // Um rótulo e um efeito por operação destrutiva (EDT-02): invalidar não é apagar, fechar e cancelar mantêm histórico.
 // `noun` nomeia a operação na fila e nos recibos.
 const removal = T.sync.removal;
+/** Canvases são criados e revistos pelo assistente (CanvasAI); este formulário só os remove. */
+const aiOnly = (entity: string, action: Form["action"]) => entity === "canvases" && action !== "delete";
 const templates: Record<string, Row> = {
   nodes: {
     type: "concept",
@@ -333,7 +335,7 @@ function Resolution({
       {conflicts && Object.keys(choices).length === conflicts.length && (
         <button onClick={() => void decide(project, item, choices)}>{T.sync.applyChoices}</button>
       )}
-      {item.error && !item.sent && !conflicts?.length && op.entity !== "canvases" && (
+      {item.error && !item.sent && !conflicts?.length && !aiOnly(op.entity, op.action) && (
         <button
           onClick={() => {
             const next = form(op.entity, op.action, op.base);
@@ -381,8 +383,7 @@ export function SyncCenter({ project }: { project: string }) {
   const [index, at] = useState(-1);
   const f = history[index];
   const update = (next: Form) => {
-    if (next.entity === "canvases") return;
-
+    if (aiOnly(next.entity, next.action)) return;
     const list = [...history.slice(0, index + 1), next].slice(-80);
     save(list);
     at(list.length - 1);
@@ -464,7 +465,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     const edit = async (e: Event) => {
       const next = (e as CustomEvent<EditIntent>).detail;
-      if (next.entity === "canvases") return;
+      if (aiOnly(next.entity, intentAction(next))) return;
       show();
       say("");
       let s = await read(project).catch(() => undefined);
@@ -481,7 +482,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     void get<Form>("drafts", key(project))
       .then((d) => {
-        if (d && d.entity !== "canvases" && !stopped) {
+        if (d && !aiOnly(d.entity, d.action) && !stopped) {
           save([d]);
           at(0);
         }
@@ -531,7 +532,7 @@ export function SyncCenter({ project }: { project: string }) {
   const removalAction = f?.action === "delete" ? removal[f.entity] : undefined;
   const taskGuided = f?.entity === "tasks" && f.action === "update" && !!f.guided && !!f.base;
   const start = (entity: string, action: Form["action"]) =>
-    update(form(entity, entity === "workflow" ? "update" : action, null));
+    update(form(entity, entity === "workflow" ? "update" : entity === "canvases" ? "delete" : action, null));
   const run = async (job: () => Promise<void>) => {
     wait(true);
     say("");
@@ -706,7 +707,7 @@ export function SyncCenter({ project }: { project: string }) {
               >
                 <div className="sync-bar">
                   <select aria-label={T.sync.entity} value={f.entity} onChange={(e) => start(e.target.value, "create")}>
-                    {Object.entries(labels).filter(([k]) => k !== "canvases").map(([k, label]) => (
+                    {Object.entries(labels).map(([k, label]) => (
                       <option key={k} value={k}>
                         {label}
                       </option>
@@ -717,8 +718,8 @@ export function SyncCenter({ project }: { project: string }) {
                     value={f.action}
                     onChange={(e) => start(f.entity, e.target.value as Form["action"])}
                   >
-                    {f.entity !== "workflow" && <option value="create">{T.sync.create}</option>}
-                    {f.entity !== "metrics" && (
+                    {!["workflow", "canvases"].includes(f.entity) && <option value="create">{T.sync.create}</option>}
+                    {!["metrics", "canvases"].includes(f.entity) && (
                       <option value="update">{f.entity === "tasks" ? T.sync.link : T.sync.editOp}</option>
                     )}
                     {removal[f.entity] && <option value="delete">{removal[f.entity].label}</option>}

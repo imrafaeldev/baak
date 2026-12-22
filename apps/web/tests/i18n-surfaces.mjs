@@ -221,7 +221,10 @@ try {
   await page.getByRole("heading", { name: "Sync queue" }).waitFor();
   await page.getByRole("button", { name: "New edit" }).click();
   await englishOnly(page, "local editing form");
-  assert.equal(await page.locator("select[aria-label=Entity] option[value=canvases]").count(), 0);
+  // Canvases are written by the assistant: this form only removes them
+  await page.getByLabel("Entity").selectOption("canvases");
+  assert.deepEqual(await page.getByLabel("Operation").locator("option").allTextContents(), ["Remove Canvas"]);
+  await englishOnly(page, "Canvas removal");
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page.locator("dialog.baak-sync").evaluate((d) => d.close());
   report.push("dialogs, palette, theme, sync");

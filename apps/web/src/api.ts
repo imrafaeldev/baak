@@ -1821,7 +1821,7 @@ const SOURCE_STATE: Record<string, string> = {
   unavailable: "indisponivel",
   "not-local": "nao-local",
 };
-const sourceState = (state: string) => SOURCE_STATE[state] ?? state;
+export const sourceState = (state: string) => SOURCE_STATE[state] ?? state;
 
 export const api = {
   health: () => json<{ ok: boolean; backend: string; version: string }>("api/health"),
