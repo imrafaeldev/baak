@@ -14,10 +14,10 @@
     "longDescription": "Baak connects what your system does to what you change. The app keeps the local Baak server running, opens the viewer and installs the baak command with its MCP server.",
     "homepage": "https://github.com/imrafaeldev/baak",
     "publisher": "imrafaeldev",
-    "license": "UNLICENSED",
+    "license": "MIT",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "externalBin": ["binaries/baak"],
-    "resources": { "../../web/dist": "web" },
+    "resources": { "../../web/dist": "web", "../../../LICENSE": "LICENSE" },
     "linux": {
       "deb": {
         "recommends": ["gnome-shell-extension-appindicator"],

@@ -1,6 +1,7 @@
 {
   "name": "baak-desktop",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Baak desktop app: window, tray icon and installers around `baak serve`.",
   "scripts": {

@@ -4,7 +4,7 @@ description = "Baak desktop app: window, tray icon and installers around `baak s
 # the version of the app and its installers comes from apps/web/package.json (tauri.conf.json)
 version = "0.0.0"
 edition = "2024"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
 
 # apart from the main workspace, which must build without GTK and WebKit
