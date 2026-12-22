@@ -64,7 +64,7 @@ The commands create a local SQLite database in the repository directory.
 - [Setup, databases, and offline use](docs/operations.en.md)
 - [Languages, glossary, and translation checks](docs/i18n.en.md)
 - [Context, evidence, and benchmarks (Português)](docs/contexto-baak.md)
-- [Release notes](docs/releases/v0.5.0.md)
+- [Release notes](docs/releases/v0.6.0.md)
 
 ## License
 
