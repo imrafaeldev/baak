@@ -243,11 +243,12 @@ function GraphScreen({
   const [desktopPanels] = usePref<Panels>("paineis", DEFAULT_PANELS);
   const compact = useMedia("(min-width: 768px) and (max-width: 1099px)");
   const [compactPanel, setCompactPanel] = useState<"side" | "inspector" | null>(() => state.sel || state.canvas ? "inspector" : "side");
+  const [emptyInspector, showEmptyInspector] = useState(false);
   const [layoutFocused, setLayoutFocused] = useState(false);
   const panels = {
     ...desktopPanels,
     sideCollapsed: layoutFocused || (compact ? compactPanel !== "side" : desktopPanels.sideCollapsed),
-    inspectorCollapsed: layoutFocused || (compact ? compactPanel !== "inspector" : desktopPanels.inspectorCollapsed),
+    inspectorCollapsed: layoutFocused || (compact ? compactPanel !== "inspector" : desktopPanels.inspectorCollapsed || (!emptyInspector && !state.sel && !state.canvas && state.mode === "foco" && !state.changes)),
   };
   const [storedEdgeStyle, setEdgeStyle] = usePref<EdgeStyle>("tracado", "automatico");
   const edgeStyle = edgeStyleOf(storedEdgeStyle);
@@ -693,6 +694,7 @@ function GraphScreen({
         s.collapsedGroups = s.collapsedGroups.includes(gid) ? s.collapsedGroups.filter((g) => g !== gid) : [...s.collapsedGroups, gid];
       });
     const setPanels = (p: Partial<Panels>) => {
+      if (p.inspectorCollapsed !== undefined) showEmptyInspector(!p.inspectorCollapsed);
       if (p.sideCollapsed === false || p.inspectorCollapsed === false) setLayoutFocused(false);
       if (compact) {
         setCompactPanel((current) => {

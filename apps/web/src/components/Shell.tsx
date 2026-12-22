@@ -1,3 +1,4 @@
+import { CanvasAIHost } from "./CanvasAI";
 import { SyncCenter } from "./SyncCenter";
 // Casca de todas as telas: "ir ao conteúdo", cabeçalho (marca, projeto, menu, tema), aviso de conexão, conteúdo,
 // barra inferior do celular e região de anúncios. As telas só desenham o miolo (`children`).
@@ -103,6 +104,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
         }}>{browserLocale() === "en-US" ? "Sign out" : "Sair"}</button>}
       </header>
       <ConnectionNotice />
+      {project && <CanvasAIHost key={project} project={project} />}
       {project && <WorkBar project={project} />}
       {project && <RouteContext project={project} route={route} />}
       <main id={MAIN_ID} ref={main} tabIndex={-1}>

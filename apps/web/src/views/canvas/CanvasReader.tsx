@@ -1,3 +1,4 @@
+import { graphOfCanvas } from "../../canvas/return";
 // Leitor de canvas (app.js do viewer): documento contínuo com índice e Foco, destaques semânticos, notas de estado,
 // diferenças entre revisões, roteiro, documentação deep, exportação e atualização ao vivo. Somente leitura.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { CanvasCtx, SemanticsContext } from "../../canvas/context";
 import { type ExportFormat, type ExportScope, exportCanvas } from "../../canvas/export";
 import { type Block, Blocks } from "../../components/CanvasBlocks";
 import { ExportMenu } from "../../components/ExportMenu";
-import { requestEdit } from "../../edit";
+import { CanvasAI } from "../../components/CanvasAI";
 import { Hl } from "../../components/Highlight";
 import { Icon } from "../../components/Icon";
 import { ContextPanel } from "../../components/ContextPanel";
@@ -165,7 +166,8 @@ function Reader({
     }),
     [],
   );
-  const ctx = useCanvasEnv({ project, idMap, doc, standalone: true, exporter });
+  const env = useCanvasEnv({ project, idMap, doc, standalone: true, exporter });
+  const ctx = useMemo(() => ({...env, historical: revision > 0}), [env, revision]);
 
   // impressão: abre as sanfonas e as fontes e devolve como estavam
   useEffect(() => {
@@ -291,10 +293,8 @@ function Reader({
         )}
         <DocHeader project={project} doc={doc} mobile={mobile} suspects={suspects.length} extras={{ suspect, nodes: nodesRow, legend }}>
           <div className="doc-acoes" role="toolbar" aria-label={D.toolbar}>
-            <button type="button" className="acao" title={D.editTitle}
-              onClick={() => requestEdit({ entity: "canvases", id, guided: true })}>
-              <Icon name="lapis" /> {D.edit}
-            </button>
+            {!revision && <CanvasAI project={project} doc={doc} section={reading.hasSections ? reading.section : undefined} />}
+            <a className="acao" href={graphOfCanvas(project, id, reading.hasSections ? reading.section : undefined)}>{T.nav.graph}</a>
             <ExportMenu onChoose={choose} label={X.button} className="acao" />
             {/* link permanente (CAN-01): a revisão aberta e a seção vigente, para quem recebe não cair noutra versão */}
             <CopyButton

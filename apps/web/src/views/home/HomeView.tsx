@@ -1,3 +1,5 @@
+import { lastCanvas, graphOfCanvas } from "../../canvas/return";
+import { browserLocale } from "../../i18n/locale";
 // Tela Início (inicio.html do viewer): retomada do trabalho pela Change em destaque (`GET /changes` e, só para ela,
 // `GET /changes/{id}/next`) e atividade recente do projeto (`GET /api/projects/{p}/home`). As duas carregam e falham
 // de forma independente; o Início só orienta, nunca executa transições.
@@ -18,6 +20,7 @@ const H = T.home;
 
 export function HomeView({ project }: { project: string }) {
   const home = useApi("home", project);
+  const resume = lastCanvas(project);
   const summaries = useApi("projects");
   const summary = summaries.data?.find((p) => p.name === project);
   const data = home.data;
@@ -39,12 +42,28 @@ export function HomeView({ project }: { project: string }) {
           </>
         }
       />
+      {resume && <ResumeCanvas project={project} point={resume} />}
       <ResumeWork key={project} project={project} />
       <ReviewAfterChanges project={project} />
       <Async of={home} loading={H.loading}>
         {(d) => <Dashboard project={project} data={d} summary={summary} />}
       </Async>
     </div>
+  );
+}
+
+function ResumeCanvas({ project, point }: {project: string; point: NonNullable<ReturnType<typeof lastCanvas>>}) {
+  const doc = useApi("canvasIndex", project).data?.find(c=>c.id === point.id);
+  if (!doc) return null;
+  return (
+    <section className="retomar-canvas">
+      <div>
+        <span className="muted">{browserLocale()==="en-US" ? "Resume investigation" : "Retomar investigação"}</span>
+        <h2>{doc.titulo}</h2>
+      </div>
+      <a className="botao" href={graphOfCanvas(project, doc.id, point.section)}><Icon name="rede" />{T.nav.graph}</a>
+      <a className="botao primario" href={href(project, "canvas", doc.id, { secao: point.section })}>{T.nav.canvas}</a>
+    </section>
   );
 }
 

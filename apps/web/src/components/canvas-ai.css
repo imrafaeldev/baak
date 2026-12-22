@@ -1,0 +1,113 @@
+.baak-ai {
+  width: min(680px, 95vw);
+  max-height: 90dvh;
+  padding: 24px;
+  background: var(--sup-1);
+  color: var(--texto);
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.baak-ai::backdrop {
+  background: rgb(0 0 0 / 0.58);
+}
+.baak-ai header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1.25rem;
+}
+.baak-ai label {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+  font-weight: 600;
+}
+.baak-ai :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  font: inherit;
+  font-weight: 400;
+  background: var(--sup-0);
+  color: var(--texto);
+  border: 1px solid var(--borda-controle);
+  border-radius: 6px;
+}
+.baak-ai p {
+  line-height: 1.55;
+  color: var(--texto-2);
+  white-space: pre-wrap;
+}
+.baak-ai details,
+.baak-ai-preview {
+  border-top: 1px solid var(--borda);
+  padding-top: 16px;
+  margin-top: 18px;
+}
+.baak-ai summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.baak-ai .baak-ai-scope,
+.baak-ai-preview h3,
+.canvas-ai-open span {
+  color: var(--azul-forte);
+}
+.baak-ai button {
+  min-height: 38px;
+  margin: 3px;
+}
+.baak-ai [role="alert"] {
+  color: var(--texto);
+  border-left: 3px solid var(--perigo);
+  padding-left: 12px;
+}
+@media (max-width: 600px) {
+  .baak-ai {
+    padding: 16px;
+    width: 100%;
+    max-height: 96dvh;
+  }
+}
+@media (min-width: 1000px) {
+  .baak-ai {
+    width: min(48vw, 760px);
+    margin: 0 0 0 auto;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: 0 32px 40px;
+    box-shadow: -12px 0 36px rgb(0 0 0 / 0.18);
+  }
+  .baak-ai::backdrop {
+    background: rgb(0 0 0 / 0.22);
+  }
+  .baak-ai > header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--sup-1);
+    border-bottom: 1px solid var(--borda);
+    padding: 18px 0;
+  }
+}
+.baak-ai-preview {
+  scroll-margin-top: 90px;
+}
+.baak-ai-preview:focus {
+  outline: none;
+}
+.baak-ai button.primario {
+  margin-inline-start: 0;
+}
+.baak-ai .baak-ai-scope {
+  font: 0.88rem/1.5 monospace;
+}
+@media print {
+  .canvas-ai-open {
+    display: none !important;
+  }
+}

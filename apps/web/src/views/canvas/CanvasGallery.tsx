@@ -7,7 +7,7 @@ import { normalizeText } from "../../canvas/semantics";
 import { Icon } from "../../components/Icon";
 import { Async, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
-import { requestEdit } from "../../edit";
+import { CanvasAI } from "../../components/CanvasAI";
 import { T } from "../../i18n";
 import { href, useUrlParam } from "../../router";
 import { WorkFocusNotice } from "../../components/WorkBar";
@@ -71,10 +71,7 @@ export function CanvasGallery({ project }: { project: string }) {
         title={T.canvas.title}
         sub={T.canvas.sub}
         actions={
-          <button type="button" className="acao" title={G.newCanvasTitle}
-            onClick={() => requestEdit({ entity: "canvases", action: "create", guided: true })}>
-            <Icon name="mais" /> {G.newCanvas}
-          </button>
+          <CanvasAI project={project} />
         }
       />
       <Async of={index} loading={T.canvas.loading}>

@@ -597,3 +597,16 @@ a.projeto-cartao code {
   align-items: center;
   min-height: 24px;
 }
+
+.retomar-canvas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-block: 16px;
+  padding: 16px;
+  border-inline-start: 3px solid var(--azul-forte);
+  background: var(--sup-1);
+}
+.retomar-canvas > div { flex: 1 1 280px; min-width: 0; }
+.retomar-canvas h2 { margin: 4px 0 0; overflow-wrap: anywhere; }

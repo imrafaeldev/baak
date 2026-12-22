@@ -18,10 +18,10 @@ import {
 import { draft, get } from "../replica";
 import { difference, type Mutation, type Pending, type Receipt, type Row } from "../merge";
 import { invalidate } from "../data";
-import { EDIT_EVENT, intentAction, slug, taskId, type EditIntent } from "../edit";
+import { EDIT_EVENT, intentAction, taskId, type EditIntent } from "../edit";
 import { relationLabel, T, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
-import { CANVAS_FIELD_LABEL, CanvasForm, checkCanvas, fieldOfPath, simpleBlock, type FieldError } from "./CanvasForm";
+import { CANVAS_FIELD_LABEL, fieldOfPath } from "./canvasFields";
 import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
 import "./sync.css";
 
@@ -276,7 +276,7 @@ function Resolution({
 }: {
   item: Pending;
   project: string;
-  edit: (form: Form, error?: FieldError) => void;
+  edit: (form: Form) => void;
   blocked: boolean;
 }) {
   const [choices, choose] = useState<Record<string, "local" | "remote">>({});
@@ -333,18 +333,14 @@ function Resolution({
       {conflicts && Object.keys(choices).length === conflicts.length && (
         <button onClick={() => void decide(project, item, choices)}>{T.sync.applyChoices}</button>
       )}
-      {item.error && !item.sent && !conflicts?.length && (
+      {item.error && !item.sent && !conflicts?.length && op.entity !== "canvases" && (
         <button
           onClick={() => {
             const next = form(op.entity, op.action, op.base);
             for (const [k, v] of Object.entries(op.patch)) {
               if (k in next.fields) next.fields[k] = typeof v === "string" ? v : print(v);
             }
-            const field = op.entity === "canvases" ? fieldOfPath(item.field) : undefined;
-            edit(
-              { ...next, id: op.entityId, replace: op.operationId, guided: op.entity === "canvases" },
-              field && { field, message: item.error ?? "" },
-            );
+            edit({ ...next, id: op.entityId, replace: op.operationId, guided: false });
           }}
         >
           {T.sync.fix}
@@ -384,8 +380,9 @@ export function SyncCenter({ project }: { project: string }) {
   const [history, save] = useState<Form[]>([]);
   const [index, at] = useState(-1);
   const f = history[index];
-  const update = (next: Form, error?: FieldError) => {
-    setFieldError(error);
+  const update = (next: Form) => {
+    if (next.entity === "canvases") return;
+
     const list = [...history.slice(0, index + 1), next].slice(-80);
     save(list);
     at(list.length - 1);
@@ -398,8 +395,7 @@ export function SyncCenter({ project }: { project: string }) {
   };
   // criação acompanhada até o recibo do servidor: então o status oferece abrir o registro (leitor, tarefa, Grafo)
   const [follow, setFollow] = useState<string>();
-  // campo do formulário guiado que precisa de correção (validação local ou erro do servidor)
-  const [fieldError, setFieldError] = useState<FieldError>();
+
   // intenção vinda de uma tela (Novo nó, Relacionar, Editar…) à espera da cópia local
   const [intent, aim] = useState<EditIntent>();
   const begin = useRef((_: EditIntent, __: Snapshot) => {});
@@ -407,8 +403,6 @@ export function SyncCenter({ project }: { project: string }) {
     const action = intentAction(next);
     if (action === "create") {
       const blank = form(next.entity, "create", null);
-      if (next.entity === "canvases" && next.guided)
-        blank.fields.blocos = print([{ id: "introducao", tipo: "markdown", texto: "" }]);
       update({ ...blank, id: next.id ?? "", fields: { ...blank.fields, ...next.fields }, guided: next.guided });
       return;
     }
@@ -470,6 +464,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     const edit = async (e: Event) => {
       const next = (e as CustomEvent<EditIntent>).detail;
+      if (next.entity === "canvases") return;
       show();
       say("");
       let s = await read(project).catch(() => undefined);
@@ -486,7 +481,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     void get<Form>("drafts", key(project))
       .then((d) => {
-        if (d && !stopped) {
+        if (d && d.entity !== "canvases" && !stopped) {
           save([d]);
           at(0);
         }
@@ -534,8 +529,6 @@ export function SyncCenter({ project }: { project: string }) {
   const arrivedHref = arrived && receiptHref(project, arrived);
   const rows = snapshot && f ? records(snapshot, f.entity) : [];
   const removalAction = f?.action === "delete" ? removal[f.entity] : undefined;
-  const canGuide = f?.entity === "canvases" && f.action !== "delete" && simpleBlock(f.fields, f.base) !== undefined;
-  const guided = canGuide && !!f?.guided;
   const taskGuided = f?.entity === "tasks" && f.action === "update" && !!f.guided && !!f.base;
   const start = (entity: string, action: Form["action"]) =>
     update(form(entity, entity === "workflow" ? "update" : action, null));
@@ -674,14 +667,7 @@ export function SyncCenter({ project }: { project: string }) {
                   void run(async () => {
                     if (taskGuided && !additions(f.fields))
                       throw Error(T.sync.errors.pickLink);
-                    if (guided) {
-                      const problem = checkCanvas(f.fields, new Set(records(snapshot, "nodes").map((n) => n.id)));
-                      if (problem) {
-                        setFieldError(problem);
-                        throw Error(T.sync.errors.checkField(CANVAS_FIELD_LABEL[problem.field], problem.message));
-                      }
-                    }
-                    const op = mutation(guided && !f.id.trim() ? { ...f, id: slug(f.fields.titulo) } : f);
+                    const op = mutation(f);
                     // a cópia local já inclui a fila: criar de novo o mesmo registro nunca enfileira duas vezes
                     // (ao corrigir uma criação recusada, o registro local é a própria operação substituída)
                     if (f.action === "create" && !f.replace && rows.some((r) => r.id === op.entityId))
@@ -720,7 +706,7 @@ export function SyncCenter({ project }: { project: string }) {
               >
                 <div className="sync-bar">
                   <select aria-label={T.sync.entity} value={f.entity} onChange={(e) => start(e.target.value, "create")}>
-                    {Object.entries(labels).map(([k, label]) => (
+                    {Object.entries(labels).filter(([k]) => k !== "canvases").map(([k, label]) => (
                       <option key={k} value={k}>
                         {label}
                       </option>
@@ -749,14 +735,12 @@ export function SyncCenter({ project }: { project: string }) {
                     <label>
                       {f.entity === "measurements" ? T.sync.nodeId : T.sync.identifier}
                       <input
-                        required={!guided}
+                        required
                         value={f.id}
                         placeholder={
                           f.entity === "nodes"
                             ? "concept:meu-conceito"
-                            : guided
-                              ? T.sync.generated(slug(f.fields.titulo ?? "") || "…")
-                              : ""
+                            : ""
                         }
                         onChange={(e) => update({ ...f, id: e.target.value })}
                       />
@@ -840,31 +824,7 @@ export function SyncCenter({ project }: { project: string }) {
                     linked={linkedTo(snapshot, f.id)}
                   />
                 )}
-                {f.entity === "canvases" && f.action !== "delete" && (
-                  <div className="sync-bar">
-                    {guided ? (
-                      <button type="button" onClick={() => update({ ...f, guided: false })}>
-                        {T.sync.advanced}
-                      </button>
-                    ) : canGuide ? (
-                      <button type="button" onClick={() => update({ ...f, guided: true })}>
-                        {T.sync.guided}
-                      </button>
-                    ) : (
-                      <p className="dica">{T.sync.advancedOnly}</p>
-                    )}
-                  </div>
-                )}
-                {guided && (
-                  <CanvasForm
-                    fields={f.fields}
-                    nodes={records(snapshot, "nodes")}
-                    error={fieldError}
-                    onChange={(fields) => update({ ...f, fields })}
-                  />
-                )}
-                {!guided &&
-                  !taskGuided &&
+                {!taskGuided &&
                   Object.entries(f.fields)
                   .filter(
                     ([k]) =>

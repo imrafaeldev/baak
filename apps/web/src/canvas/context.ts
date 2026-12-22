@@ -66,6 +66,7 @@ export interface CanvasContext {
   exporter?: { run: (format: ExportFormat, scope: ExportScope, extra?: { section?: string; block?: string }) => Promise<void> };
   /** leitor avulso (o roteiro, as ações de exportação e as fontes expansíveis só existem nele) */
   standalone?: boolean;
+  historical?: boolean;
 }
 
 export const CanvasCtx = createContext<CanvasContext | null>(null);

@@ -2,6 +2,7 @@
 // Markdown sanitizado, código inerte com realce local. Todos os tipos da DSL têm desenho; o que não é conhecido vira um
 // aviso curto, nunca JSON cru. O mesmo renderizador serve ao leitor avulso e ao canvas embutido no grafo.
 import { Component, type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { CanvasAI } from "./CanvasAI";
 import { columns } from "../canvas/composition";
 import { CanvasCtx, type CanvasContext } from "../canvas/context";
 import { cellTone, NormativeContext, parseDelta } from "../canvas/normative";
@@ -86,6 +87,10 @@ function BlockFrame({ block: b }: { block: Block }) {
       <Boundary id={b.id}>
         <BlockBody b={b} />
       </Boundary>
+      {ctx.standalone && ctx.doc && !ctx.historical && b.id && IMAGE_BLOCKS.has(b.tipo) && (
+        <CanvasAI project={ctx.project} doc={ctx.doc} block={b.id}
+          section={ctx.doc.secoes?.find(s=>s.blocos?.includes(b))?.id} />
+      )}
       {ctx.standalone && IMAGE_BLOCKS.has(b.tipo) && b.id && <BlockExport id={b.id} label={b.titulo || b.id} />}
     </section>
     {ctx.scriptBlocks?.has(b.id) && <div className="roteiro-slot" data-roteiro-slot={b.id} />}

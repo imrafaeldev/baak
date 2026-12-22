@@ -1,3 +1,4 @@
+import { CanvasAI } from "../../components/CanvasAI";
 // Inspector do grafo (painel à direita no desktop, folhas Detalhes e Canvas no celular): painel de Mudanças, bloco do
 // modo (impacto ou caminho), detalhes do nó (abas Visão geral, Relações, Dependências, Impacto, Tempo), da relação, da aresta
 // agregada e do grupo, e o canvas encaixado (abas Inspector/Canvas).
@@ -139,6 +140,7 @@ function CanvasDock() {
   return (
     <div className="canvas-encaixado">
       <div className="canvas-acoes" role="toolbar" aria-label={T.graph.tabCanvas}>
+        {doc.data && <CanvasAI project={project} doc={doc.data} section={state.section || undefined} />}
         <button type="button" className="icone" onClick={() => actions.frameCanvas()} aria-label={T.graph.frameCanvas} title={T.graph.frameCanvasTitle}>
           <Icon name="ajustar" />
         </button>
@@ -424,6 +426,7 @@ function PathBlock() {
           <>
             {path.kind === "undirected" && !state.undirected && <p className="muted">{T.graph.pathUndirected}</p>}
             <p className="muted">{T.graph.statusPath(path.steps.length)}</p>
+            <CanvasAI project={project} selection={path.nodes} edges={path.steps.map(step => step.edge)} />
             <ol className="passos-caminho">
               {path.steps.map((s) => (
                 <li key={s.edge.id}>
@@ -499,6 +502,7 @@ function NodeDetails({ node }: { node: Node }) {
           <ValidityBadge item={node} compact />
         </div>
         <h2>{node.title}</h2>
+        <CanvasAI project={project} selection={[node.id]} />
         <div className="acoes-edicao">
           <button type="button" onClick={() => requestEdit({ entity: "nodes", id: node.id })}>
             <Icon name="lapis" /> {T.graph.editNode}
@@ -850,6 +854,7 @@ function EdgeDetails({ edge }: { edge: Edge }) {
         <h2>
           <NodeButton id={edge.from} /> → {relationLabel(edge.type)} → <NodeButton id={edge.to} />
         </h2>
+        <CanvasAI project={project} selection={[edge.from,edge.to]} edges={[edge]} />
         <code className="id">{edge.id}</code>
         <div className="acoes-edicao">
           <button type="button" onClick={() => requestEdit({ entity: "edges", id: edge.id })}>

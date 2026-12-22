@@ -360,71 +360,65 @@ try {
     const before = await canvasOf("canvas-avancado");
     assert.equal(before.blocos.length, 3, JSON.stringify(before));
 
-    // da galeria, sem JSON: erros apontam o campo e levam o foco a ele
+    // Simula apenas a resposta do modelo. Persistência, revisões e sincronização são reais.
+    const ai = page.locator("dialog.baak-ai");
+    let response = { titulo: "Guia de retenção", texto: "A política de retenção decide quando apagar eventos." };
+    await page.route("http://127.0.0.1:11434/api/chat", route => route.fulfill({
+      json: { message: { content: JSON.stringify(response) } },
+    }));
+    const generate = async () => {
+      await ai.locator("textarea").fill("Explique a retenção");
+      await ai.locator("input").fill("modelo-teste");
+      await ai.getByText("Gerar prévia").click();
+      await ai.getByText("Aprovar e publicar").waitFor();
+    };
     await page.goto(`${origin}/#/p/${project}/canvas`);
-    await page.getByRole("button", { name: "Novo Canvas" }).click();
-    await dialog.getByRole("group", { name: "Canvas simples" }).waitFor();
-    assert.equal(await dialog.getByLabel("Blocos", { exact: true }).count(), 0, "sem JSON de blocos no modo guiado");
-    await button("Salvar localmente").click();
-    await dialog.getByText("Confira o campo Título do Canvas: Informe o título do Canvas.").waitFor();
-    const title = dialog.getByLabel("Título do Canvas", { exact: true });
-    assert.equal(await title.getAttribute("aria-invalid"), "true");
-    assert.ok(await title.evaluate((el) => el === document.activeElement), "o foco vai ao campo com erro");
-    await title.fill("Guia de retenção");
-    await dialog.getByLabel("Descrição", { exact: true }).fill("Como a retenção usa o armazenamento");
-    await dialog.getByLabel("Nó a vincular", { exact: true }).fill("concept:a");
-    await button("Vincular nó").click();
-    await dialog.getByRole("button", { name: "Desvincular concept:a" }).waitFor();
-    await button("Salvar localmente").click();
-    await dialog.getByText("Confira o campo Texto do bloco: Escreva o texto do bloco Markdown.").waitFor();
-    const text = dialog.getByLabel("Texto do bloco", { exact: true });
-    assert.ok(await text.evaluate((el) => el === document.activeElement));
-    await text.fill("A política de **retenção** decide quando apagar eventos.");
-    await button("Salvar localmente").click();
-    const open = dialog.getByRole("link", { name: "Abrir no leitor" });
-    await open.waitFor({ timeout: 20000 });
-    const created = await canvasOf("guia-de-retencao");
-    assert.equal(created.titulo, "Guia de retenção");
+    await page.locator(".canvas-ai-open").first().click();
+    assert.equal(await page.getByText("Editar Canvas").count(), 0);
+    await ai.getByText("Fechar").click();
+    await page.goto(`${origin}/#/p/${project}/graph?sel=concept%3Aa`);
+    await page.locator(".grafo-inspector .canvas-ai-open").click();
+    await generate();
+    await ai.getByText("Descartar").click();
+    await generate();
+    await ai.getByText("Aprovar e publicar").click();
+    const link = ai.getByText("Abrir Canvas");
+    await link.waitFor();
+    const id = (await link.getAttribute("href")).split("/").pop();
+    for (let n = 0; n < 60; n++) {
+      if ((await fetch(`${origin}/live/${project}/canvas/${id}.json`)).ok) break;
+      await sleep(200);
+    }
+    const created = await canvasOf(id);
     assert.deepEqual(created.nos, ["concept:a"]);
-    assert.deepEqual(created.blocos.map((b) => b.tipo), ["markdown"]);
-    await open.click();
-    await page.waitForURL(`**/#/p/${project}/canvas/guia-de-retencao`);
-    await page.getByRole("heading", { name: "Guia de retenção" }).first().waitFor();
-    await page.getByText("decide quando apagar eventos").first().waitFor();
-
-    // erro do servidor aponta o campo; "Corrigir edição" volta ao formulário guiado com o campo marcado
-    await page.goto(`${origin}/#/p/${project}/canvas`);
-    await page.getByRole("button", { name: "Novo Canvas" }).click();
-    await dialog.getByLabel("Título do Canvas", { exact: true }).fill("Texto longo demais");
-    await dialog.getByLabel("Texto do bloco", { exact: true }).fill("x".repeat(20001));
-    await button("Salvar localmente").click();
-    const rejected = dialog.locator("article[data-estado=falhou]");
-    await rejected.waitFor({ timeout: 20000 });
-    await rejected.getByText("Texto do bloco", { exact: true }).waitFor();
-    await rejected.getByRole("button", { name: "Corrigir edição" }).click();
-    const marked = dialog.getByLabel("Texto do bloco", { exact: true });
-    assert.equal(await marked.getAttribute("aria-invalid"), "true");
-    await marked.fill("Agora cabe.");
-    await button("Salvar localmente").click();
-    await dialog.getByRole("link", { name: "Abrir no leitor" }).waitFor({ timeout: 20000 });
-    assert.equal((await canvasOf("texto-longo-demais")).blocos[0].texto, "Agora cabe.");
-    await button("Fechar").click();
-
-    // documento avançado antigo reabre no modo avançado e não perde blocos
+    assert.equal(created.titulo, response.titulo);
+    await link.click();
+    await page.locator(".leitor-avulso[data-canvas]").waitFor();
+    await page.locator(".doc-acoes a[href*='/graph?']").click();
+    await page.locator(".canvas-encaixado").waitFor();
+    assert.equal(new URLSearchParams(page.url().split("?")[1]).get("sel"), "concept:a");
+    await page.goto(`${origin}/#/p/${project}/home`);
+    await page.locator(".retomar-canvas").getByText(response.titulo).waitFor();
     await page.goto(`${origin}/#/p/${project}/canvas/canvas-avancado`);
-    await page.getByRole("button", { name: "Editar Canvas" }).click();
-    await dialog.getByText("Este Canvas tem blocos ou seções avançados").waitFor();
-    assert.equal(await dialog.getByRole("group", { name: "Canvas simples" }).count(), 0);
-    assert.deepEqual(JSON.parse(await dialog.getByLabel("Blocos", { exact: true }).inputValue()), before.blocos);
-    await dialog.getByLabel("Título", { exact: true }).fill("Canvas avançado revisto");
-    await button("Salvar localmente").click();
-    await dialog.locator(".recibos li").filter({ hasText: "alteração · canvas-avancado" }).waitFor({ timeout: 20000 });
+    await page.locator(".doc-acoes .canvas-ai-open").click();
+    await ai.locator("select").selectOption("abertura");
+    response = { texto: "Revisão do agente." };
+    await generate();
+    assert.deepEqual((await canvasOf("canvas-avancado")).blocos, before.blocos);
+    await ai.getByText("Aprovar e publicar").click();
+    await link.waitFor();
+    for (let n = 0; n < 60 && (await canvasOf("canvas-avancado")).revisao === before.revisao; n++) await sleep(200);
     const after = await canvasOf("canvas-avancado");
-    assert.equal(after.titulo, "Canvas avançado revisto");
-    assert.deepEqual(after.blocos, before.blocos, "nenhum bloco perdido");
-    await button("Fechar").click();
+    assert.equal(after.blocos[0].texto, response.texto);
+    assert.deepEqual(after.blocos.slice(1), before.blocos.slice(1));
+    await ai.getByText("Fechar").click();
+    await page.unroute("http://127.0.0.1:11434/api/chat");
+    seed(["canvas", "create", "--from-json", "-"], {
+      versao: 1, titulo: "Guia de retenção", fontes: ["conversa:escrita"], nos: ["concept:a"], blocos: advanced,
+    });
   }
-  done.push("Novo Canvas guiado com erro por campo, leitor após confirmação e documento avançado preservado");
+  done.push("Canvas pela IA com descarte, publicação, revisão e preservação dos demais blocos");
+
 
   // ------------------------------------------------------------------ EDT-05
   {

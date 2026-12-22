@@ -221,12 +221,7 @@ try {
   await page.getByRole("heading", { name: "Sync queue" }).waitFor();
   await page.getByRole("button", { name: "New edit" }).click();
   await englishOnly(page, "local editing form");
-  await page.getByLabel("Entity").selectOption("canvases");
-  await page.getByRole("button", { name: "Guided mode" }).click().catch(() => {});
-  await englishOnly(page, "guided Canvas form");
-  await page.getByRole("button", { name: "Save locally" }).click();
-  await page.getByText(/Check the .* field|Enter the Canvas title/).first().waitFor();
-  await englishOnly(page, "form validation");
+  assert.equal(await page.locator("select[aria-label=Entity] option[value=canvases]").count(), 0);
   await page.getByRole("button", { name: "Discard draft" }).click();
   await page.locator("dialog.baak-sync").evaluate((d) => d.close());
   report.push("dialogs, palette, theme, sync");
@@ -234,6 +229,10 @@ try {
   // exports: generated metadata in English, authored content intact
   await page.goto(at("canvas", canvas));
   await settle(page);
+  await page.locator(".doc-acoes .canvas-ai-open").click();
+  await page.getByText("What should AI do?").waitFor();
+  await englishOnly(page, "Canvas AI");
+  await page.locator("dialog.baak-ai").getByText("Close").click();
   const exported = async (format) => {
     await page.getByRole("button", { name: "Export", exact: true }).click();
     await englishOnly(page, "export menu");

@@ -1,3 +1,4 @@
+import { CanvasAI } from "./CanvasAI";
 // Prévia do objeto selecionado (visualizador/selecao): no Canvas, nas Specs e na Change, a menção a um nó abre aqui
 // o objeto — tipo, estado, resumo, relações lidas a partir dele (grafo-conhecimento/ontologia), fontes com trecho e
 // quem o cita — sem sair da leitura. A seleção vive na URL (`sel`, e `fixo` para o objeto fixado), então Voltar e um
@@ -242,6 +243,7 @@ function PreviewCard({
           <Icon name="mira" />
           {pinned ? P.unpin : P.pin}
         </button>
+        <CanvasAI project={project} selection={other ? [id, other] : [id]} />
         <button type="button" aria-expanded={asking} onClick={() => setAsking((v) => !v)}>
           <Icon name="terminal" />
           {T.selection.ask}
