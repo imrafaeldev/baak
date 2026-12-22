@@ -197,22 +197,32 @@ function ReviewAfterChanges({ project }: { project: string }) {
 }
 
 function ReviewGroup({ project, review: r }: { project: string; review: ChangeReview }) {
-  const shown = r.items.slice(0, REVIEW_SHOWN);
+  // um aviso por arquivo de origem (changes#avisos-agrupados); a lista de consumidores abre ao expandir
+  const byId = new Map(r.items.map((i) => [`${i.tipo}:${i.id}`, i]));
+  const groups = r.groups ?? [{ arquivo: null, consumidores: r.items.length, itens: r.items }];
   return (
     <div className="in-revisar-change" data-change={r.change}>
       <h3>
         <a href={href(project, "changes", r.change)}>{H.reviewOf(r.title ?? r.change)}</a>
         {r.closed > 0 && <small className="muted"> · {H.reviewClosed(r.closed)}</small>}
       </h3>
-      <ul>
-        {shown.map((i) => (
-          <li key={`${i.tipo}:${i.id}`} data-tipo={i.tipo} data-id={i.id}>
-            <span className="selo">{H.reviewKind[i.tipo] ?? i.tipo}</span> <a href={reviewHref(project, i)}>{i.titulo || i.id}</a>
-            <small className="muted"> — {reviewReason(i)}</small>
-          </li>
-        ))}
-      </ul>
-      {r.items.length > shown.length && <p className="muted">{H.reviewMore(r.items.length - shown.length)}</p>}
+      {groups.map((g) => (
+        <details key={g.arquivo ?? "-"} className="in-revisar-arquivo" data-arquivo={g.arquivo ?? ""} data-consumidores={g.consumidores}>
+          <summary>{g.arquivo ? H.reviewFile(g.arquivo, g.consumidores) : H.reviewNoFile(g.consumidores)}</summary>
+          <ul>
+            {g.itens.slice(0, REVIEW_SHOWN * 4).map((ref) => {
+              const i = byId.get(`${ref.tipo}:${ref.id}`) ?? (ref as ChangeReviewItem);
+              return (
+                <li key={`${i.tipo}:${i.id}`} data-tipo={i.tipo} data-id={i.id}>
+                  <span className="selo">{H.reviewKind[i.tipo] ?? i.tipo}</span> <a href={reviewHref(project, i)}>{i.titulo || i.id}</a>
+                  <small className="muted"> — {reviewReason(i)}</small>
+                </li>
+              );
+            })}
+          </ul>
+          {g.itens.length > REVIEW_SHOWN * 4 && <p className="muted">{H.reviewMore(g.itens.length - REVIEW_SHOWN * 4)}</p>}
+        </details>
+      ))}
     </div>
   );
 }

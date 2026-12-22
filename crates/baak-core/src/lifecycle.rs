@@ -221,7 +221,7 @@ pub fn propagate_suspicion(
                     if (e.from != *nid && e.to != *nid) || e.cycle.status == Status::Obsolete {
                         continue;
                     }
-                    (e.from.clone(), e.to.clone(), e.kind.clone())
+                    (e.from.clone(), e.to.clone(), crate::ontology::edge_kind(e).to_string())
                 };
                 let touches_origin = from == origin || to == origin;
                 if (mark_origin_edges || !touches_origin)

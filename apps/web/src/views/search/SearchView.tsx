@@ -27,6 +27,7 @@ import {
   toFilters,
 } from "./model";
 import { ResultItem } from "./Results";
+import { SaveQuery } from "../../components/SavedQueries";
 import "../../styles/search.css";
 
 const S = T.search;
@@ -191,6 +192,9 @@ export function SearchView({ project }: { project: string }) {
         {" · "}
         <a href={href(project, "graph")}>{S.scopeLocate}</a>
       </p>
+      <div className="pb-salvar-linha">
+        <SaveQuery project={project} term={term} filters={filters} />
+      </div>
       <div className="pb-corpo">
         <div className="pb-facetas" role="region" aria-label={S.filtersFor}>
           {mobile && (

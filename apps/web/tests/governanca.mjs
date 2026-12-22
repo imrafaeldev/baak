@@ -1164,10 +1164,12 @@ try {
       const body = reply.result.structuredContent ?? JSON.parse(reply.result.content[0].text);
       return (Array.isArray(body) ? body : body.result ?? body.items).filter((i) => i.nature === "review");
     };
+    // changes#avisos-agrupados: um aviso por arquivo tocado, com os consumidores (nó, requisito e canvas) dentro
     const pend = mcpPending();
-    assert.deepEqual(pend.map((i) => `${i.type}:${i.id}`), kinds(open[0].items));
+    assert.equal(pend.length, 1, "um aviso para o arquivo, não um por consumidor");
+    assert.deepEqual(pend[0].items.map((i) => `${i.type}:${i.id}`), kinds(open[0].items));
+    assert.equal(pend[0].consumers, 3);
     assert.ok(pend.every((i) => i.origin.change === "rev-mudanca" && i.status === "review"), "origem na Change");
-    assert.equal(pend[0].reason, "fonte");
     assert.equal(pend[0].file, "apps/web/src/api.ts");
     // Início: o cartão lista os itens com tipo, link e motivo, em pt-BR e en-US
     for (const locale of ["pt-BR", "en-US"]) {

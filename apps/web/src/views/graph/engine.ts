@@ -625,6 +625,7 @@ export class GraphEngine {
       { selector: "node.canvas-no.forcado", style: { "outline-style": "dotted" } },
       // foco no Trabalho ativo: um halo discreto, para não competir com a seleção nem com o canvas aberto
       { selector: "node.trabalho-no", style: { "underlay-color": T.violet, "underlay-opacity": 0.22, "underlay-padding": 7 } },
+      { selector: "node.consulta-no", style: { "border-width": 3, "border-color": T.est.search, "underlay-color": T.est.search, "underlay-opacity": 0.25, "underlay-padding": 8 } },
       {
         selector: "node.risco-lente.forcado, node.risco-lente.canvas-no",
         style: { "underlay-color": "data(riskColor)", "underlay-opacity": 0.35, "underlay-padding": 7 },
@@ -1357,6 +1358,7 @@ export class GraphEngine {
       if (box) {
         box.dataset.esmaecidos = String(cy.nodes(".esmaecido").length);
         box.dataset.trabalho = String(cy.nodes(".trabalho-no").length);
+        box.dataset.consulta = String(cy.nodes(".consulta-no").length);
       }
       cy.elements(":selected").forEach((e) => {
         if (e.id() !== selected) e.unselect();

@@ -267,7 +267,8 @@ pub fn analyze(
         {
             continue;
         }
-        for (side, degree) in directions(&e.kind) {
+        // a domain verb is read as the common verb it is equivalent to
+        for (side, degree) in directions(crate::ontology::edge_kind(e)) {
             let (affected, changed) = if *side == "origem" {
                 (e.from.as_str(), e.to.as_str())
             } else {

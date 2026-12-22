@@ -1022,6 +1022,59 @@ fn build_registry() -> Registry {
             Ok(())
         })),
     );
+    // grafo-conhecimento/consultas#bloco-de-consulta: a saved query in a canvas, live (computed when opened) or
+    // frozen (the result as it was, with the revision it was computed at)
+    block(
+        &mut b,
+        "consulta",
+        vec![("consulta", ident())],
+        vec![
+            ("modo", one_of(&["vivo", "congelado"])),
+            (
+                "resultado",
+                obj(
+                    vec![
+                        ("revisao", integer(0, i64::MAX)),
+                        ("calculadoEm", line(40)),
+                        (
+                            "itens",
+                            list(
+                                obj(
+                                    vec![("id", line(300))],
+                                    vec![
+                                        ("titulo", line(300)),
+                                        ("natureza", line(40)),
+                                        ("tipo", line(80)),
+                                        ("status", line(40)),
+                                    ],
+                                ),
+                                0,
+                                200,
+                                false,
+                            ),
+                        ),
+                    ],
+                    vec![],
+                ),
+            ),
+        ],
+        Some(rule(|b, c, _| {
+            if s(b, "modo") == "congelado" && b.get("resultado").is_none_or(Value::is_null) {
+                return invalid(
+                    key(c, "resultado"),
+                    crate::locale::l(
+                        "uma consulta congelada guarda o resultado e a revisão em que foi calculada",
+                        "a frozen query keeps the result and the revision it was computed at",
+                    ),
+                    crate::locale::l(
+                        "Inclua resultado {revisao, calculadoEm, itens} ou use modo vivo",
+                        "Include resultado {revisao, calculadoEm, itens} or use modo vivo",
+                    ),
+                );
+            }
+            Ok(())
+        })),
+    );
     b.insert(
         "visual",
         BlockDef {
@@ -4165,5 +4218,29 @@ mod editorial {
         metrics(doc, ctx);
         links(doc, ctx);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod query_block_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn doc(block: Value) -> Value {
+        json!({"versao": 1, "titulo": "T", "blocos": [block]})
+    }
+
+    #[test]
+    fn a_frozen_query_needs_its_result_and_a_live_one_does_not() {
+        let o = Options::default();
+        assert!(validate(&doc(json!({"id": "q", "tipo": "consulta", "consulta": "abertos"})), &o).is_ok());
+        let frozen = json!({"id": "q", "tipo": "consulta", "consulta": "abertos", "modo": "congelado",
+            "resultado": {"revisao": 3, "calculadoEm": "2026-01-01T00:00:00Z", "itens": [{"id": "concept:x", "titulo": "X"}]}});
+        assert!(validate(&doc(frozen), &o).is_ok());
+        let err = validate(&doc(json!({"id": "q", "tipo": "consulta", "consulta": "abertos", "modo": "congelado"})), &o)
+            .unwrap_err();
+        assert_eq!(err.path.as_deref(), Some("blocos[0].resultado"));
+        let err = validate(&doc(json!({"id": "q", "tipo": "consulta", "consulta": "Not An Id"})), &o).unwrap_err();
+        assert_eq!(err.path.as_deref(), Some("blocos[0].consulta"));
     }
 }

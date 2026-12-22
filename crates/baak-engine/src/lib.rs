@@ -22,6 +22,7 @@ mod context_delivery;
 mod discovery;
 mod insights;
 pub use briefing::ContextOptions;
+pub use journal_scope::{JournalScope, ObjectKind};
 pub mod canvas;
 pub mod canvas_generators;
 pub mod changes;
@@ -43,9 +44,16 @@ mod source_preview;
 pub mod task_report;
 mod handoff;
 mod paths;
+mod journal_scope;
+mod queries;
+mod what_if;
 mod timeline;
 #[cfg(test)]
 mod validity_tests;
+#[cfg(test)]
+mod domain_verbs_tests;
+#[cfg(test)]
+mod intersections_tests;
 pub mod ui_cycle;
 pub mod usage;
 pub mod viewer;

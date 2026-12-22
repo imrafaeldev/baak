@@ -25,6 +25,11 @@ export function List({ items, selected, nowId, onOpen }: { items: RmChange[]; se
                 {readiness === "waits" && <span className="rm-selo rm-bloq">{R.waits(c.blockedBy.length)}</span>}
                 {readiness === "missing" && <span className="rm-selo rm-ausente">{R.missing}</span>}
                 {tasksText(c) && <span className="rm-l-tarefas">{tasksText(c)}</span>}
+                {c.intersects?.length > 0 && (
+                  <span className="rm-selo rm-intersecao" data-intersecao={c.intersects.join(" ")}>
+                    ⇄ {R.intersectsBadge(c.intersects.join(", "))}
+                  </span>
+                )}
               </span>
             </div>
             <button type="button" className="rm-l-abrir" aria-label={R.listDetailsOf(title)} onClick={(ev) => onOpen(c.id, ev.currentTarget)}>

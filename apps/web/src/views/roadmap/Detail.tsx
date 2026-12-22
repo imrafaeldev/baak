@@ -98,6 +98,12 @@ export function Detail({
       ) : (
         <p>{D.none}</p>
       )}
+      {change.intersects?.length > 0 && (
+        <p className="rm-det-intersecao" data-intersecao={change.intersects.join(" ")}>
+          ⇄ {T.roadmap.intersectsBadge(change.intersects.join(", "))}{" "}
+          <a href={href(project, "roadmap", undefined, { m: change.id, comparar: change.intersects[0] })}>{T.roadmap.compare}</a>
+        </p>
+      )}
       <a className="rm-abrir" href={href(project, "changes", change.id)}>
         {D.open}
       </a>

@@ -263,6 +263,13 @@ export function applyEnglishScreens(T: Catalog, statusLabels: Record<string, str
     task: "Work item",
     all: "all",
     empty: "No changes in this period.",
+    following: (what: string) => `Following ${what}: only its events and those of what is linked to it.`,
+    followingKind: { node: "the node", edge: "the relation", change: "the Change", requirement: "the requirement" },
+    stopFollowing: "See the whole Journal",
+    copyFollowLink: "Copy link",
+    followLinkCopied: "Link to the filtered Journal copied.",
+    follow: "Follow in the Journal",
+    followFailed: (msg: string) => `Could not follow this object: ${msg}`,
   });
   Object.assign(T.canvas, {
     title: "Library",
@@ -1091,6 +1098,14 @@ function englishChanges(T: Catalog): void {
 
 function englishRoadmap(T: Catalog): void {
   Object.assign(T.roadmap, {
+    intersections: "Intersections",
+    intersectionsHint: "Open Changes with a delta on the same requirement: compare before moving on with one of them.",
+    intersectsBadge: (reqs: string) => `intersection on ${reqs}`,
+    compare: "Compare",
+    closeCompare: "Close comparison",
+    compareTitle: (req: string) => `Deltas on ${req}, side by side`,
+    deltaOf: (op: string, rev: number) => `${op} · revision ${fmt(rev)}`,
+    scenarios: "Scenarios",
     title: "Roadmap",
     loading: "Loading the roadmap…",
     empty: "This project has no Changes yet.",

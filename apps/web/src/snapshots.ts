@@ -5,6 +5,8 @@ import type {
   Graph,
   HomeData,
   Project,
+  QueryRun,
+  SavedQuery,
   Schema,
   SearchFilters,
   SearchReport,
@@ -37,6 +39,8 @@ export interface Snapshot {
   documents: CanvasDoc[];
   canvasIndex: CanvasIndexEntry[];
   canvasTexts: CanvasText[];
+  /** consultas salvas (grafo-conhecimento/consultas); ausente em cópias antigas */
+  queries?: SavedQuery[];
   saved: string;
 }
 
@@ -229,7 +233,8 @@ export async function localQuery(key: unknown[]) {
   if (route === "spec" && typeof id === "string" && snapshot.specs[id])
     value = (await import("./api")).specView(snapshot.specs[id]);
   if (route === "task" && typeof id === "string") value = taskReport(snapshot, taskId(id) || id);
-  if (route === "journal" || route === "journalRange") {
+  // seguir um objeto (visualizador/diario#seguir-objeto) precisa das Changes e specs do servidor: sem cópia local
+  if ((route === "journal" || route === "journalRange") && !(typeof id === "object" && id && ((id as Row).objeto || (id as Row).object))) {
     const opts: Row = typeof id === "string" ? { since: id } : (id ?? {});
     const bound = (v: string | undefined, def: number) => {
       if (!v) return def;
@@ -282,6 +287,15 @@ export async function localQuery(key: unknown[]) {
           : (await search(snapshot, String(id), {}, filters === "destino" ? 12 : filters === "paleta" ? 20 : 60))
               .results;
       break;
+    case "queries":
+      value = snapshot.queries;
+      break;
+    case "queryRun":
+      if (typeof id === "string") {
+        const saved = snapshot.queries?.find((q) => q.id === id);
+        if (saved) value = await localRun(snapshot, saved);
+      }
+      break;
     case "canvasIndex":
     case "canvasTexts":
     case "idMap":
@@ -292,6 +306,64 @@ export async function localQuery(key: unknown[]) {
   }
   if (value !== undefined) noteResponse(new Headers({ "x-baak-cache": "1", "x-baak-salvo-em": snapshot.saved }));
   return value;
+}
+
+/**
+ * Consulta salva calculada na cópia local (grafo-conhecimento/consultas#bloco-de-consulta, cobertura): a mesma busca
+ * local da tela Busca, restrita à vizinhança da partida. A cobertura diz o que a cópia não cobre (naturezas sem cópia
+ * local), para que "parcial" não se confunda com "vazio".
+ */
+async function localRun(snapshot: Snapshot, q: SavedQuery): Promise<QueryRun> {
+  const limit = Math.min(200, Math.max(1, q.limite ?? 50));
+  let near: Set<string> | undefined;
+  if (q.partida) {
+    near = new Set([q.partida]);
+    let frontier = [q.partida];
+    for (let hop = 0; hop < (q.profundidade ?? 1); hop++) {
+      const next: string[] = [];
+      for (const e of snapshot.graph.edges) {
+        for (const [a, b] of [[e.from, e.to], [e.to, e.from]]) {
+          if (frontier.includes(a) && !near.has(b)) {
+            near.add(b);
+            next.push(b);
+          }
+        }
+      }
+      frontier = next;
+    }
+  }
+  const nodes = new Map(snapshot.graph.nodes.map((n) => [n.id, n]));
+  let itens: QueryRun["itens"];
+  let total: number;
+  let missing: string[] = [];
+  let unavailable: string[] = [];
+  let warnings: string[] = [];
+  if (!q.termos) {
+    const ids = [...(near ?? [])].filter((id) => nodes.has(id)).sort();
+    total = ids.length;
+    itens = ids.slice(0, limit).map((id) => {
+      const n = nodes.get(id)!;
+      return { id, natureza: "node", tipo: n.type, titulo: n.title, status: n.cycle?.status };
+    });
+  } else {
+    const filters: SearchFilters = { ...q.filtros, natures: q.naturezas.length ? q.naturezas : undefined };
+    const report = await search(snapshot, q.termos, filters, limit);
+    missing = report.missingTerms;
+    warnings = report.warnings;
+    unavailable = report.unavailableNatures ?? [];
+    const hits = report.results.filter((h) => !near || (h.nature === "node" && near.has(h.id)));
+    itens = hits.map((h) => ({ id: h.id, natureza: h.nature, tipo: h.type, titulo: h.title, status: h.status, link: h.link }));
+    total = near ? hits.length : Math.max(report.total, hits.length);
+  }
+  return {
+    consulta: q,
+    revisao: snapshot.graph.revision,
+    calculadoEm: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+    cobertura: { completa: !unavailable.length, origem: "local", total, limite: limit, truncado: total > itens.length, naturezasIndisponiveis: unavailable },
+    itens,
+    termosAusentes: missing,
+    avisos: warnings,
+  };
 }
 
 let worker: Worker | undefined;

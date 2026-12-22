@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import type { JournalEntry, PendingItem } from "../api";
 import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common";
 import { fetchReviewable, ReviewHandoff, type Reviewable } from "../components/ReviewHandoff";
-import { Async, Empty, List, ScreenHeader, TabPanel, Tabs } from "../components/ui";
+import { announce, Async, Empty, List, Notice, ScreenHeader, TabPanel, Tabs, writeClipboard } from "../components/ui";
 import { invalidate, useApi, useQuery } from "../data";
 import { WorkFocusNotice } from "../components/WorkBar";
 import { useWorkFocus } from "../workScope";
@@ -159,7 +159,9 @@ export function JournalView({ project }: { project: string }) {
   const [task, setTask] = useUrlParam("tarefa");
   // IA-02: pede um a mais que o limite para saber se o período tem mais do que a lista mostra
   const [limit, setLimit] = useUrlNumber("limite", JOURNAL_PAGE, [JOURNAL_PAGE, JOURNAL_MAX]);
-  const entries = useApi("journal", project, { since: period || undefined, limit: limit + 1 });
+  // visualizador/diario#seguir-objeto: `objeto` na URL (compartilhável) restringe aos eventos de um objeto
+  const [object] = useUrlParam("objeto");
+  const entries = useApi("journal", project, { since: period || undefined, limit: limit + 1, objeto: object || undefined });
   const loaded = useMemo(() => (entries.data ?? []).slice(0, limit), [entries.data, limit]);
   const truncated = (entries.data?.length ?? 0) > limit;
   const ops = useMemo(() => [...new Set(loaded.map((e) => e.operation))].sort(), [loaded]);
@@ -184,6 +186,7 @@ export function JournalView({ project }: { project: string }) {
         }
       />
       <p className="muted">{J.review}</p>
+      {object && <FollowNotice object={object} failed={entries.error?.message} />}
       {focus && !task && entries.data && <WorkFocusNotice focus={focus} screen="diario" kept={ofWork} left={loaded.length - ofWork} />}
       <div className="filtros-linha">
         <label>
@@ -251,6 +254,34 @@ export function JournalView({ project }: { project: string }) {
           )
         }
       </Async>
+    </div>
+  );
+}
+
+/** Aviso de objeto seguido no Diário: o que é seguido, o link para compartilhar e como voltar ao Diário inteiro. */
+function FollowNotice({ object, failed }: { object: string; failed?: string }) {
+  const J = T.journal;
+  const kind = object.includes("#") ? "requirement" : object.split("|").length === 3 ? "edge" : object.includes(":") ? "node" : "change";
+  return (
+    <div className="diario-seguindo" data-objeto={object} data-tipo={kind}>
+      <Notice tone={failed ? "atencao" : "info"}>
+        <p>
+          {failed ? J.followFailed(failed) : J.following(`${J.followingKind[kind]} ${object}`)}{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              void writeClipboard(location.href);
+              announce(J.followLinkCopied);
+            }}
+          >
+            {J.copyFollowLink}
+          </button>{" "}
+          <button type="button" className="link" onClick={() => setParams({ objeto: undefined }, { push: true })}>
+            {J.stopFollowing}
+          </button>
+        </p>
+      </Notice>
     </div>
   );
 }

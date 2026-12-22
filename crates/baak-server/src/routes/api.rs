@@ -31,6 +31,11 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/items/{id}", get(item))
         .route("/api/projects/{p}/paths", get(paths))
         .route("/api/projects/{p}/handoff", get(handoff))
+        .route("/api/projects/{p}/queries", get(queries).post(save_query))
+        .route("/api/projects/{p}/queries/{id}", get(query).delete(delete_query))
+        .route("/api/projects/{p}/queries/{id}/run", get(run_query))
+        .route("/api/projects/{p}/what-if", get(what_if))
+        .route("/api/projects/{p}/what-if/draft", get(what_if_draft))
         .route("/api/projects/{p}/references", get(references))
         .route("/api/projects/{p}/search", get(search))
         .route("/api/projects/{p}/pending", get(pending))
@@ -293,13 +298,14 @@ async fn offline(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<V
     let (contracts, specs) = baak
         .changes_read(&p, |tx| Ok((tx.all_changes()?, tx.read_specs()?)))
         .await?;
-    let (project, (graph, revision), schema, ids, canvases, home) = tokio::try_join!(
+    let (project, (graph, revision), schema, ids, canvases, home, queries) = tokio::try_join!(
         baak.project(&p),
         baak.graph(&p),
         baak.schema_view(&p),
         baak.id_map(&p),
         baak.canvases(&p),
-        baak.home(&p, 14)
+        baak.home(&p, 14),
+        baak.queries(&p)
     )?;
     let projected = crate::legacy_view::graph(&graph, None, Some(json!(ids)))?;
     let docs = canvases.into_iter().map(|(_, doc)| doc).collect::<Vec<_>>();
@@ -313,7 +319,7 @@ async fn offline(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<V
         "database":database,"cursor":cursor,"journal":journal,"contracts":contracts,"specs":specs,
         "project": project, "generation": version.1, "schema": schema, "idMap": ids,
         "graph": {"revision":revision, "nodes":graph.nodes, "edges":graph.edges, "tasks":graph.tasks},
-        "canvasIndex": index, "canvasTexts": texts, "documents": docs, "home": home
+        "canvasIndex": index, "canvasTexts": texts, "documents": docs, "home": home, "queries": queries
     })))
 }
 
@@ -419,6 +425,80 @@ async fn paths(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<
     Ok(Json(baak.paths(&p, &q.from, &q.to, q.max).await?))
 }
 
+// ------------------------------------------------------------------ grafo-conhecimento/consultas
+
+async fn queries(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
+    Ok(Json(json!(baak.queries(&p).await?)))
+}
+
+async fn query(State(baak): State<Baak>, Path((p, id)): Path<(String, String)>) -> ApiResult<Value> {
+    Ok(Json(json!(baak.query(&p, &id).await?)))
+}
+
+/// Who saves from the viewer: the configured user, as in a sync push.
+fn viewer_actor() -> String {
+    crate::auth::Config::from_env().map(|c| c.user).unwrap_or_else(|| "pwa".into())
+}
+
+/// Saving is a write from the viewer: same-origin with `x-baak-sync`, as the sync push.
+async fn save_query(
+    State(baak): State<Baak>,
+    Path(p): Path<String>,
+    h: axum::http::HeaderMap,
+    ExtractJson(body): ExtractJson<Value>,
+) -> axum::response::Response {
+    if !super::sync::allowed(&h) {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    match baak.save_query(&p, body, Some(&viewer_actor())).await {
+        Ok(q) => Json(json!(q)).into_response(),
+        Err(e) => super::ApiError(e).into_response(),
+    }
+}
+
+async fn delete_query(
+    State(baak): State<Baak>,
+    Path((p, id)): Path<(String, String)>,
+    h: axum::http::HeaderMap,
+) -> axum::response::Response {
+    if !super::sync::allowed(&h) {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    match baak.delete_query(&p, &id).await {
+        Ok(removed) => Json(json!({"removed": removed})).into_response(),
+        Err(e) => super::ApiError(e).into_response(),
+    }
+}
+
+async fn run_query(State(baak): State<Baak>, Path((p, id)): Path<(String, String)>) -> ApiResult<Value> {
+    Ok(Json(baak.run_query(&p, &id).await?))
+}
+
+#[derive(Deserialize)]
+struct WhatIfQuery {
+    objeto: String,
+    operacao: String,
+    /// changed fields separated by commas
+    campos: Option<String>,
+}
+
+impl WhatIfQuery {
+    fn fields(&self) -> Vec<String> {
+        csv(self.campos.clone())
+    }
+}
+
+/// A discardable simulation: nothing is written.
+async fn what_if(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<WhatIfQuery>) -> ApiResult<Value> {
+    Ok(Json(baak.what_if(&p, &q.objeto, &q.operacao, &q.fields()).await?))
+}
+
+/// The simulation as a draft contract checked by `baak_change_create` simulate; nothing is written.
+async fn what_if_draft(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<WhatIfQuery>) -> ApiResult<Value> {
+    let meta = baak_engine::WriteMeta { by: Some(viewer_actor()), ..Default::default() };
+    Ok(Json(baak.what_if_draft(&p, &q.objeto, &q.operacao, &q.fields(), &meta).await?))
+}
+
 #[derive(Deserialize)]
 struct HandoffQuery {
     /// node ids separated by commas
@@ -520,6 +600,9 @@ struct JournalQuery {
     since: Option<String>,
     /// end of the window (exclusive), same formats as `since`
     until: Option<String>,
+    /// visualizador/diario#seguir-objeto: only the events of a node (and its direct relations), an edge, a Change or
+    /// a requirement (`capability#requirement`: its Changes and the nodes it cites)
+    objeto: Option<String>,
 }
 
 /// Newest first. Without `since`/`until` it returns the latest `limit` writes.
@@ -529,6 +612,13 @@ async fn journal(
     Query(q): Query<JournalQuery>,
 ) -> ApiResult<Vec<baak_core::JournalEntry>> {
     let limit = q.limit.unwrap_or(50).min(5000) as usize;
+    if let Some(object) = q.objeto.as_deref().map(str::trim).filter(|o| !o.is_empty()) {
+        let now = baak_core::time::now();
+        let since = period_bound(q.since.as_deref(), false, now).map_err(|e| e.at("since"))?;
+        let until = period_bound(q.until.as_deref(), true, now).map_err(|e| e.at("until"))?;
+        let (_, entries) = baak.object_journal(&p, object, since, until, limit).await.map_err(|e| e.at("objeto"))?;
+        return Ok(Json(entries));
+    }
     if q.since.is_none() && q.until.is_none() {
         return Ok(Json(baak.journal(&p, limit as u32).await?));
     }

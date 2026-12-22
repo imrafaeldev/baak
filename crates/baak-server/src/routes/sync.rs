@@ -143,7 +143,7 @@ struct Batch {
     cursor: i64,
 }
 
-fn allowed(h: &HeaderMap) -> bool {
+pub(crate) fn allowed(h: &HeaderMap) -> bool {
     let Some(host) = h.get("host").and_then(|s| s.to_str().ok()) else {
         return false;
     };
@@ -468,15 +468,23 @@ async fn execute(
                     schema.domains.remove(i);
                 } else {
                     check(&op.base, patch, &v)?;
-                    for field in ["name", "description"] {
+                    // `verbos`: verbs the domain adds to the catalog (grafo-conhecimento/ontologia#vocabulario-de-dominio)
+                    for field in ["name", "description", "verbos"] {
                         if let Some(x) = patch.get(field) {
                             v[field] = x.clone();
                         }
                     }
+                    if v.get("verbos").is_some_and(Value::is_null) {
+                        v.as_object_mut().map(|o| o.remove("verbos"));
+                    }
                     schema.domains[i] = decode(v)?;
                 }
             } else {
-                schema.domains.push(decode(json!({"id":id,"name":patch["name"],"description":patch["description"].as_str().unwrap_or("")}))?);
+                let mut domain = json!({"id":id,"name":patch["name"],"description":patch["description"].as_str().unwrap_or("")});
+                if let Some(verbs) = patch.get("verbos").filter(|v| !v.is_null()) {
+                    domain["verbos"] = verbs.clone();
+                }
+                schema.domains.push(decode(domain)?);
             }
             schema.validate()?;
             store

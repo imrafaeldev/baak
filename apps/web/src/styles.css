@@ -1886,3 +1886,37 @@ section.warn {
 .tempo-grupo h4 { margin: 12px 0 4px; }
 .aviso-sem-registro { padding: 8px 10px; border: 1px dashed var(--texto-3); border-radius: 8px; }
 .revisao-ate { display: grid; gap: 4px; margin: 8px 0; }
+
+/* visualizador/selecao e agentes/delegacao: caminho, Conectar, pacote para agente e evidências na prévia */
+.po-passos { list-style: none; margin: 6px 0; padding: 0 0 0 10px; border-inline-start: 2px solid var(--borda, var(--texto-3)); display: grid; gap: 2px; }
+.po-passos .po-origem { font-weight: 600; }
+.po-passos [data-sentido="contra"] .po-verbo { font-style: italic; }
+.po-lacunas { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.po-conectar, .po-agente { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid var(--borda, var(--texto-3)); border-radius: 8px; }
+.po-conectar label, .po-agente label { display: grid; gap: 4px; }
+.po-conectar h5, .po-agente h4 { margin: 0; }
+.po-prompt { max-height: 260px; overflow: auto; white-space: pre-wrap; }
+.po-objetos { margin: 4px 0; padding-inline-start: 18px; }
+.po-evidencias ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.po-evidencias [data-atual="nao"] > a { text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* grafo-conhecimento/consultas: consultas salvas (Busca, Grafo, bloco de canvas) e simulação descartável */
+.pb-salvar-linha { margin: -0.25rem 0 0.75rem; }
+.pb-salvar-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.pb-salvar-form input { min-width: 16rem; }
+.pb-salvar-form .aviso, .pb-salva { flex-basis: 100%; margin: 0.25rem 0 0; }
+.consulta-bloco { border: 1px solid var(--borda); border-radius: 8px; padding: 0.75rem 1rem; display: grid; gap: 0.5rem; }
+.consulta-bloco[data-modo="congelado"] { border-style: dashed; }
+.consulta-itens { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+.consulta-itens li[data-marca="entrou"] { color: var(--st-ativo); }
+.consulta-itens li[data-marca="saiu"] { text-decoration: line-through; color: var(--texto-2); }
+.consulta-rotulo { margin: 0.25rem 0 0; font-weight: 600; }
+.consulta-meta, .consulta-acoes, .consulta-total { margin: 0; }
+.consulta-comparacao { border-top: 1px solid var(--borda); padding-top: 0.5rem; display: grid; gap: 0.35rem; }
+.po-simulacao { border-top: 1px solid var(--borda); padding-top: 0.75rem; display: grid; gap: 0.5rem; }
+.po-simular-form fieldset { border: 0; padding: 0; margin: 0 0 0.5rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+.po-simular-form input[name="campos"] { width: 100%; }
+.po-simulacao-resultado h5 { margin: 0.5rem 0 0.25rem; }
+.po-simulacao-resultado ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+.po-rascunho { display: grid; gap: 0.5rem; }
+.po-rascunho-json { max-height: 16rem; overflow: auto; font-size: 0.8rem; background: var(--sup-1); padding: 0.5rem; border-radius: 6px; }

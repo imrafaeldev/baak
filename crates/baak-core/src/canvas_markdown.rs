@@ -1118,6 +1118,44 @@ fn cut(b: &Value, ctx: &Ctx) -> (Vec<String>, Vec<usize>) {
     (ids, kept)
 }
 
+/// A saved query: the frozen result as it was, or a pointer to the live one (computed when the canvas opens).
+fn b_query(b: &Value, ctx: &Ctx) -> String {
+    let id = s(&b["consulta"]);
+    let title = format!("`{id}`");
+    let result = &b["resultado"];
+    if s(&b["modo"]) != "congelado" || !result.is_object() {
+        return format!(
+            "{} {title}: {} {}",
+            l("Consulta salva", "Saved query"),
+            l("viva, calculada ao abrir o canvas.", "live, computed when the canvas opens."),
+            ctx.view_link()
+        );
+    }
+    let items = arr(&result["itens"]);
+    let mut lines = vec![format!(
+        "{} {title}, {} {} ({}):",
+        l("Consulta salva", "Saved query"),
+        l("congelada na revisão", "frozen at revision"),
+        py_str(&result["revisao"]),
+        ts(s(&result["calculadoEm"]))
+    )];
+    if items.is_empty() {
+        lines.push(format!("- _{}_", l("sem resultados", "no results")));
+    }
+    for x in items {
+        let label = match s(&x["titulo"]) {
+            "" => ts(s(&x["id"])),
+            t => ts(t),
+        };
+        let kind = [s(&x["tipo"]), s(&x["natureza"])].into_iter().find(|k| !k.is_empty());
+        lines.push(match kind {
+            Some(k) => format!("- {label} · {}", ts(k)),
+            None => format!("- {label}"),
+        });
+    }
+    lines.join("\n")
+}
+
 fn b_graph(b: &Value, ctx: &Ctx) -> String {
     let (ids, edges) = cut(b, ctx);
     let mut parts = vec![format!(
@@ -1887,7 +1925,7 @@ fn b_norm(b: &Value, _: &Ctx) -> String {
 }
 
 /// Block types with a converter.
-pub const CONVERTED_TYPES: [&str; 20] = [
+pub const CONVERTED_TYPES: [&str; 21] = [
     "norma",
     "markdown",
     "cabecalho",
@@ -1906,6 +1944,7 @@ pub const CONVERTED_TYPES: [&str; 20] = [
     "arvore",
     "grade",
     "grafo",
+    "consulta",
     "visual",
     "diagrama",
 ];
@@ -1931,6 +1970,7 @@ fn convert_block(b: &Value, ctx: &mut Ctx) -> String {
         "arvore" => tree(&b["raiz"], 0),
         "grade" => b_grid(b, ctx),
         "grafo" => b_graph(b, ctx),
+        "consulta" => b_query(b, ctx),
         "visual" => b_visual(b, ctx),
         "diagrama" => b_diagram(b, ctx),
         _ => {
@@ -2295,6 +2335,8 @@ mod tests {
                 v("pizza", serde_json::json!({"categorias": ["a", "b"], "series": [{"rotulo": "s", "valores": [1, 3]}]})),
                 v("dispersao", serde_json::json!({"pontos": [{"x": 1, "y": 2, "rotulo": "p", "procedencia": "inferido"}]})),
                 v("histograma", serde_json::json!({"valores": [1, 2, 3, 9], "faixas": 2, "procedencia": "hipotetico", "unidade": "ms"})),
+                {"id": "q1", "tipo": "consulta", "consulta": "abertos", "modo": "vivo"},
+                {"id": "q2", "tipo": "consulta", "consulta": "abertos", "titulo": "Abertos", "modo": "congelado", "resultado": {"revisao": 7, "calculadoEm": "2026-01-02T03:04:05Z", "itens": [{"id": "concept:x", "titulo": "X", "tipo": "concept"}, {"id": "y"}]}},
                 {"id": "zz", "tipo": "desconhecido"}
             ],
             "secoes": [{"id": "s1", "titulo": "Seção", "blocos": [{"id": "md", "tipo": "markdown", "texto": "oi"}]}]

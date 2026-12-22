@@ -147,6 +147,14 @@ Procedência: hipotético
 
 _[Ver no visualizador](http://127.0.0.1:8765/index.html#c=rico)_
 
+Consulta salva `abertos`: viva, calculada ao abrir o canvas. _[Ver no visualizador](http://127.0.0.1:8765/index.html#c=rico)_
+
+**Abertos**
+
+Consulta salva `abertos`, congelada na revisão 7 (2026-01-02T03:04:05Z):
+- X · concept
+- y
+
 _Bloco `zz` do tipo `desconhecido` sem equivalente em Markdown. _[Ver no visualizador](http://127.0.0.1:8765/index.html#c=rico)__
 
 ## Seção

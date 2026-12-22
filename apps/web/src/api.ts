@@ -497,6 +497,14 @@ export interface RoadmapChange {
   updatedAt?: string | null;
   /** fase (capítulo) da Change: a raia em que a rota a entrega; "sem-fase" quando não tem */
   phase: RoadmapPhase;
+  /** changes#intersecao-no-roadmap: requisitos em que outra Change aberta também tem delta */
+  intersects: string[];
+}
+
+/** Changes abertas com delta no mesmo requisito, com o delta de cada uma (para comparar lado a lado). */
+export interface RoadmapIntersection {
+  requirement: string;
+  changes: { id: string; title: string; state: ChangeState; revision: number; delta: string; operation: string; name?: string; statement?: string; scenarios?: { id: string; nome?: string; passos?: string[] }[] }[];
 }
 
 export interface RoadmapData {
@@ -505,6 +513,7 @@ export interface RoadmapData {
   states: ChangeState[];
   totals: { changes: number; ready: number; byState: Partial<Record<ChangeState, number>> };
   phases: { id: string; name?: string | null; changes: RoadmapChange[] }[];
+  intersections: RoadmapIntersection[];
 }
 
 // ------------------------------------------------------------------ Tarefas (`/tasks`, engine `tasks_multi` e `task_report_multi`)
@@ -652,6 +661,8 @@ export interface ChangeReview {
   em: string;
   items: ChangeReviewItem[];
   closed: number;
+  /** changes#avisos-agrupados: um aviso por arquivo tocado, com os consumidores que ele alcança */
+  groups?: { arquivo: string | null; consumidores: number; itens: Pick<ChangeReviewItem, "tipo" | "id" | "titulo">[] }[];
 }
 
 // ------------------------------------------------------------------ referências reversas (`/references`; engine `references.rs`)
@@ -715,6 +726,75 @@ export interface HandoffPackage {
   gaps: { code: string; message: string; item?: string }[];
   link: string;
   prompt: string;
+}
+
+// ------------------------------------------------------------------ consultas salvas e simulação (grafo-conhecimento/consultas)
+
+/** Consulta salva (`GET /queries/{id}` = `baak query show` = documento `consulta`). */
+export interface SavedQuery {
+  id: string;
+  titulo: string;
+  termos: string;
+  naturezas: string[];
+  filtros: SearchFilters;
+  partida?: string;
+  profundidade?: number;
+  limite?: number;
+  criadaPor?: string;
+  criadaEm?: string;
+  atualizadaEm?: string;
+}
+
+export interface QueryItem {
+  id: string;
+  natureza: string;
+  tipo?: string | null;
+  titulo?: string | null;
+  status?: string | null;
+  link?: string | null;
+}
+
+/** Resultado de uma consulta salva (`GET /queries/{id}/run` = `baak_search` com `saved` = `baak query run`); offline, a cópia local. */
+export interface QueryRun {
+  consulta: SavedQuery;
+  revisao: number;
+  calculadoEm: string;
+  cobertura: {
+    completa: boolean;
+    origem: "servidor" | "local";
+    total: number;
+    limite: number;
+    truncado: boolean;
+    /** naturezas que a cópia offline não cobre */
+    naturezasIndisponiveis?: string[];
+  };
+  itens: QueryItem[];
+  termosAusentes: string[];
+  avisos: string[];
+}
+
+/** Simulação descartável (`GET /what-if` = `baak_change_simulate` com `whatIf` = `baak what-if`): nada é gravado. */
+export interface WhatIfResult {
+  objeto: { id: string; titulo: string; tipo: string };
+  operacao: "remover" | "alterar";
+  campos: string[];
+  revisao: number;
+  requisitos: { ref: string; nome?: string | null; grau: string }[];
+  cenarios: { ref: string; nome?: string | null; obrigatorio?: boolean; passos?: string[]; conflito: boolean; campos: string[] }[];
+  consumidores: { id: string; tipo: string; titulo: string; grau: string; motivo?: string; caminho?: string[] }[];
+  arquivos: { arquivo: string; grau: string; via?: string; requisitos?: string[] }[];
+  lacunas: { item?: string; motivo: string }[];
+  aviso?: string;
+  gravado: false;
+}
+
+/** Rascunho da proposta a partir da simulação (`GET /what-if/draft`), validado sem gravar. */
+export interface WhatIfDraft {
+  simulacao: WhatIfResult;
+  rascunho: Record<string, unknown>;
+  validacao: { valido: boolean; resultado?: unknown; erro?: { code?: string; message?: string; path?: string; hint?: string } };
+  gravado: false;
+  comando: string;
 }
 
 /** Resposta de `GET /references?id=&kind=`, igual a `baak_references` e `baak references`. */
@@ -1002,6 +1082,7 @@ export function roadmapData(raw: unknown): RoadmapData {
           tasks: { total: num(t.total), done: num(pick(t, "done", "concluidas", "completed")) },
           updatedAt: str(pick(x, "updatedAt", "atualizadoEm")) || null,
           phase: (own ? phaseOf(own) : null) ?? phase,
+          intersects: strs(x.intersects),
         };
       }),
     };
@@ -1012,6 +1093,20 @@ export function roadmapData(raw: unknown): RoadmapData {
     states: states.length ? states : CYCLE_ORDER,
     totals: { changes: num(totals.changes), ready: num(pick(totals, "ready", "prontas")), byState },
     phases,
+    intersections: arr(r.intersections).map((raw) => {
+      const x = rec(raw);
+      return {
+        requirement: str(x.requirement),
+        changes: arr(x.changes).map((c) => {
+          const y = rec(c);
+          return {
+            id: str(y.id), title: str(y.title) || str(y.id), state: changeState(y.state), revision: num(y.revision, 1), delta: str(y.delta),
+            operation: str(y.operation), name: str(y.name) || undefined, statement: str(y.statement) || undefined,
+            scenarios: arr(y.scenarios).map((s) => rec(s) as { id: string; nome?: string; passos?: string[] }),
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -1743,6 +1838,29 @@ export const api = {
   /** Pacote de pergunta para agente a partir da seleção (igual ao `baak_context` com `selection`). */
   handoff: (project: string, selection: string[], question?: string, since?: string) =>
     json<HandoffPackage>(`${p(project)}/handoff`, { sel: selection.join(","), pergunta: question || undefined, desde: since }),
+  /** Consultas salvas do projeto (igual a `baak query list`). */
+  queries: (project: string) => json<SavedQuery[]>(`${p(project)}/queries`),
+  /** Recalcula uma consulta salva: itens, revisão e instante do cálculo (igual ao MCP e à CLI). */
+  runQuery: (project: string, id: string) => json<QueryRun>(`${p(project)}/queries/${enc(id)}/run`),
+  /** Salva (cria ou substitui) uma consulta; escrita do visualizador, como o envio da sincronização. */
+  saveQuery: async (project: string, body: Partial<SavedQuery> & { titulo: string }) => {
+    const response = await send(`${p(project)}/queries`, undefined, {
+      method: "POST",
+      headers: { Accept: "application/json", "content-type": "application/json", "x-baak-sync": "1" },
+      body: JSON.stringify(body),
+    });
+    return (await response.json()) as SavedQuery;
+  },
+  deleteQuery: async (project: string, id: string) => {
+    const response = await send(`${p(project)}/queries/${enc(id)}`, undefined, { method: "DELETE", headers: { Accept: "application/json", "x-baak-sync": "1" } });
+    return (await response.json()) as { removed: boolean };
+  },
+  /** Simula remover ou alterar um objeto, sem gravar nada. */
+  whatIf: (project: string, objeto: string, operacao: "remover" | "alterar", campos: string[] = []) =>
+    json<WhatIfResult>(`${p(project)}/what-if`, { objeto, operacao, campos: campos.join(",") || undefined }),
+  /** A simulação como rascunho de proposta, validado por `baak_change_create` simulate; nada é gravado. */
+  whatIfDraft: (project: string, objeto: string, operacao: "remover" | "alterar", campos: string[] = []) =>
+    json<WhatIfDraft>(`${p(project)}/what-if/draft`, { objeto, operacao, campos: campos.join(",") || undefined }),
   /** Nó ou relação com natureza, leitura da validade e sugestão de tipo calculadas na leitura. */
   item: (project: string, id: string) => json<ItemDetails>(`${p(project)}/items/${enc(id)}`),
   neighbors: (project: string, id: string, depth = 1) => json<Neighborhood>(`${p(project)}/nodes/${enc(id)}/neighbors`, { depth }),
@@ -1751,7 +1869,8 @@ export const api = {
   searchReport: (project: string, q: string, limit = 20, f: SearchFilters = {}, signal?: AbortSignal) =>
     json<SearchReport>(`${p(project)}/search`, { ...searchQuery(q, limit, { mode: "auto", ...f }), facets: true }, undefined, signal),
   pending: (project: string) => json<PendingItem[]>(`${p(project)}/pending`),
-  journal: (project: string, opts: { limit?: number; since?: string; until?: string } = {}) => json<JournalEntry[]>(`${p(project)}/journal`, opts),
+  /** `objeto`: só os eventos de um nó (e das relações diretas), relação, Change ou requisito (`capacidade#requisito`). */
+  journal: (project: string, opts: { limit?: number; since?: string; until?: string; objeto?: string } = {}) => json<JournalEntry[]>(`${p(project)}/journal`, opts),
   documents: (project: string, kind?: string) => json<DocumentMeta[]>(`${p(project)}/documents`, { kind }),
   document: (project: string, kind: string, id: string) => json<Document>(`${p(project)}/document`, { kind, id }),
 

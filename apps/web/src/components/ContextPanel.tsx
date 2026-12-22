@@ -108,6 +108,12 @@ export function ContextPanel({ project, id, kind, inGraph = false }: { project: 
                     <a href={itemHref(project, item)}>{item.title || item.id}</a>
                     {mine && <span className="chip small pc-meu">{C.inWork}</span>}
                     {item.state && <span className="muted"> · {item.kind === "change" ? changeStateLabel(item.state) : item.state}</span>}
+                    {item.kind === "evidence" && item.revision != null && (
+                      <span className="muted" data-atual={item.current === false ? "nao" : "sim"}>
+                        {" "}· {T.selection.evidenceLine("", item.revision, item.environment ?? "?").replace(/^ · /, "")}
+                        {item.current === false && <> · {T.selection.stale}</>}
+                      </span>
+                    )}
                     <span className="pc-via">{C.via[item.via] ?? item.via}</span>
                   </li>
                 ))}

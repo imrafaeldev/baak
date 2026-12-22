@@ -245,9 +245,11 @@ impl Baak {
             let closed = listed
                 .len()
                 .saturating_sub(open.iter().filter(|i| s(i, "tipo") != "canvas").count());
+            let groups = group_by_file(&open);
             out.push((
                 s(review, "em").to_string(),
-                json!({"change": c["contrato"]["id"], "title": title, "em": review["em"], "items": open, "closed": closed}),
+                json!({"change": c["contrato"]["id"], "title": title, "em": review["em"], "items": open, "closed": closed,
+                    "groups": groups}),
             ));
         }
         out.sort_by(|a, b| {
@@ -256,6 +258,36 @@ impl Baak {
         });
         Ok(out.into_iter().map(|(_, v)| v).collect())
     }
+}
+
+/// changes#avisos-agrupados: one warning per touched file, with how many consumers it reaches. A node or evidence
+/// belongs to the file it cites; a requirement or canvas, to the file of the first open node it cites; what cites no
+/// file stays in a group without file. Groups keep the order of the first item.
+fn group_by_file(items: &[Value]) -> Vec<Value> {
+    let node_file: BTreeMap<&str, &str> = items
+        .iter()
+        .filter(|i| s(i, "tipo") == "no" && !s(i, "arquivo").is_empty())
+        .map(|i| (s(i, "id"), s(i, "arquivo")))
+        .collect();
+    let mut order: Vec<Option<String>> = Vec::new();
+    let mut members: BTreeMap<Option<String>, Vec<Value>> = BTreeMap::new();
+    for item in items {
+        let file = match s(item, "arquivo") {
+            "" => strs(item, "nos").iter().find_map(|n| node_file.get(n.as_str()).map(|f| f.to_string())),
+            f => Some(f.to_string()),
+        };
+        if !members.contains_key(&file) {
+            order.push(file.clone());
+        }
+        members.entry(file).or_default().push(json!({"tipo": item["tipo"], "id": item["id"], "titulo": item["titulo"]}));
+    }
+    order
+        .into_iter()
+        .map(|file| {
+            let list = members.remove(&file).unwrap_or_default();
+            json!({"arquivo": file, "consumidores": list.len(), "itens": list})
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -395,5 +427,37 @@ mod tests {
         let done = conclude(&baak, "solta", "area/solta", &[], &["src/outro.rs"]).await;
         assert_eq!(done["review"]["itens"], json!([]));
         assert!(baak.change_reviews("p").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn warnings_are_grouped_by_change_and_file_with_the_consumers() {
+        let store = baak_store::open("sqlite::memory:", Default::default()).await.unwrap();
+        store.create_project("p", None, &Default::default()).await.unwrap();
+        let baak = Baak::new(store);
+        // five nodes read the same file
+        let batch: Vec<Value> = (1..=5)
+            .map(|i| json!({"op":"create_node","ref":format!("$n{i}"),"type":"concept","title":format!("Consumidor {i}"),
+                "summary":"lê o catálogo","sources":[{"kind":"code","repo":"src","path":"reads.rs"}],"isolatedAllowed":"fixture"}))
+            .collect();
+        let ops: Vec<crate::BatchOperation> = serde_json::from_value(json!(batch)).unwrap();
+        baak.record("p", ops, &meta(), false).await.map_err(|e| format!("{e:?}")).unwrap();
+        conclude(&baak, "catalogo", "area/catalogo", &[], &["src/reads.rs"]).await;
+
+        let reviews = baak.change_reviews("p").await.unwrap();
+        assert_eq!(reviews.len(), 1);
+        let groups = reviews[0]["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 1, "{groups:#?}");
+        assert_eq!(groups[0]["arquivo"], json!("src/reads.rs"));
+        assert_eq!(groups[0]["consumidores"], json!(5));
+        assert_eq!(groups[0]["itens"].as_array().unwrap().len(), 5);
+
+        // baak_pending: one warning for the file, not one per consumer
+        let pending = baak.read_pending("p", &Default::default(), &Default::default()).await.unwrap();
+        let list = pending["items"].as_array().or_else(|| pending["result"].as_array()).or_else(|| pending.as_array()).unwrap();
+        let review: Vec<&Value> = list.iter().filter(|i| i["nature"] == "review").collect();
+        assert_eq!(review.len(), 1, "{review:#?}");
+        assert_eq!(review[0]["consumers"], json!(5));
+        assert_eq!(review[0]["file"], json!("src/reads.rs"));
+        assert_eq!(review[0]["origin"]["change"], json!("catalogo"));
     }
 }

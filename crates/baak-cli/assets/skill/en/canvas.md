@@ -50,6 +50,7 @@ Every block has `id` (`[a-z0-9][a-z0-9_-]{0,63}`, unique in the document, childr
 | `arvore` | `raiz` `{rotulo, detalhes?, filhos?}` |
 | `grade` | `blocos` (1–12), columns computed from the width |
 | `grafo` | `nos` (baak ids), `profundidade?` 0–2, `relacoes?` — live slice with the current status |
+| `consulta` | `consulta` (id of a saved query), `modo?` `vivo`\|`congelado`, `resultado?` `{revisao, calculadoEm, itens:[{id, titulo?, tipo?, natureza?, status?}]}` — `vivo` computes when opened and shows the coverage; `congelado` requires `resultado` and compares it with the current result |
 | `diagrama` | `nos` `[{id, rotulo, natureza?, grupo?, importancia?, no?, detalhes?, procedencia?}]`, `arestas` `[{de, para, id?, rotulo?, procedencia?}]`, `direcao?` `LR|TB`, `distribuicao?` `camadas|grupos` |
 | `visual` | `padrao`, `dados`, `titulo?`, `importancia?`, `apresentacao?` `{densidade?, enfase?}` |
 

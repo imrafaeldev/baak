@@ -50,6 +50,7 @@ Todo bloco tem `id` (`[a-z0-9][a-z0-9_-]{0,63}`, único no documento, inclusive 
 | `arvore` | `raiz` `{rotulo, detalhes?, filhos?}` |
 | `grade` | `blocos` (1–12), colunas calculadas pela largura |
 | `grafo` | `nos` (ids do baak), `profundidade?` 0–2, `relacoes?` — recorte vivo, com status atual |
+| `consulta` | `consulta` (id de uma consulta salva), `modo?` `vivo`\|`congelado`, `resultado?` `{revisao, calculadoEm, itens:[{id, titulo?, tipo?, natureza?, status?}]}` — `vivo` calcula ao abrir e mostra a cobertura; `congelado` exige `resultado` e compara com o resultado atual |
 | `diagrama` | `nos` `[{id, rotulo, natureza?, grupo?, importancia?, no?, detalhes?, procedencia?}]`, `arestas` `[{de, para, id?, rotulo?, procedencia?}]`, `direcao?` `LR|TB`, `distribuicao?` `camadas|grupos` |
 | `visual` | `padrao`, `dados`, `titulo?`, `importancia?`, `apresentacao?` `{densidade?, enfase?}` |
 

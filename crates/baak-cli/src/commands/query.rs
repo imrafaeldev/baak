@@ -66,6 +66,88 @@ pub enum Cmd {
     },
     /// Counts by type, status and domain.
     Stats,
+    /// Saved queries: a search with its filters, reopened by id and computed on demand.
+    #[command(alias = "consulta")]
+    Query {
+        #[command(subcommand)]
+        action: QueryAction,
+    },
+    /// What a removal or a change of a node would reach, without writing anything.
+    #[command(name = "what-if", alias = "e-se")]
+    WhatIf(WhatIfArgs),
+}
+
+#[derive(Subcommand)]
+pub enum QueryAction {
+    /// Saved queries of the project.
+    #[command(alias = "listar")]
+    List,
+    /// One saved query.
+    #[command(alias = "mostrar")]
+    Show { id: String },
+    /// Saves a query (same id replaces it, keeping its creator).
+    #[command(alias = "salvar")]
+    Save(SaveQueryArgs),
+    /// Computes a saved query against the current graph.
+    #[command(alias = "rodar")]
+    Run { id: String },
+    /// Removes a saved query.
+    #[command(alias = "remover")]
+    Remove { id: String },
+}
+
+#[derive(Args)]
+pub struct SaveQueryArgs {
+    /// Title of the query.
+    #[arg(long, alias = "titulo")]
+    title: String,
+    /// Terms of the query.
+    terms: Vec<String>,
+    /// Id (default: derived from the title).
+    #[arg(long)]
+    id: Option<String>,
+    /// Only these node types (repeatable or comma separated).
+    #[arg(long = "type", alias = "tipo")]
+    types: Vec<String>,
+    /// Domains (`no-domain`: nodes without domain).
+    #[arg(long = "domain", alias = "dominio")]
+    domains: Vec<String>,
+    #[arg(long)]
+    tag: Vec<String>,
+    /// active, expired, suspect or obsolete.
+    #[arg(long)]
+    status: Vec<String>,
+    /// node, canvas, task (Work item), change, requirement or evidence (repeatable): restricts the kind of result; without it, nodes and canvases.
+    #[arg(long = "nature", alias = "natureza")]
+    natures: Vec<String>,
+    /// Starting node: only results within the depth of it.
+    #[arg(long, alias = "partida")]
+    from: Option<String>,
+    /// Hops from the starting node (1 to 3).
+    #[arg(long, alias = "profundidade")]
+    depth: Option<u32>,
+    /// Maximum of results (up to 200).
+    #[arg(long, alias = "limite")]
+    limit: Option<u32>,
+    #[command(flatten)]
+    author: AuthorArgs,
+}
+
+#[derive(Args)]
+pub struct WhatIfArgs {
+    /// Node to simulate.
+    id: String,
+    /// remove or change.
+    #[arg(long, alias = "operacao", default_value = "remove")]
+    operation: String,
+    /// Changed fields, for a change (repeatable or comma separated).
+    #[arg(long = "field", alias = "campo")]
+    fields: Vec<String>,
+    /// Also builds the proposal draft and validates it, still without writing.
+    #[arg(long, alias = "rascunho")]
+    draft: bool,
+    #[command(flatten)]
+    author: AuthorArgs,
 }
 
 #[derive(Args)]
@@ -285,6 +367,61 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 baak.read_search(p, &a.terms.join(" "), options, &a.read.options()?)
                     .await?,
             )?
+        }
+        Cmd::Query { action } => match action {
+            QueryAction::List => print(baak.queries(p).await?)?,
+            QueryAction::Show { id } => print(baak.query(p, &id).await?)?,
+            QueryAction::Run { id } => print(baak.run_query(p, &id).await?)?,
+            QueryAction::Remove { id } => {
+                print(serde_json::json!({"removed": baak.delete_query(p, &id).await?}))?
+            }
+            QueryAction::Save(a) => {
+                let meta = ctx.author_meta(&a.author)?;
+                let mut filters = serde_json::Map::new();
+                for (key, values) in [
+                    ("types", &a.types),
+                    ("domains", &a.domains),
+                    ("tags", &a.tag),
+                    ("statuses", &a.status),
+                ] {
+                    let list = split_list(values);
+                    if !list.is_empty() {
+                        filters.insert(key.into(), serde_json::json!(list));
+                    }
+                }
+                let mut body = serde_json::json!({
+                    "titulo": a.title,
+                    "termos": a.terms.join(" "),
+                    "naturezas": split_list(&a.natures),
+                    "filtros": filters,
+                });
+                for (key, value) in [
+                    ("id", a.id.map(serde_json::Value::from)),
+                    ("partida", a.from.map(serde_json::Value::from)),
+                    ("profundidade", a.depth.map(serde_json::Value::from)),
+                    ("limite", a.limit.map(serde_json::Value::from)),
+                ] {
+                    if let Some(v) = value {
+                        body[key] = v;
+                    }
+                }
+                let saved = baak.save_query(p, body, meta.by.as_deref()).await?;
+                print(saved)?
+            }
+        },
+        Cmd::WhatIf(a) => {
+            let operation = match a.operation.as_str() {
+                "remove" | "remover" => "remover",
+                "change" | "alterar" => "alterar",
+                other => other,
+            };
+            let fields = split_list(&a.fields);
+            if a.draft {
+                let meta = ctx.author_meta(&a.author)?;
+                print(baak.what_if_draft(p, &a.id, operation, &fields, &meta).await?)?
+            } else {
+                print(baak.what_if(p, &a.id, operation, &fields).await?)?
+            }
         }
         Cmd::Show { id, read } => print(
             baak.read_item(p, &id, &read.options()?, session().as_deref())

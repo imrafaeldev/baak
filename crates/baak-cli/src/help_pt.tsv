@@ -338,3 +338,19 @@ ISO date until which the statement held	Data ISO até a qual a afirmação valeu
 Condition under which the statement holds	Condição em que a afirmação vale
 Drops the recorded validity (needs --note)	Remove a validade registrada (exige --note)
 Explain the recorded paths up to this node instead (up to 3 hops, 5 paths)	Explica os caminhos registrados até este nó (até 3 saltos, 5 caminhos)
+Saved queries: a search with its filters, reopened by id and computed on demand	Consultas salvas: uma busca com seus filtros, reaberta pelo id e calculada na hora
+What a removal or a change of a node would reach, without writing anything	O que a remoção ou a alteração de um nó alcançaria, sem gravar nada
+Saved queries of the project	Consultas salvas do projeto
+One saved query	Uma consulta salva
+Saves a query (same id replaces it, keeping its creator)	Salva uma consulta (o mesmo id a substitui, mantendo quem a criou)
+Computes a saved query against the current graph	Calcula uma consulta salva sobre o grafo atual
+Removes a saved query	Remove uma consulta salva
+Title of the query	Título da consulta
+Id (default: derived from the title)	Id (padrão: derivado do título)
+Starting node: only results within the depth of it	Nó de partida: só resultados dentro da profundidade a partir dele
+Hops from the starting node (1 to 3)	Saltos a partir do nó de partida (1 a 3)
+Maximum of results (up to 200)	Máximo de resultados (até 200)
+Node to simulate	Nó a simular
+remove or change	remove ou change
+Changed fields, for a change (repeatable or comma separated)	Campos alterados, numa alteração (repetível ou separado por vírgulas)
+Also builds the proposal draft and validates it, still without writing	Também monta o rascunho da proposta e o valida, ainda sem gravar

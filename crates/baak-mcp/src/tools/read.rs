@@ -18,16 +18,17 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_search",
-            "Rank nodes and canvases (and, when natures lists them, Work items, Changes, requirements and evidence; an exact id comes first). Inactive hits expose only alerts unless statuses is explicit. Use fields and limit/cursor. Modes lexical, hybrid or auto.",
+            "Rank nodes and canvases (and, when natures lists them, Work items, Changes, requirements and evidence; an exact id comes first). Inactive hits expose only alerts unless statuses is explicit. Use fields and limit/cursor. Modes lexical, hybrid or auto. saved (a saved query id) re-runs it instead, with revision and calculadoEm; save ({id?, titulo}) stores this search as a saved query and runs it.",
             merge(
                 merge(
                     json!({"query": {"type": "string"}, "types": {"type": "array", "items": {"type": "string"}}, "tags": {"type": "array", "items": {"type": "string"}}, "domains": {"type": "array", "items": {"type": "string"}}, "includeObsolete": {"type": "boolean"}, "mode": {"type": "string", "enum": ["lexical", "hybrid", "auto"]},
-                           "natures": {"type": "array", "items": {"type": "string", "enum": ["node", "canvas", "task", "change", "requirement", "evidence"]}, "description": "default node and canvas; task (Work item), change, requirement and evidence only when listed"}, "repos": {"type": "array", "items": {"type": "string"}}, "statuses": {"type": "array", "items": {"type": "string", "enum": ["active", "expired", "suspect", "obsolete"]}}, "authors": {"type": "array", "items": {"type": "string"}}, "task": {"type": "string"}}),
+                           "natures": {"type": "array", "items": {"type": "string", "enum": ["node", "canvas", "task", "change", "requirement", "evidence"]}, "description": "default node and canvas; task (Work item), change, requirement and evidence only when listed"}, "repos": {"type": "array", "items": {"type": "string"}}, "statuses": {"type": "array", "items": {"type": "string", "enum": ["active", "expired", "suspect", "obsolete"]}}, "authors": {"type": "array", "items": {"type": "string"}}, "task": {"type": "string"},
+                           "saved": {"type": "string"}, "save": {"type": "object", "properties": {"id": {"type": "string"}, "titulo": {"type": "string"}}, "required": ["titulo"]}}),
                     economy_props(),
                 ),
                 page_props(),
             ),
-            &["query"],
+            &[],
         ),
         tool(
             "baak_show",
@@ -56,7 +57,7 @@ pub fn tools() -> Vec<Value> {
         tool("baak_stats", "Counts by type, status and domain.", json!({}), &[]),
         tool(
             "baak_journal",
-            "Most recent writes. With 'object' (a node id): its relations added, changed and removed between 'since' and 'until' (ISO or 7d/30d), its own events and the stretch the journal does not cover ('unrecorded').",
+            "Most recent writes. With 'object': only its events ('journal', newest first, 'followed' says which ids). A node id also brings its relations added, changed and removed between 'since' and 'until' (ISO or 7d/30d), its own events and the stretch the journal does not cover ('unrecorded'); an edge id (from|type|to) or a Change id, its own events; capability#requirement, the events of the Changes with a delta on it and of the nodes it cites.",
             json!({"limit": {"type": "integer"}, "object": {"type": "string"}, "since": {"type": "string"}, "until": {"type": "string"}}),
             &[],
         ),
@@ -116,6 +117,21 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
                     };
                     baak.read_context_with(p, &query, &files, task.as_deref(), arg(args, "budget")?.unwrap_or(3000), &options).await?
                 }
+                // grafo-conhecimento/consultas#consulta-salva: the same Baak::run_query as GET /queries/{id}/run and `baak query run`
+                "baak_search" if args.get("saved").is_some_and(|v| !v.is_null()) => {
+                    baak.run_query(p, &required::<String>(args, "saved")?).await?
+                }
+                "baak_search" if args.get("save").is_some_and(|v| !v.is_null()) => {
+                    let save = &args["save"];
+                    let pick = |k: &str| args.get(k).cloned().unwrap_or(Value::Null);
+                    let body = json!({"id": save["id"], "titulo": save["titulo"], "termos": pick("query"), "naturezas": pick("natures"),
+                        "filtros": {"types": pick("types"), "tags": pick("tags"), "domains": pick("domains"), "statuses": pick("statuses"),
+                            "repos": pick("repos"), "authors": pick("authors"), "task": pick("task"), "obsolete": pick("includeObsolete"), "mode": pick("mode")}});
+                    let body = strip_nulls(body);
+                    let meta = server.meta(args)?;
+                    let saved = baak.save_query(p, body, meta.by.as_deref()).await?;
+                    baak.run_query(p, &saved.id).await?
+                }
                 "baak_search" => {
                     let query: String = required(args, "query")?;
                     let read = ReadOptions::from_args(args)?;
@@ -170,7 +186,8 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
                                 Some(v) => baak_core::time::period_bound(&v, k == "until", now).map(Some).map_err(|e| e.at(k)),
                             }
                         };
-                        baak.timeline(p, &object, bound("since")?, bound("until")?).await?
+                        let limit = arg(args, "limit")?.unwrap_or(500u32).min(5000) as usize;
+                        baak.object_journal_view(p, &object, bound("since")?, bound("until")?, limit).await?
                     }
                     None => json!(baak.journal(p, arg(args, "limit")?.unwrap_or(30u32).min(500)).await?),
                 },
@@ -215,4 +232,12 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
     }
     .await;
     r.transpose()
+}
+
+/// Drops null members (absent MCP arguments) so the saved query keeps its defaults.
+fn strip_nulls(v: Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Object(o.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k, strip_nulls(v))).collect()),
+        other => other,
+    }
 }

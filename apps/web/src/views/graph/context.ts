@@ -2,6 +2,7 @@
 // A tela (GraphView) monta o valor uma vez por render; os painéis só leem e chamam ações.
 import { createContext, useContext } from "react";
 import type { WorkFocus } from "../../workScope";
+import type { QueryRun } from "../../api";
 import type { CanvasIndexEntry, JournalRange } from "../../api";
 import type { Command, CommandContext, GraphActions } from "./commands";
 import type { GraphEngine } from "./engine";
@@ -102,6 +103,8 @@ export interface GraphCtx {
   forcedOutside: Set<string>;
   /** foco no Trabalho ativo: o conjunto do Trabalho e quantos nós da visão pertencem a ele (`kept`) ou não (`left`) */
   work: { focus: WorkFocus; kept: number; left: number } | null;
+  /** consulta salva aberta no grafo (`consulta=<id>`): o resultado e os nós destacados */
+  savedQuery: { id: string; run?: QueryRun; error?: Error; ids: Set<string> } | null;
   /** visão guardada ao entrar num modo, na visão por domínio ou numa trilha */
   returnPoint: { kind: "modo" | "dominio" | "trilha" } | null;
 }

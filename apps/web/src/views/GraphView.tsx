@@ -10,6 +10,7 @@ import { api, ApiError, type CanvasIndexEntry, type GraphPage, idMap as loadIdMa
 import { nodeId, relationType } from "../canvas/ids";
 import { announce, Async, writeClipboard } from "../components/ui";
 import { useApi, useQuery } from "../data";
+import { useQueryRun } from "../components/SavedQueries";
 import { statusLabel, T, typeLabel } from "../i18n";
 import { closeSheet, isMobile, openSheet, useMedia, useMobile } from "../layers";
 import { currentRoute, href, navigate, setParams, useRoute } from "../router";
@@ -428,6 +429,14 @@ function GraphScreen({
   // classes de estado (seleção, vizinhança, modo, busca, canvas, mudanças)
   const canvasIds = useMemo(() => new Set(openCanvasEntry ? canvasNodes(openCanvasEntry) : []), [openCanvasEntry, canvasNodes]);
   const searchIds = useMemo(() => new Set(search.hits.map((h) => h.id)), [search.hits]);
+  // consulta salva aberta no grafo (grafo-conhecimento/consultas#no-grafo): os resultados ganham destaque e nada esmaece
+  const savedQueryId = route.query.get("consulta") ?? "";
+  const savedRun = useQueryRun(project, savedQueryId || null);
+  const queryIds = useMemo(() => new Set((savedRun.data?.itens ?? []).filter((i) => i.natureza === "node").map((i) => i.id)), [savedRun.data]);
+  const savedQuery = useMemo(
+    () => (savedQueryId ? { id: savedQueryId, run: savedRun.data, error: savedRun.error, ids: queryIds } : null),
+    [savedQueryId, savedRun.data, savedRun.error, queryIds],
+  );
   // foco no Trabalho ativo (visualizador/foco-no-trabalho): os nós do Trabalho e das Changes vinculadas ganham halo; sem
   // outra análise em curso, o resto esmaece (o contexto vizinho continua à vista). "Ver tudo" (`tudo=1`) desliga.
   const workFocus = useWorkFocus(project);
@@ -457,6 +466,7 @@ function GraphScreen({
       "mud-revalidado": new Set(),
       "mud-fora": new Set(),
       "trabalho-no": new Set(workIds ?? []),
+      "consulta-no": new Set(queryIds),
     };
     if (changes?.marks.size) {
       const marked = view.ids.filter((id) => changes.marks.has(id));
@@ -521,7 +531,7 @@ function GraphScreen({
     engine.applyClasses(cls, keep, state.sel);
     if (pathResult?.kind) engine.pulsePath(pathResult.steps.map((s) => s.edge.id));
     else engine.pulsePath([]);
-  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds]);
+  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds, queryIds]);
 
   // câmera depois da seleção (centralizar e pulso do foco), pedida pela ação que selecionou
   // links com `sel=` abrem já com a câmera no nó
@@ -1181,6 +1191,7 @@ function GraphScreen({
     history: { canBack: hist.current.i > 0, canForward: hist.current.i < hist.current.stack.length - 1 },
     forcedOutside,
     work,
+    savedQuery,
     returnPoint: returnRef.current,
   };
 

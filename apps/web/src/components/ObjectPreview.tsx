@@ -5,14 +5,16 @@
 //
 // Desktop: um painel lateral fixo, que não desloca a leitura. Celular: uma folha (diálogo) que o Voltar do aparelho
 // fecha. Fechar devolve o foco à menção de origem; "Abrir no Grafo" guarda a menção para o retorno focalizá-la.
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, ApiError, inverseOf, type Neighborhood, type Node } from "../api";
 import { type Resource, useApi, useQuery } from "../data";
 import { relationReading, statusLabel, T, typeLabel } from "../i18n";
 import { useLayer, useMobile } from "../layers";
-import { navigate, nodeHref, setParams, useRoute } from "../router";
+import { href, navigate, nodeHref, setParams, useRoute } from "../router";
 import { effectiveStatus } from "../views/graph/model";
+import { AgentHandoff, EvidenceList, PathBetween } from "./AgentHandoff";
+import { WhatIfPanel } from "./WhatIf";
 import { ContextPanel } from "./ContextPanel";
 import { Icon, typeIcon } from "./Icon";
 import { RecordedBadge, ValidityBadge, validityState } from "./Confidence";
@@ -143,6 +145,7 @@ function PreviewPanel({
           id={id}
           pinned={id === pinned}
           selected={id === selected}
+          other={id === selected && pinned && pinned !== id ? pinned : undefined}
           opener={opener}
           onClose={id === selected ? onClose : onUnpin}
           onSelect={onSelect}
@@ -160,12 +163,14 @@ function PreviewPanel({
 }
 
 function PreviewCard({
-  project, id, pinned, selected, opener, onClose, onSelect,
+  project, id, pinned, selected, other, opener, onClose, onSelect,
 }: {
   project: string;
   id: string;
   pinned: boolean;
   selected: boolean;
+  /** o objeto fixado, quando este é o selecionado: os dois formam a seleção (caminho, Conectar, pacote) */
+  other?: string;
   opener: React.MutableRefObject<HTMLElement | null>;
   onClose: () => void;
   onSelect: (id: string) => void;
@@ -174,6 +179,8 @@ function PreviewCard({
   const hood = useQuery(node.data ? ["neighbors", project, id, 1] : null, () => api.neighbors(project, id, 1));
   const schema = useApi("schema", project);
   const graphHref = nodeHref(project, id);
+  const [asking, setAsking] = useState(false);
+  const [simulating, setSimulating] = useState(false);
   const togglePin = () => setParams({ fixo: pinned ? undefined : id });
   const header = (title: string, type?: string, status?: string) => (
     <header className="po-cabeca">
@@ -235,7 +242,27 @@ function PreviewCard({
           <Icon name="mira" />
           {pinned ? P.unpin : P.pin}
         </button>
+        <button type="button" aria-expanded={asking} onClick={() => setAsking((v) => !v)}>
+          <Icon name="terminal" />
+          {T.selection.ask}
+        </button>
+        <a href={href(project, "journal", undefined, { objeto: id })} className="po-seguir">
+          <Icon name="relogio" />
+          {T.journal.follow}
+        </a>
+        <button type="button" aria-expanded={simulating} onClick={() => setSimulating((v) => !v)} className="po-simular">
+          <Icon name="raio" />
+          {T.whatIf.simulate}
+        </button>
       </div>
+      {asking && <AgentHandoff project={project} selection={other ? [id, other] : [id]} onClose={() => setAsking(false)} />}
+      {simulating && <WhatIfPanel project={project} id={id} onClose={() => setSimulating(false)} />}
+      {other && (
+        <section className="po-secao">
+          <h4>{T.selection.path}</h4>
+          <PathBetween project={project} from={other} to={id} onSelect={onSelect} />
+        </section>
+      )}
       <section className="po-secao">
         <h4>{P.relations}</h4>
         <Relations project={project} node={n} hood={hood} inverse={(t) => inverseOf(schema.data, t)} onSelect={onSelect} graphHref={graphHref} />
@@ -244,6 +271,7 @@ function PreviewCard({
         <h4>{P.sources}</h4>
         {n.sources.length ? <SourceList project={project} item={n.id} sources={n.sources} /> : <p className="muted">{P.noSources}</p>}
       </section>
+      <EvidenceList project={project} id={n.id} />
       {/* grafo-conhecimento/confianca#alerta-localizado: suspeito ou vencido abre o motivo, a fonte e as decisões aqui */}
       {(status === "suspect" || status === "expired") && (
         <div className="po-alerta">

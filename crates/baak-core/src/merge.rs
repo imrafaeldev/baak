@@ -348,7 +348,7 @@ pub fn retype(
         .edge(id)
         .ok_or_else(|| BaakError::not_found(format!("edge not found: {id:?}")).at("id"))?
         .clone();
-    if !ctx.schema.relation_types.iter().any(|t| t == new_type) {
+    if !crate::ontology::knows(ctx.schema, new_type) {
         return Err(
             BaakError::invalid(format!("unknown relation type: {new_type:?}"))
                 .at("type")
@@ -382,6 +382,15 @@ pub fn retype(
     let e = graph.edge_mut(id).expect("exists");
     e.id = new_id;
     e.kind = new_type.to_string();
+    // the equivalence follows the new type: kept for a domain verb, dropped for a shared one
+    match crate::ontology::domain_verb(ctx.schema, new_type) {
+        Some(v) => {
+            e.extra.insert(crate::ontology::EQUIVALENT_KEY.into(), serde_json::Value::from(v.equivalent));
+        }
+        None => {
+            e.extra.remove(crate::ontology::EQUIVALENT_KEY);
+        }
+    }
     lifecycle::record_history(
         &mut e.cycle,
         ctx.schema,

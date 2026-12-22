@@ -47,6 +47,8 @@ pub enum Origin {
     Schema,
     /// A project relation type with no contract: only its name is known.
     Unknown,
+    /// A verb a domain added to the catalog, equivalent to a common verb (`domains[].verbos`).
+    Domain,
 }
 
 /// The contract of one relation type.
@@ -69,6 +71,12 @@ pub struct RelationSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub direction: Option<Direction>,
     pub origin: Origin,
+    /// For a domain verb: the common verb it is equivalent to (impact and propagation read it as that verb).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equivalent: Option<String>,
+    /// For a domain verb: the domain that declared it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub domain: Option<String>,
 }
 
 impl RelationSpec {
@@ -105,7 +113,83 @@ pub fn catalog(schema: &Schema) -> Vec<RelationSpec> {
         .relation_types
         .iter()
         .map(|id| spec_for(schema, id))
+        .chain(domain_verbs(schema).iter().map(|v| domain_spec(schema, v)))
         .collect()
+}
+
+// ------------------------------------------------------------------ domain vocabulary (grafo-conhecimento/ontologia#vocabulario-de-dominio)
+
+/// Key, on an edge written with a domain verb, of the common verb it is equivalent to. Stored on the edge so that
+/// impact, propagation and readers that do not know the domain still read it as the common verb.
+pub const EQUIVALENT_KEY: &str = "equivale";
+
+/// A verb declared by a domain in `domains[].verbos`: `{id, equivale, de?, para?}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DomainVerb {
+    pub id: String,
+    pub equivalent: String,
+    pub domain: String,
+    pub from: Option<Vec<String>>,
+    pub to: Option<Vec<String>>,
+}
+
+/// The verbs the domains of `schema` add to the catalog (well-formed entries only; `errors` reports the rest).
+pub fn domain_verbs(schema: &Schema) -> Vec<DomainVerb> {
+    let mut out: Vec<DomainVerb> = Vec::new();
+    for d in &schema.domains {
+        for v in d.extra.get("verbos").and_then(Value::as_array).into_iter().flatten() {
+            let (Some(id), Some(eq)) = (v.get("id").and_then(Value::as_str), v.get("equivale").and_then(Value::as_str)) else {
+                continue;
+            };
+            if schema.relation_types.iter().any(|t| t == id) || out.iter().any(|x| x.id == id) {
+                continue;
+            }
+            out.push(DomainVerb {
+                id: id.to_string(),
+                equivalent: eq.to_string(),
+                domain: d.id.clone(),
+                from: v.get("de").map(|x| strings(Some(x))),
+                to: v.get("para").map(|x| strings(Some(x))),
+            });
+        }
+    }
+    out
+}
+
+/// The domain verb `id`, when a domain declares it.
+pub fn domain_verb(schema: &Schema, id: &str) -> Option<DomainVerb> {
+    domain_verbs(schema).into_iter().find(|v| v.id == id)
+}
+
+/// Whether `kind` can be written: a relation type of the schema or a domain verb.
+pub fn knows(schema: &Schema, kind: &str) -> bool {
+    schema.relation_types.iter().any(|t| t == kind) || domain_verb(schema, kind).is_some()
+}
+
+/// The common verb `kind` stands for: itself, or the verb a domain verb is equivalent to.
+pub fn canonical(schema: &Schema, kind: &str) -> String {
+    domain_verb(schema, kind).map(|v| v.equivalent).unwrap_or_else(|| kind.to_string())
+}
+
+/// The relation type an edge is read as by impact and propagation: its stored equivalence, or its own type.
+pub fn edge_kind(edge: &crate::Edge) -> &str {
+    edge.extra.get(EQUIVALENT_KEY).and_then(Value::as_str).unwrap_or(&edge.kind)
+}
+
+fn domain_spec(schema: &Schema, v: &DomainVerb) -> RelationSpec {
+    let base = spec_for(schema, &v.equivalent);
+    RelationSpec {
+        id: v.id.clone(),
+        inverse: None,
+        from: v.from.clone().unwrap_or(base.from),
+        to: v.to.clone().unwrap_or(base.to),
+        symmetric: false,
+        propagates: base.propagates,
+        direction: base.direction,
+        origin: Origin::Domain,
+        equivalent: Some(v.equivalent.clone()),
+        domain: Some(v.domain.clone()),
+    }
 }
 
 /// The catalog as a map by relation type.
@@ -115,6 +199,11 @@ pub fn catalog_map(schema: &Schema) -> BTreeMap<String, RelationSpec> {
 
 /// The contract of one relation type of `schema` (an unknown type gets an [`Origin::Unknown`] contract).
 pub fn spec_for(schema: &Schema, id: &str) -> RelationSpec {
+    if !schema.relation_types.iter().any(|t| t == id)
+        && let Some(v) = domain_verb(schema, id)
+    {
+        return domain_spec(schema, &v);
+    }
     let known = |types: &[&str]| -> Vec<String> {
         types
             .iter()
@@ -137,6 +226,8 @@ pub fn spec_for(schema: &Schema, id: &str) -> RelationSpec {
                 propagates,
                 direction: direction.filter(|_| propagates),
                 origin: Origin::Default,
+                equivalent: None,
+                domain: None,
             }
         }
         None => RelationSpec {
@@ -148,6 +239,8 @@ pub fn spec_for(schema: &Schema, id: &str) -> RelationSpec {
             propagates,
             direction: direction.filter(|_| propagates),
             origin: Origin::Unknown,
+            equivalent: None,
+            domain: None,
         },
     };
     if let Some(o) = overrides(schema).and_then(|m| m.get(id)).and_then(Value::as_object) {
@@ -168,7 +261,7 @@ pub fn spec_for(schema: &Schema, id: &str) -> RelationSpec {
 
 /// Problems of the `ontologia` block of a schema, each with the path of the field.
 pub fn errors(schema: &Schema) -> Vec<BaakError> {
-    let mut out = Vec::new();
+    let mut out = domain_errors(schema);
     let Some(onto) = schema.extra.get("ontologia") else {
         return out;
     };
@@ -232,6 +325,88 @@ pub fn errors(schema: &Schema) -> Vec<BaakError> {
                             .at(format!("{base}.{end}[{i}]"))
                             .hint(format!("valid: {}", schema.node_types.join(", "))),
                     );
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Problems of the domain verbs (`domains[i].verbos[j]`): a domain adds verbs, it never redefines a shared one.
+fn domain_errors(schema: &Schema) -> Vec<BaakError> {
+    let mut out = Vec::new();
+    let id_re = regex::Regex::new(r"^[a-z0-9]+(?:-[a-z0-9]+)*$").expect("regex");
+    let shared = |id: &str| {
+        schema.relation_types.iter().any(|t| t == id) || crate::schema::DEFAULT_RELATION_TYPES.contains(&id)
+    };
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for (i, d) in schema.domains.iter().enumerate() {
+        let Some(verbs) = d.extra.get("verbos") else { continue };
+        let base = format!("domains[{i}].verbos");
+        let Some(verbs) = verbs.as_array() else {
+            out.push(BaakError::invalid("schema: 'verbos' must be a list").at(&base));
+            continue;
+        };
+        for (j, v) in verbs.iter().enumerate() {
+            let path = format!("{base}[{j}]");
+            let Some(v) = v.as_object() else {
+                out.push(BaakError::invalid("schema: a domain verb must be an object").at(&path));
+                continue;
+            };
+            for key in v.keys() {
+                if !["id", "equivale", "de", "para"].contains(&key.as_str()) {
+                    out.push(
+                        BaakError::invalid(format!("schema: unknown field in a domain verb: {key:?}"))
+                            .at(format!("{path}.{key}"))
+                            .hint("use id, equivale, de and para"),
+                    );
+                }
+            }
+            match v.get("id").and_then(Value::as_str) {
+                Some(id) if shared(id) => out.push(
+                    BaakError::invalid(format!("schema: the domain {:?} cannot redefine the shared verb {id:?}", d.id))
+                        .at(format!("{path}.id"))
+                        .hint("choose another id and point 'equivale' to the shared verb"),
+                ),
+                Some(id) if !id_re.is_match(id) => {
+                    out.push(BaakError::invalid("schema: a domain verb id must be kebab-case").at(format!("{path}.id")))
+                }
+                Some(id) => {
+                    if let Some((other, _)) = seen.iter().find(|(x, _)| x == id) {
+                        out.push(
+                            BaakError::invalid(format!("schema: domain verb {other:?} declared twice"))
+                                .at(format!("{path}.id")),
+                        );
+                    }
+                    seen.push((id.to_string(), d.id.clone()));
+                }
+                None => out.push(BaakError::invalid("schema: a domain verb needs an 'id'").at(format!("{path}.id"))),
+            }
+            match v.get("equivale").and_then(Value::as_str) {
+                Some(eq) if schema.relation_types.iter().any(|t| t == eq) => {}
+                other => out.push(
+                    BaakError::invalid(format!(
+                        "schema: 'equivale' must be a shared relation type, got {}",
+                        other.map(|s| format!("{s:?}")).unwrap_or_else(|| "nothing".into())
+                    ))
+                    .at(format!("{path}.equivale"))
+                    .hint(format!("valid: {}", schema.relation_types.join(", "))),
+                ),
+            }
+            for end in ["de", "para"] {
+                let Some(list) = v.get(end) else { continue };
+                let Some(list) = list.as_array() else {
+                    out.push(BaakError::invalid(format!("schema: '{end}' must be a list of node types")).at(format!("{path}.{end}")));
+                    continue;
+                };
+                for (k, t) in list.iter().enumerate() {
+                    if !t.as_str().is_some_and(|t| schema.node_types.iter().any(|n| n == t)) {
+                        out.push(
+                            BaakError::invalid(format!("schema: unknown node type in a domain verb: {t}"))
+                                .at(format!("{path}.{end}[{k}]"))
+                                .hint(format!("valid: {}", schema.node_types.join(", "))),
+                        );
+                    }
                 }
             }
         }
@@ -364,5 +539,47 @@ mod tests {
         })
         .expect("aviso");
         assert!(w.contains("destino 'concept'") && !w.contains("origem"), "{w}");
+    }
+}
+
+#[cfg(test)]
+mod domain_verb_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn with_verbs(verbs: Value) -> Schema {
+        let mut s = Schema::default();
+        let mut d: crate::schema::Domain =
+            serde_json::from_value(json!({"id": "pagamentos", "name": "Pagamentos"})).unwrap();
+        d.extra.insert("verbos".into(), verbs);
+        s.domains.push(d);
+        s
+    }
+
+    #[test]
+    fn a_domain_verb_joins_the_catalog_as_its_common_verb() {
+        let s = with_verbs(json!([{"id": "liquida", "equivale": "calls"}]));
+        assert!(s.errors().is_empty(), "{:?}", s.errors());
+        assert!(knows(&s, "liquida") && !knows(&s, "estorna"));
+        assert_eq!(canonical(&s, "liquida"), "calls");
+        let spec = spec_for(&s, "liquida");
+        assert_eq!(spec.origin, Origin::Domain);
+        assert_eq!(spec.equivalent.as_deref(), Some("calls"));
+        assert_eq!(spec.domain.as_deref(), Some("pagamentos"));
+        assert_eq!(spec.propagates, spec_for(&s, "calls").propagates);
+        assert!(catalog(&s).iter().any(|r| r.id == "liquida"));
+        // the shared verb keeps its meaning
+        assert_eq!(spec_for(&s, "calls").origin, Origin::Default);
+    }
+
+    #[test]
+    fn redefining_a_shared_verb_is_refused_with_the_field_path() {
+        let s = with_verbs(json!([{"id": "calls", "equivale": "calls"}]));
+        let err = s.validate().unwrap_err();
+        assert_eq!(err.path.as_deref(), Some("domains[0].verbos[0].id"));
+        let s = with_verbs(json!([{"id": "liquida", "equivale": "pays"}]));
+        assert_eq!(s.validate().unwrap_err().path.as_deref(), Some("domains[0].verbos[0].equivale"));
+        let s = with_verbs(json!([{"id": "liquida", "equivale": "calls", "de": ["planeta"]}]));
+        assert_eq!(s.validate().unwrap_err().path.as_deref(), Some("domains[0].verbos[0].de[0]"));
     }
 }

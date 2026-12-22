@@ -108,3 +108,41 @@ e sem cópia, a tela mostra o erro com "Tentar de novo".
 
 `offline.mjs` baixa a cópia, desliga a rede e abre o Grafo e a Biblioteca
 pela primeira vez a partir do precache.
+
+## Prévia, caminho e consulta salva em projeto grande (piloto de integração)
+
+Medição de 22 de dezembro de 2026 com o binário de desenvolvimento
+(`target/debug/baak`), SQLite local e servidor em loopback. O projeto é uma
+cadeia sintética de nós `concept` ligados por `depends-on`: N nós e N − 1
+relações, com um nó em cada 30 contendo "Tenant" no título. Cada rota usa um
+servidor recém-iniciado para o primeiro acesso e depois 50 repetições
+sequenciais. Os percentis usam as repetições, incluindo a leitura do corpo.
+Todos os tempos estão em ms.
+
+- Prévia: `GET /nodes/<id>` e `GET /nodes/<id>/neighbors?depth=1` do nó do
+  meio da cadeia, somados.
+- Caminho: `GET /paths?from=<meio>&to=<meio + 3>`, três saltos.
+- Consulta salva: `GET /queries/tenants/run`, busca por "tenant" restrita a
+  nós.
+
+| Rota | Nós | Relações | Primeiro acesso | p50 | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| prévia (nó + vizinhos) | 2.000 | 1.999 | 115,17 | 99,08 | 103,73 |
+| caminho (3 saltos) | 2.000 | 1.999 | 64,39 | 46,49 | 49,59 |
+| consulta salva | 2.000 | 1.999 | 124,72 | 5,38 | 6,57 |
+| prévia (nó + vizinhos) | 10.000 | 9.999 | 534,00 | 495,68 | 511,63 |
+| caminho (3 saltos) | 10.000 | 9.999 | 253,17 | 233,36 | 242,80 |
+| consulta salva | 10.000 | 9.999 | 568,11 | 14,12 | 14,91 |
+
+A consulta salva paga o primeiro acesso para montar o índice de busca e
+depois responde do cache: o p50 sobe de 5 para 14 ms com cinco vezes mais
+nós. A prévia e o caminho não ficam mais rápidos depois do primeiro acesso e
+crescem quase em proporção ao tamanho do projeto (cerca de 5 vezes entre
+2.000 e 10.000 nós). Isso indica que as duas rotas ainda percorrem o grafo
+inteiro a cada requisição, sem um índice de vizinhança. Fica como próximo
+passo fora do piloto; os números do binário de release devem ser menores.
+
+Para repetir: `BAAK_LATENCIA_NOS=10000 node apps/web/tests/colaboracao.mjs`
+depois de `cargo build -p baak-cli` e `npm run build` em `apps/web`. A montagem
+do projeto de 10.000 nós leva cerca de 35 minutos com o binário de
+desenvolvimento, porque a escrita aceita até 100 operações por lote.

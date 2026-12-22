@@ -5,7 +5,9 @@ import { WorkFocusNotice } from "../../components/WorkBar";
 import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../../components/Icon";
 import { Notice, TabPanel, Tabs } from "../../components/ui";
-import { relationLabel, statusLabel, T, typeLabel } from "../../i18n";
+import { relationLabel, statusLabel, T, typeLabel, when } from "../../i18n";
+import { href, setParams } from "../../router";
+import { runState } from "../../components/SavedQueries";
 import { drawBackdrop, drawMinimap } from "./backdrop";
 import { activeMode, commandAvailable, commandLabel } from "./commands";
 import { type Store, useGraph } from "./context";
@@ -25,6 +27,33 @@ function WorkFocusLine() {
   );
 }
 
+/** Consulta salva aberta no grafo: título, quantos itens estão destacados e como limpar (nada esmaece). */
+function SavedQueryLine() {
+  const { savedQuery, project } = useGraph();
+  if (!savedQuery) return null;
+  const { id, run, error, ids } = savedQuery;
+  const state = runState(run, error);
+  return (
+    <div className="aviso-corte">
+      <Notice tone={state === "falha" || state === "sem-dados" ? "atencao" : "info"}>
+        <span className="consulta-grafo" data-consulta={id} data-estado={state} data-destacados={ids.size}>
+          {state === "carregando" && T.queries.computing}
+          {state === "falha" && T.queries.failed(error?.message ?? "")}
+          {state === "sem-dados" && T.queries.noData}
+          {run && T.queries.graphLine(run.consulta.titulo, ids.size)}
+          {run && <> {T.queries.computed(run.revisao, when(run.calculadoEm), T.queries.origin[run.cobertura.origem] ?? run.cobertura.origem)}</>}{" "}
+          <a href={href(project, "search", undefined, { q: run?.consulta.termos })} hidden={!run}>
+            {T.search.title}
+          </a>{" "}
+          <button type="button" className="link" onClick={() => setParams({ consulta: undefined }, { push: true })}>
+            {T.queries.clear}
+          </button>
+        </span>
+      </Notice>
+    </div>
+  );
+}
+
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
   const { view, state, mobile, actions } = useGraph();
   const chips = useActiveFilters();
@@ -35,6 +64,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       <ForcedNote />
       <ContextBar />
       <WorkFocusLine />
+      <SavedQueryLine />
       {view.vis.cut && (
         <div className="aviso-corte">
           <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>

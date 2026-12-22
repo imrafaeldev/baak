@@ -224,6 +224,18 @@ impl Baak {
                             json!({"kind": "change", "id": c["contrato"]["id"], "title": change_title(c),
                             "state": change_state(c), "via": "delta.nos", "deltas": ids}),
                         );
+                        // agentes/delegacao#resultado-na-origem: the evidence of the scenarios of those deltas, by
+                        // revision; a proof of an earlier revision is shown as stale and does not prove the current one
+                        let prefixes: Vec<String> = deltas
+                            .iter()
+                            .map(|d| format!("{}#{}#", s(d, "capacidade"), s(d, "requisito")))
+                            .collect();
+                        for ev in arr(&c["estado"], "evidencias")
+                            .iter()
+                            .filter(|e| prefixes.iter().any(|p| s(e, "cenario").starts_with(p.as_str())))
+                        {
+                            push("evidence", evidence_item(c, ev, "evidencia.no"));
+                        }
                     }
                 }
                 for t in tasks::tasks_of(&n.tags) {
@@ -333,11 +345,7 @@ impl Baak {
                         .iter()
                         .filter(|e| s(e, "cenario").starts_with(&prefix))
                     {
-                        push(
-                            "evidence",
-                            json!({"kind": "evidence", "id": ev["id"], "title": ev["cenario"], "state": ev["resultado"],
-                            "via": "evidencia.cenario", "change": c["contrato"]["id"], "type": ev["tipo"], "revision": ev["revisao"]}),
-                        );
+                        push("evidence", evidence_item(c, ev, "evidencia.cenario"));
                     }
                 }
                 for (other, spec) in &specs {
@@ -487,6 +495,18 @@ fn tasks_linking_spec(graph: &baak_core::Graph, cap: &str) -> Vec<String> {
         })
         .map(|(id, _)| id.clone())
         .collect()
+}
+
+
+/// An evidence as a reference: where it was evaluated and whether it proves the Change's current revision.
+fn evidence_item(change: &Value, ev: &Value, via: &str) -> Value {
+    // a concluded Change keeps its normative revision in the consolidation (`estado.revisao` becomes the review list)
+    let current = change["estado"]["revisao"]
+        .as_i64()
+        .or_else(|| change["estado"]["consolidacao"]["revisao"].as_i64());
+    json!({"kind": "evidence", "id": ev["id"], "title": ev["cenario"], "state": ev["resultado"], "via": via,
+        "change": change["contrato"]["id"], "type": ev["tipo"], "revision": ev["revisao"], "environment": ev["ambiente"],
+        "changeRevision": current, "current": current.is_some() && ev["revisao"].as_i64() == current})
 }
 
 #[cfg(test)]

@@ -205,11 +205,20 @@ impl Baak {
             && options.domains.is_empty()
             && options.by.is_empty();
         if unfiltered {
-            for group in self.change_reviews(project).await? {
-                for item in group["items"].as_array().into_iter().flatten() {
-                    let mut entry = json!({"id": item["id"], "nature": "review", "type": item["tipo"], "title": item["titulo"],
-                        "status": "review", "origin": {"change": group["change"], "title": group["title"], "at": group["em"]},
-                        "reason": item["motivo"], "file": item.get("arquivo"), "nodes": item.get("nos"), "change": item.get("change")});
+            // changes#avisos-agrupados: one warning per Change and touched file, with the consumers it reaches, instead
+            // of one per consumer
+            for review in self.change_reviews(project).await? {
+                for group in review["groups"].as_array().into_iter().flatten() {
+                    let consumers = group["itens"].as_array().cloned().unwrap_or_default();
+                    let first = consumers.first().cloned().unwrap_or(Value::Null);
+                    let file = group["arquivo"].as_str();
+                    let mut entry = json!({
+                        "id": format!("{}:{}", review["change"].as_str().unwrap_or_default(), file.unwrap_or("-")),
+                        "nature": "review", "type": "file", "title": file.map(Value::from).unwrap_or_else(|| first["titulo"].clone()),
+                        "status": "review", "origin": {"change": review["change"], "title": review["title"], "at": review["em"]},
+                        "file": group["arquivo"], "consumers": group["consumidores"],
+                        "items": consumers.iter().map(|i| json!({"id": i["id"], "type": i["tipo"], "title": i["titulo"]})).collect::<Vec<_>>(),
+                    });
                     if let Some(o) = entry.as_object_mut() {
                         o.retain(|_, v| !v.is_null());
                     }

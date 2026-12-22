@@ -20,6 +20,7 @@ export const BLOCK_TYPES = [
   "arvore",
   "grade",
   "grafo",
+  "consulta",
   "diagrama",
   "visual",
   "norma",

@@ -757,13 +757,17 @@ pub struct DomainInference {
 
 /// Creates or updates an edge.
 pub fn link(graph: &mut Graph, input: NewEdge, ctx: &Ctx) -> Result<LinkOutcome> {
-    if !ctx.schema.relation_types.contains(&input.kind) {
+    if !crate::ontology::knows(ctx.schema, &input.kind) {
+        let mut valid = ctx.schema.relation_types.clone();
+        valid.extend(crate::ontology::domain_verbs(ctx.schema).into_iter().map(|v| v.id));
         return Err(
             BaakError::invalid(format!("unknown relation type: {:?}", input.kind))
                 .at("type")
-                .hint(format!("valid: {}", ctx.schema.relation_types.join(", "))),
+                .hint(format!("valid: {}", valid.join(", "))),
         );
     }
+    // a domain verb keeps, on the edge, the common verb it is equivalent to
+    let equivalent = crate::ontology::domain_verb(ctx.schema, &input.kind).map(|v| v.equivalent);
     for (role, id) in [("from", &input.from), ("to", &input.to)] {
         if graph.node(id).is_none() {
             return Err(BaakError::not_found(format!("{role} does not exist: {id:?}")).at(role));
@@ -843,8 +847,10 @@ pub fn link(graph: &mut Graph, input: NewEdge, ctx: &Ctx) -> Result<LinkOutcome>
         cycle: lifecycle::new_cycle(ctx.schema, ctx.now),
         provenance: new_provenance(ctx),
         extra: validity
-            .map(|v| [(crate::validity::KEY.to_string(), v)].into_iter().collect())
-            .unwrap_or_default(),
+            .map(|v| (crate::validity::KEY.to_string(), v))
+            .into_iter()
+            .chain(equivalent.map(|e| (crate::ontology::EQUIVALENT_KEY.to_string(), serde_json::Value::from(e))))
+            .collect(),
     };
     graph.edges.push(edge.clone());
     let mut domains_inferred = Vec::new();
@@ -1113,7 +1119,7 @@ pub fn validate_graph_report(graph: &Graph, schema: &Schema) -> GraphValidation 
                     .at(&path),
             );
         }
-        if !schema.relation_types.contains(&edge.kind) {
+        if !crate::ontology::knows(schema, &edge.kind) {
             report.errors.push(
                 BaakError::invalid(format!("unknown relation type {:?}", edge.kind))
                     .at(format!("{path}.type")),

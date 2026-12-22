@@ -18,6 +18,7 @@ import { Detail } from "./Detail";
 import { DETAIL_SHEET, Dock } from "./Dock";
 import { List } from "./List";
 import { applyFilter, isFiltered, isNoPhase, links, nowChange, orderLine, phaseName, presentStates, progressOf, type RmChange, shortId } from "./model";
+import { Intersections } from "./Intersections";
 import { Stage } from "./Stage";
 import { Timeline } from "./Timeline";
 
@@ -393,6 +394,7 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
             </button>
           </p>
         )}
+        <Intersections project={project} items={data.intersections ?? []} />
         {listView ? (
           <List items={visible} selected={selected} nowId={now?.id} onOpen={openFromList} />
         ) : (

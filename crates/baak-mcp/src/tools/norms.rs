@@ -110,9 +110,9 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_change_simulate",
-            "How the specs would look if the Change were concluded now (writes nothing).",
-            json!({"id": id()}),
-            &["id"],
+            "How the specs would look if the Change were concluded now (writes nothing). With whatIf {object, operation: remover|alterar, fields?, draft?} instead of id: simulates removing or changing a node on in-memory copies (requirements, scenarios in conflict, consumers by degree, gaps); draft also returns a contract checked by baak_change_create simulate. Nothing is written.",
+            json!({"id": id(), "whatIf": {"type": "object", "properties": {"object": {"type": "string"}, "operation": {"type": "string", "enum": ["remover", "alterar"]}, "fields": {"type": "array", "items": {"type": "string"}}, "draft": {"type": "boolean"}}, "required": ["object", "operation"]}}),
+            &[],
         ),
         tool(
             "baak_change_impact",
@@ -318,6 +318,19 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
             "baak_change_validate" => {
                 let cid: String = required(args, "id")?;
                 baak.changes_read(p, |tx| tx.validate(&cid)).await?
+            }
+            // grafo-conhecimento/consultas#simulacao-descartavel
+            "baak_change_simulate" if args.get("whatIf").is_some_and(|v| !v.is_null()) => {
+                let w = &args["whatIf"];
+                let object: String = required(w, "object")?;
+                let operation: String = required(w, "operation")?;
+                let fields: Vec<String> = arg(w, "fields")?.unwrap_or_default();
+                if arg(w, "draft")?.unwrap_or(false) {
+                    let meta = server.meta(args)?;
+                    baak.what_if_draft(p, &object, &operation, &fields, &meta).await?
+                } else {
+                    baak.what_if(p, &object, &operation, &fields).await?
+                }
             }
             "baak_change_simulate" => {
                 let cid: String = required(args, "id")?;

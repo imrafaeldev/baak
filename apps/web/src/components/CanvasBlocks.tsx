@@ -15,6 +15,7 @@ import { BlockExport } from "./ExportMenu";
 import { Hl } from "./Highlight";
 import { Icon } from "./Icon";
 import { NodeRef } from "./NodeRef";
+import { QueryBlock } from "./SavedQueries";
 import { Markdown } from "./common";
 import { Visual } from "./Visuals";
 
@@ -646,6 +647,8 @@ function BlockBody({ b }: { b: Block }): ReactNode {
     }
     case "grafo":
       return <GraphBlock b={b} ctx={ctx} />;
+    case "consulta":
+      return <QueryBlock project={ctx.project} block={b} />;
     case "diagrama":
       return <DiagramBlock b={b} />;
     case "visual":

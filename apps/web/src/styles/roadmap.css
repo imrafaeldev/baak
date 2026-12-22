@@ -357,3 +357,13 @@
 .folha .rm-detalhe { max-width: none; margin: 0; padding: 8px 4px 16px; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .folha .rm-det-cab h2 { font-size: 17px; }
 .rm-pagina > :not(.rm-raiz) { margin: 24px max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left)); }
+
+/* changes#intersecao-no-roadmap */
+.rm-intersecoes { margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid var(--atencao); border-radius: 8px; position: relative; z-index: 1; background: var(--sup-1); }
+.rm-intersecoes h2 { font-size: 1rem; margin: 0 0 0.25rem; }
+.rm-intersecoes ul { margin: 0.5rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.25rem; }
+.rm-comparacao { margin-top: 0.75rem; }
+.rm-comparacao-colunas { display: grid; gap: 0.75rem; }
+.rm-comparacao article { border: 1px solid var(--borda); border-radius: 6px; padding: 0.5rem 0.75rem; min-width: 0; }
+.rm-selo.rm-intersecao { border-color: var(--atencao); color: var(--atencao); }
+@media (max-width: 640px) { .rm-comparacao-colunas { grid-template-columns: 1fr !important; } }

@@ -178,17 +178,22 @@ async fn journal(req: &Asset<'_>) -> Response {
     body["periodo"] =
         json!({"desde":since.map(baak_core::time::format), "ate":until.map(baak_core::time::format)});
     // grafo-conhecimento/confianca#mudancas-no-periodo: `objeto` keeps only its events and adds the comparison
+    // visualizador/diario#seguir-objeto: the same scope as `/journal?objeto=` and `baak_journal` with `object`
     if let Some(object) = first("objeto").map(str::trim).filter(|o| !o.is_empty()) {
-        match baak.timeline(project, object, since, until).await {
-            Ok(timeline) => body["linhaDoTempo"] = timeline,
-            Err(e) => return ApiError(e).into_response(),
+        let scope = match baak.journal_scope(project, object).await {
+            Ok(scope) => scope,
+            Err(e) => return ApiError(e.at("objeto")).into_response(),
+        };
+        if scope.kind == baak_engine::ObjectKind::Node {
+            match baak.timeline(project, object, since, until).await {
+                Ok(timeline) => body["linhaDoTempo"] = timeline,
+                Err(e) => return ApiError(e).into_response(),
+            }
         }
         if let Some(events) = body["eventos"].as_array_mut() {
-            events.retain(|ev| {
-                let id = ev["id"].as_str().unwrap_or_default();
-                id == object || id.split('|').enumerate().any(|(i, part)| i != 1 && part == object)
-            });
+            events.retain(|ev| scope.matches(ev["id"].as_str().unwrap_or_default()));
         }
+        body["objeto"] = scope.describe();
     }
     no_store_json(body)
 }

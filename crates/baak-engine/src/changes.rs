@@ -186,10 +186,48 @@ impl Tx {
                 .unwrap()
                 .sort_by_key(|c| natural_key(s(c, "id")));
         }
+        // changes#intersecao-no-roadmap: open Changes with a delta on the same requirement (the structural rule of
+        // baak_change_conflicts), so the Roadmap links their cards and compares the deltas side by side
+        let mut by_requirement: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for c in changes {
+            let status = s(&c["estado"], "estado");
+            if ["concluida", "cancelada"].contains(&status) {
+                continue;
+            }
+            for d in arr(&c["contrato"], "deltas") {
+                let key = format!("{}#{}", s(d, "capacidade"), s(d, "requisito"));
+                let list = by_requirement.entry(key).or_default();
+                let id = s(&c["contrato"], "id");
+                if !list.iter().any(|x| x["id"] == id) {
+                    list.push(json!({"id": id, "title": c["contrato"]["titulo"], "state": status, "revision": c["estado"]["revisao"],
+                        "delta": d["id"], "operation": d["operacao"], "name": d["nome"],
+                        "statement": d["conteudo"]["enunciado"], "scenarios": d["conteudo"]["cenarios"]}));
+                }
+            }
+        }
+        let intersections: Vec<Value> = by_requirement
+            .into_iter()
+            .filter(|(_, list)| list.len() > 1)
+            .map(|(requirement, mut list)| {
+                list.sort_by(|a, b| s(a, "id").cmp(s(b, "id")));
+                json!({"requirement": requirement, "changes": list})
+            })
+            .collect();
+        for lane in &mut lanes {
+            for card in lane["changes"].as_array_mut().unwrap() {
+                let id = card["id"].clone();
+                let shared: Vec<&Value> = intersections
+                    .iter()
+                    .filter(|x| x["changes"].as_array().is_some_and(|l| l.iter().any(|c| c["id"] == id)))
+                    .map(|x| &x["requirement"])
+                    .collect();
+                card["intersects"] = json!(shared);
+            }
+        }
         Ok(
             json!({"generatedAt": self.now, "states": STATES, "totals": {
             "changes": total, "ready": ready_count, "byState": counts
-        }, "phases": lanes}),
+        }, "phases": lanes, "intersections": intersections}),
         )
     }
     // ------------------------------------------------------------------ documents
@@ -249,6 +287,11 @@ impl Tx {
 
     pub fn read_spec(&self, cap: &str) -> Result<Option<Value>> {
         self.toon_doc(&format!("specs/{cap}.toon"))
+    }
+
+    /// Graph revision this transaction read.
+    pub fn graph_revision(&self) -> i64 {
+        self.revision
     }
 
     pub fn read_specs(&self) -> Result<Specs> {
