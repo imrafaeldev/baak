@@ -68,4 +68,4 @@ The commands create a local SQLite database in the repository directory.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 [LVI Tecnologia](https://lvitecnologia.com)

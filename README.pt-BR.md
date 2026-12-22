@@ -71,4 +71,4 @@ Os comandos criam um banco SQLite local no diretório do repositório.
 
 ## Licença
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 [LVI Tecnologia](https://lvitecnologia.com)
