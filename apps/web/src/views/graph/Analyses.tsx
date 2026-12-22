@@ -13,7 +13,7 @@ import { ANALYSIS } from "./commands";
 import { compass, type Side } from "./compass";
 import { type Loaded, useGraph } from "./context";
 import { shortLabel, usageOf } from "./model";
-import { panorama } from "./panorama";
+import { panorama } from "./communities";
 import { ANALYSES, COLORS_MAX, usePref } from "./state";
 import { addDays, at, daysBetween, timeline, today } from "./timeline";
 

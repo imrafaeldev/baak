@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { GraphIndex, GraphView } from "./model";
-import { farness, panorama } from "./panorama";
+import { farness, panorama } from "./communities";
 
 const link = (from: string, to: string, proximity = 0.9) => ({ id: `${from}|depends-on|${to}`, from, to, type: "depends-on", proximity });
 const ids = ["a", "a1", "a2", "a3", "b", "b1", "b2", "b3", "solto"];

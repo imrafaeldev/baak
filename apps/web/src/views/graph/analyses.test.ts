@@ -6,7 +6,7 @@ import { compass, sideOf } from "./compass";
 import { digest } from "./digest";
 import { settle } from "./forces";
 import { bandOf, buildIndex, buildView, computeVisible, DEFAULT_STATUS, type Filters, giants, hiddenReason, neighborhood, withUsage } from "./model";
-import { panorama } from "./panorama";
+import { panorama } from "./communities";
 import { parseState, stateParams, viewQuery } from "./state";
 import { at, existed, timeline } from "./timeline";
 

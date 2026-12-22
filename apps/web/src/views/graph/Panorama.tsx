@@ -10,7 +10,7 @@ import { useGraph } from "./context";
 import { digest } from "./digest";
 import { domainToken } from "./engine";
 import { shortLabel, STATUSES } from "./model";
-import { type Community, farness, panorama } from "./panorama";
+import { type Community, farness, panorama } from "./communities";
 import { usePref } from "./state";
 
 const t = (pt: string, en: string) => (browserLocale() === "en-US" ? en : pt);

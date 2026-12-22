@@ -1,7 +1,7 @@
 // Conexões que faltam: grupos que falam do mesmo assunto e quase não se ligam. É um palpite por palavras em comum, para
 // a pessoa conferir: nada aqui vira relação sem que alguém a escreva.
 import { type GraphIndex, giants } from "./model";
-import type { Community, PanoramaData } from "./panorama";
+import type { Community, PanoramaData } from "./communities";
 import { corpus, cosine, shared, sum } from "./terms";
 
 export interface Bridge {
