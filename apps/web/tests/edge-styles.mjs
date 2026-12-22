@@ -33,7 +33,7 @@ const geometry = (pg) =>
       const m = e.midpoint();
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const off = Math.abs((b.x - a.x) * (a.y - m.y) - (a.x - m.x) * (b.y - a.y)) / len;
-      out[e.id()] = { curve: e.style("curve-style"), off: Math.round(off * 10) / 10, mid: e.renderedMidpoint() };
+      out[e.id()] = { curve: e.style("curve-style"), off: Math.round(off * 10) / 10, bend: off / len, mid: e.renderedMidpoint() };
     });
     return out;
   });
@@ -116,7 +116,7 @@ try {
     }
     assert.ok(Object.values(seen.retas).every((e) => e.curve === "straight" && e.off < 0.5), `Retas são retas: ${JSON.stringify(seen.retas)}`);
     // arco raso nas Suaves, mais marcado nas Curvas, inclusive na aresta isolada
-    assert.ok(seen.suaves[lone].off >= 8, `Suaves curva a aresta isolada: ${seen.suaves[lone].off}`);
+    assert.ok(seen.suaves[lone].bend >= 0.034, `Suaves curva a aresta isolada: ${seen.suaves[lone].bend} do comprimento`);
     assert.ok(seen.curvas[lone].off > seen.suaves[lone].off * 1.8, `Curvas mais curvas que Suaves: ${seen.suaves[lone].off} → ${seen.curvas[lone].off}`);
     // o par em sentidos opostos fica separado nos modos curvos e cada relação pode ser selecionada pelo próprio traçado
     for (const style of ["suaves", "curvas"]) {

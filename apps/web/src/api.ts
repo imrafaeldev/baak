@@ -788,6 +788,21 @@ export interface WhatIfResult {
   gravado: false;
 }
 
+/** Rastro dos agentes (`GET /usage`): quanto cada item apareceu, foi lido e citado, as sessões e as buscas sem resposta. */
+export interface UsageTrail {
+  days: number;
+  telemetry: boolean;
+  items: Record<string, { returned?: number; read?: number; used?: number }>;
+  sessions: { session: string; day: string; read: number; wrote: number; by?: string | null; task?: string | null }[];
+  gaps: { term: string; searches: number }[];
+}
+/** O que uma sessão leu (sem ordem: só o dia é guardado) e escreveu (`GET /usage/session`). */
+export interface UsageSession {
+  session: string;
+  read: string[];
+  wrote: { id: string; nature: string; operation: string; at: string; by?: string | null }[];
+}
+
 /** Rascunho da proposta a partir da simulação (`GET /what-if/draft`), validado sem gravar. */
 export interface WhatIfDraft {
   simulacao: WhatIfResult;
@@ -1855,6 +1870,9 @@ export const api = {
     const response = await send(`${p(project)}/queries/${enc(id)}`, undefined, { method: "DELETE", headers: { Accept: "application/json", "x-baak-sync": "1" } });
     return (await response.json()) as { removed: boolean };
   },
+  /** Uso do grafo pelos agentes nos últimos `dias`. */
+  usage: (project: string, dias: number) => json<UsageTrail>(`${p(project)}/usage`, { dias: String(dias) }),
+  usageSession: (project: string, id: string) => json<UsageSession>(`${p(project)}/usage/session`, { id }),
   /** Simula remover ou alterar um objeto, sem gravar nada. */
   whatIf: (project: string, objeto: string, operacao: "remover" | "alterar", campos: string[] = []) =>
     json<WhatIfResult>(`${p(project)}/what-if`, { objeto, operacao, campos: campos.join(",") || undefined }),

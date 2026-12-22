@@ -1654,3 +1654,57 @@ input.switch:focus-visible {
   .pano-indice > summary {min-height:44px}
   .pano-indice > div {top:52px}
 }
+
+/* análises do mapa: painel no lugar do recorte, barra do tempo, bússola e o que saiu do mapa (Analyses.tsx) */
+.modos button[aria-pressed="true"] {background:var(--acento-fundo);border-color:var(--acento);font-weight:600}
+.alcance {padding:2px 0 4px;border-top:1px solid var(--borda)}
+.alcance .segmentado {position:relative}
+.cores-busca li {display:flex;align-items:center;gap:8px;min-height:28px;font-size:13px}
+.cores-busca .rot {flex:1;min-width:0;overflow-wrap:anywhere}
+.cores-busca .n {font-size:12px;color:var(--texto-2)}
+.nota-alcance {margin:0;padding:6px 10px;font-size:12px;color:var(--texto-2);background:var(--sup-1);border-bottom:1px solid var(--borda)}
+.analise:focus {outline:none}
+.analise > header {position:sticky;top:-12px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-12px -12px 0;padding:12px 12px 4px;background:var(--sup-1)}
+.analise h2 {margin:0;font-size:15px}
+.analise h3 {margin:12px 0 4px;font-size:13px}
+.analise .segmentado {position:relative;margin:8px 0 0}
+.analise .segmentado label {display:block;margin:0}
+.analise-pergunta {display:flex;gap:6px;margin-top:10px}
+.analise-pergunta input {flex:1;min-width:0}
+.analise-exemplos {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.analise-exemplos p {width:100%;margin:0}
+.invest-tools .analise-lista,.invest-tools .analise-pontes,.invest-tools .lote {list-style:none;max-height:none}
+.invest-tools .analise-lista li,.invest-tools .analise-pontes li {display:grid;justify-content:stretch;gap:2px;margin:0;padding:6px 0;border-top:1px solid var(--borda)}
+.invest-tools .analise-lista.com-acao li {grid-template-columns:minmax(0,1fr) auto}
+.analise-lista.com-acao button {grid-area:1/2/3/3;align-self:center}
+.analise-lista .link {justify-content:flex-start;min-height:24px;padding:0}
+.analise :is(small,.dica-lente) {color:var(--texto-2);font-size:12px}
+.invest-tools .analise-pontes li {gap:4px;padding:10px 0}
+.invest-tools .analise-pontes li.atual {box-shadow:inset 3px 0 var(--violeta);padding-left:10px}
+.invest-tools .analise-entendi {display:flex;flex-wrap:wrap;gap:4px;max-height:none;list-style:none}
+.invest-tools .analise-entendi li {display:block;margin:0;padding:2px 8px;font-size:12px;background:var(--acento-fundo);border-radius:999px}
+.analise-fora {color:var(--texto-2)}
+.invest-tools .lote li {display:grid;grid-template-columns:minmax(0,1fr) auto;padding:4px 0;border-top:1px solid var(--borda)}
+.lote select {max-width:150px}
+.invest-tools .lote-campo {display:grid;justify-content:stretch;gap:2px;margin:8px 0;font-size:13px}
+.invest-tools .comando {max-height:120px;margin:8px 0;overflow:auto;font-size:12px}
+.barra-tempo {position:absolute;z-index:8;left:50%;bottom:12px;transform:translateX(-50%);display:grid;grid-template-columns:auto minmax(120px,1fr) auto auto;align-items:center;gap:4px 12px;width:min(720px,calc(100% - 420px));min-width:min(440px,calc(100% - 20px));padding:8px 12px;background:var(--sup-1);border:1px solid var(--borda-controle);border-radius:var(--raio-p);box-shadow:0 8px 32px rgb(0 0 0/.22)}
+.barra-tempo input {width:100%;min-height:24px}
+.barra-tempo-dia {font-size:13px;font-variant-numeric:tabular-nums}
+.barra-tempo small {grid-column:1/-1;color:var(--texto-2);font-size:12px}
+.bussola-nomes {position:absolute;inset:0;z-index:4;overflow:hidden;pointer-events:none}
+.bussola-nomes span {position:absolute;left:0;top:0;padding:2px 10px;white-space:nowrap;font-size:12px;font-weight:600;color:var(--texto-2);background:color-mix(in srgb,var(--sup-1) 88%,transparent);border-radius:999px}
+.palco:has([data-layout="acomodando"]) :is(.pano-fundo,.pano-nomes) {opacity:0!important}
+.pano-indice li > .pano-resumo {grid-column:1/-1}
+.pano-indice .pano-resumo > summary {display:inline-block;min-height:28px;padding:4px 0;color:var(--azul-forte)}
+.pano-indice .pano-resumo p {margin:4px 0;font-size:13px}
+.pano-indice .pano-resumo .link {display:inline;min-height:0}
+.pano-indice .pano-resumo > button {margin:4px 0}
+@media (max-width:767px) {
+  /* folha ao pé do palco: o que a análise acende continua à vista em cima; a prévia do nó volta quando ela fecha */
+  .invest-tools.analise {top:auto;right:0;bottom:0;left:0;width:auto;max-height:46%;border-width:1px 0 0;border-radius:var(--raio-p) var(--raio-p) 0 0}
+  .grafo:has(.analise) .previa-no {display:none}
+  .barra-tempo {grid-template-columns:auto minmax(0,1fr) auto;width:calc(100% - 20px);min-width:0}
+  .barra-tempo .barra-tempo-dia {grid-row:2;grid-column:1/-1}
+  .invest-tools.analise button,.barra-tempo button {min-height:40px}
+}

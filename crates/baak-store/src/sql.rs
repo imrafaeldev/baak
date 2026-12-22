@@ -10,7 +10,7 @@ use baak_core::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::{Document, DocumentMeta, GraphPage, Result, SourceRef, Store, StoreError, UsageEntry, UsageTotal};
+use crate::{Document, DocumentMeta, GraphPage, Result, SourceRef, Store, StoreError, UsageEntry, UsageSession, UsageTotal};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Val {
@@ -849,6 +849,25 @@ impl<B: Backend> Store for SqlStore<B> {
             ))
             .await?;
         Ok(rows.iter().filter_map(|r| text_at(r, 0)).collect())
+    }
+
+    async fn usage_sessions(&self, project: &str, from_day: &str, limit: u32) -> Result<Vec<UsageSession>> {
+        let rows = self
+            .backend
+            .query(stmt(
+                "SELECT session, MAX(day), COUNT(*) FROM usage_session_reads WHERE project = ? AND day >= ? \
+                 GROUP BY session ORDER BY MAX(day) DESC, COUNT(*) DESC, session LIMIT ?",
+                vec![project.into(), from_day.into(), i64::from(limit).into()],
+            ))
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| UsageSession {
+                session: text_at(r, 0).unwrap_or_default(),
+                day: text_at(r, 1).unwrap_or_default(),
+                items: r.get(2).and_then(Val::int).unwrap_or(0),
+            })
+            .collect())
     }
 
     async fn usage_rating_add(

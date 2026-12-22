@@ -106,6 +106,11 @@ tiveram pelo menos 4,58:1, no tema Papel.
   `grafo-investigacao.mjs` a percorre pelo teclado. O axe não avalia o
   `<canvas>` do cytoscape, então o contraste dos rótulos desenhados nele não
   entra neste laudo.
+- Análises do Grafo: cada resposta desenhada no mapa também sai em lista, com
+  botão para ir ao nó. A data do mapa é um controle deslizante nativo, que
+  anda pelas setas e diz a data e quantos objetos existiam nela. A Vizinhança
+  e a bússola são escolhas em botões de opção e lista. `grafo-analises.mjs`
+  percorre as cinco análises.
 - Roadmap em linha: o gesto lateral da linha do tempo tem botões "Change
   anterior" e "Change seguinte" e a leitura em Lista. O fundo em gradiente da
   linha não tem contraste calculável pelo axe; o texto sobre ele usa os

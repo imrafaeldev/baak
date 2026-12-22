@@ -4,6 +4,7 @@ import { relationLabel } from "../../i18n";
 import { CanvasAI } from "../../components/CanvasAI";
 import { key } from "../../snapshots";
 import type { GraphIndex } from "./model";
+import { BatchActions } from "./BatchActions";
 import { useGraph } from "./context";
 
 const t = (pt: string, en: string) => (browserLocale() === "en-US" ? en : pt);
@@ -63,6 +64,8 @@ export function Investigation() {
   useEffect(() => {
     if (picked.length && !state.list) toggle(true);
   }, [picked]);
+  // o painel de uma análise ocupa o mesmo lugar: um de cada vez
+  const covered = !!state.analysis && state.analysis !== "tempo" && !state.list;
   const selected = idx.nodes.get(state.sel);
   const chosen = idx.edges.get(state.sel);
   const ids = chosen ? [chosen.from, chosen.to] : selected ? [selected.id] : [];
@@ -139,17 +142,18 @@ export function Investigation() {
       <button
         type="button"
         className="invest-open"
-        aria-expanded={open}
+        aria-expanded={open && !covered}
         onClick={() => {
-          toggle(!open);
+          if (covered) actions.setAnalysis("");
+          toggle(covered || !open);
           draw(false);
-          if (open) compare(false);
+          if (open && !covered) compare(false);
         }}
       >
         {label}
         {picked.length ? " · " + picked.length : ""}
       </button>
-      {open && (
+      {open && !covered && (
         <section className="invest-tools" aria-label={label}>
           <div className="invest-actions">
             {!state.list && (
@@ -252,6 +256,7 @@ export function Investigation() {
                 )}
                 edges={edges.filter((e) => !omit.includes(e.id))}
               />
+              <BatchActions ids={picked} />
               <button
                 onClick={() => {
                   setPicked([]);

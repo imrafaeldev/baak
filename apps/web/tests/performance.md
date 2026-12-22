@@ -146,3 +146,23 @@ Para repetir: `BAAK_LATENCIA_NOS=10000 node apps/web/tests/colaboracao.mjs`
 depois de `cargo build -p baak-cli` e `npm run build` em `apps/web`. A montagem
 do projeto de 10.000 nós leva cerca de 35 minutos com o binário de
 desenvolvimento, porque a escrita aceita até 100 operações por lote.
+
+## Mapa do Grafo com layout em worker
+
+Medição de 22 de dezembro de 2026 em Chromium sem GPU, viewport de
+1440 × 900, com dois grafos sintéticos (104 e 600 nós na visão). "Antes" é o
+layout `cose` na própria página; "depois" é o `d3-force` em
+`layout.worker.ts`, com o mapa salvo no navegador. Faixa de três execuções
+quando há duas medidas.
+
+| Medida | Antes | Depois |
+| --- | ---: | ---: |
+| Página travada em "Reorganizar", 600 nós | 7.476 ms | nenhuma tarefa acima de 50 ms |
+| Maior tarefa na abertura, 600 nós | 277 a 297 ms | 256 a 275 ms |
+| Maior tarefa ao reabrir com mapa salvo, 600 nós | não havia | 145 a 151 ms |
+| Deslocamento mediano com um nó a mais, 104 nós | 32,1% da diagonal | 5,4%; 0% com mapa salvo |
+| Deslocamento mediano com um nó a mais, 600 nós | 18,5% da diagonal | 4,3%; 0% com mapa salvo |
+| Aresta p90, 600 nós | 716 px | 241 px |
+
+O que resta na abertura é o primeiro desenho do canvas. Grafos reais e
+aparelhos móveis exigem medições próprias.

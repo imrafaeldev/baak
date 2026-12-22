@@ -94,6 +94,14 @@ pub struct UsageTotal {
     pub count: i64,
 }
 
+/// A session that read items of the graph: its last day and how many items it read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsageSession {
+    pub session: String,
+    pub day: String,
+    pub items: i64,
+}
+
 #[derive(Default)]
 pub struct HomeGraph {
     pub nodes: std::collections::HashMap<String, HomeNode>,
@@ -203,6 +211,8 @@ pub trait Store: Send + Sync {
     ) -> Result<()>;
     /// What a session read.
     async fn usage_reads(&self, project: &str, session: &str) -> Result<Vec<String>>;
+    /// Sessions that read something from `from_day` (inclusive) on, the latest first.
+    async fn usage_sessions(&self, project: &str, from_day: &str, limit: u32) -> Result<Vec<UsageSession>>;
     /// Stores a rating of an item.
     async fn usage_rating_add(
         &self,

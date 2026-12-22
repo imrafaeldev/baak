@@ -99,7 +99,23 @@ export interface GraphIndex {
   bands: Map<string, Map<string, Band>>;
   /** instante mais recente entre criações, atualizações e validações */
   updatedAt?: string;
+  /** o que os agentes fizeram com cada nó; ausente enquanto ninguém pediu (ou sem telemetria) */
+  usage?: UsageIndex;
 }
+
+export interface Usage {
+  returned: number;
+  read: number;
+  used: number;
+}
+export interface UsageIndex {
+  days: number;
+  items: Record<string, Partial<Usage>>;
+}
+const NO_USAGE: Usage = { returned: 0, read: 0, used: 0 };
+export const usageOf = (idx: GraphIndex, id: string): Usage => ({ ...NO_USAGE, ...idx.usage?.items[id] });
+/** O mesmo índice com a telemetria (as faixas das lentes se refazem). */
+export const withUsage = (idx: GraphIndex, usage?: UsageIndex): GraphIndex => (usage ? { ...idx, usage, bands: new Map() } : idx);
 
 export function effectiveStatus(item: { cycle: { status: string; nextReviewAt: string } }, now: number): StatusId {
   const s = item.cycle.status;
@@ -209,8 +225,8 @@ export function health(idx: GraphIndex, n: Node): Health {
 
 // ------------------------------------------------------------------ lentes (lentes.js)
 
-export type LensId = "tipo" | "confianca" | "idade" | "procedencia" | "autor" | "cobertura";
-export const LENSES: LensId[] = ["tipo", "confianca", "idade", "procedencia", "autor", "cobertura"];
+export type LensId = "tipo" | "confianca" | "idade" | "procedencia" | "autor" | "cobertura" | "uso";
+export const LENSES: LensId[] = ["tipo", "confianca", "idade", "procedencia", "autor", "cobertura", "uso"];
 export const lensActive = (lens: string) => lens !== "tipo";
 
 export interface Band {
@@ -281,6 +297,13 @@ function fixedBands(lens: LensId): BandDef[] {
         B("sem-apelidos", L.noAliases, 3, "--lente-2"),
         B("completo", L.complete, 4, "--lente-1"),
       ];
+    case "uso":
+      return [
+        B("usado", L.used, 0, "--lente-1"),
+        B("lido", L.read, 1, "--lente-2"),
+        B("achado", L.returnedOnly, 2, "--lente-3"),
+        B("sem-uso", L.unused, 3, "--texto-3"),
+      ];
     default:
       return [];
   }
@@ -349,6 +372,11 @@ function computeBand(idx: GraphIndex, n: Node, lens: LensId): Band {
       const a = authorOf(n);
       const id = !a ? "desconhecido" : idx.authors.includes(a) ? `autor:${a}` : "outros";
       return make(find(id), a ?? V.noAuthor);
+    }
+    case "uso": {
+      if (!idx.usage) return make(find("sem-uso"), V.usageMissing);
+      const u = usageOf(idx, n.id);
+      return make(find(u.used ? "usado" : u.read ? "lido" : u.returned ? "achado" : "sem-uso"), V.usage(u.returned, u.read, u.used, idx.usage.days));
     }
     case "cobertura": {
       const gaps = coverageGaps(idx, n);
@@ -438,21 +466,77 @@ export interface Visible {
   /** nós que atendem aos filtros (antes do limite) */
   total: number;
   cut: boolean;
+  /** nós que a pessoa tirou do mapa e os que só se ligavam a eles */
+  out: Set<string>;
+  orphans: Set<string>;
+  /** recorte em volta de um nó, quando há */
+  within: Set<string> | null;
 }
 
+export interface VisibleOptions {
+  /** nós fora do mapa (os gigantes, por exemplo) */
+  out?: Set<string>;
+  /** só estes, sem o limite de nós (grafo local) */
+  within?: Set<string> | null;
+}
+
+const NOBODY: ReadonlySet<string> = new Set();
+
 /** Nós e arestas visíveis: filtros, limite por grau e os nós forçados (seleção, modo, canvas). */
-export function computeVisible(idx: GraphIndex, f: Filters, forced: Set<string>): Visible {
-  let ids = idx.graph.nodes.filter((n) => passes(idx, n, f)).map((n) => n.id);
+export function computeVisible(idx: GraphIndex, f: Filters, forced: Set<string>, opts: VisibleOptions = {}): Visible {
+  const out = new Set([...(opts.out ?? NOBODY)].filter((id) => idx.nodes.has(id)));
+  const within = opts.within ?? null;
+  // sem os nós de fora, o grau é outro: o limite escolhe pelos que sobram, e quem só tinha aquela ligação sai junto
+  let degree = idx.degree;
+  const orphans = new Set<string>();
+  if (out.size && !within) {
+    degree = new Map(idx.degree);
+    for (const id of out) for (const e of idx.edgesOf.get(id) ?? []) for (const end of [e.from, e.to]) if (!out.has(end)) degree.set(end, degree.get(end)! - 1);
+    for (const [id, n] of degree) if (!out.has(id) && n <= 0 && idx.degree.get(id)! > 0) orphans.add(id);
+  }
+  let ids = idx.graph.nodes.filter((n) => (within ? within.has(n.id) : !out.has(n.id) && !orphans.has(n.id)) && passes(idx, n, f)).map((n) => n.id);
   const total = ids.length;
   let cut = false;
-  if (ids.length > f.limit) {
+  if (!within && ids.length > f.limit) {
     cut = true;
-    ids = ids.sort((a, b) => idx.degree.get(b)! - idx.degree.get(a)! || (a < b ? -1 : 1)).slice(0, f.limit);
+    ids = ids.sort((a, b) => degree.get(b)! - degree.get(a)! || (a < b ? -1 : 1)).slice(0, f.limit);
   }
   const visible = new Set(ids);
   for (const id of forced) if (idx.nodes.has(id)) visible.add(id);
   const edges = idx.graph.edges.filter((e) => edgePasses(idx, e, f, visible));
-  return { visible, edges, total, cut };
+  return { visible, edges, total, cut, out, orphans, within };
+}
+
+/** Nós que dominam o desenho: ligados a pelo menos 8% de todas as relações, com 20 ligações ou mais. */
+export function giants(idx: GraphIndex): string[] {
+  const least = Math.max(20, idx.graph.edges.length * 0.08);
+  return [...idx.degree]
+    .filter(([, n]) => n >= least)
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .map(([id]) => id);
+}
+
+/** O nó e quem está até `hops` relações dele. Um gigante no caminho aparece, mas não puxa a vizinhança inteira. */
+export function neighborhood(idx: GraphIndex, root: string, hops: number, f: Filters, stops: Set<string>): Set<string> {
+  const seen = new Set([root]);
+  let edge = [root];
+  for (let d = 0; d < hops && edge.length; d++) {
+    const next: string[] = [];
+    for (const id of edge) {
+      if (id !== root && stops.has(id)) continue;
+      for (const e of idx.edgesOf.get(id) ?? []) {
+        const other = e.from === id ? e.to : e.from;
+        if (seen.has(other) || (f.rel.length && !f.rel.includes(e.type)) || e.proximity < f.prox) continue;
+        if (idx.status.get(e.id) === "obsolete" && !f.status.includes("obsolete")) continue;
+        const n = idx.nodes.get(other);
+        if (!n || !passes(idx, n, f)) continue;
+        seen.add(other);
+        next.push(other);
+      }
+    }
+    edge = next;
+  }
+  return seen;
 }
 
 export type Facets = Record<"status" | "types" | "rel" | "tags" | "repos" | "domains" | "band", Record<string, number>>;
@@ -974,6 +1058,8 @@ export interface ViewOptions {
   expandedHubs: string[];
   /** nós que não podem sumir dentro de um hub (seleção, forçados) */
   protect: Set<string>;
+  /** grafo local: em volta de quem e até quantos saltos */
+  local?: { root: string; hops: number };
 }
 
 export interface ViewNode {
@@ -1011,11 +1097,10 @@ export interface GraphView {
   groups: Map<string, { label: string; members: string[] }>;
   collapsed: Set<string>;
   hubs: Map<string, HubInfo>;
-  /** folhas visíveis de cada hub (anéis em volta do hub no layout) */
-  hubLeaves: Map<string, string[]>;
   /** por que um nó filtrado-visível não está no canvas: recolhido num hub ou num grupo */
   hidden: Map<string, { kind: "hub" | "group"; id: string }>;
   vis: Visible;
+  local?: { root: string; hops: number };
 }
 
 export const groupId = (mode: GroupMode, key: string) => `__grupo__:${mode}:${key}`;
@@ -1046,7 +1131,8 @@ export function buildView(idx: GraphIndex, vis: Visible, o: ViewOptions): GraphV
   const hubs = new Map<string, HubInfo>();
   for (const [hub, leaves] of [...leavesOf].sort()) {
     const manual = o.collapsedHubs.includes(hub);
-    const auto = leaves.length > AUTO_COLLAPSE && !o.expandedHubs.includes(hub);
+    // no grafo local a vizinhança é a resposta: nada se recolhe sozinho em volta do foco
+    const auto = leaves.length > AUTO_COLLAPSE && !o.expandedHubs.includes(hub) && o.local?.root !== hub;
     let n = 0;
     if (manual || auto) {
       for (const l of leaves)
@@ -1063,11 +1149,6 @@ export function buildView(idx: GraphIndex, vis: Visible, o: ViewOptions): GraphV
   const ids = [...vis.visible].filter((id) => !hubOf.has(id)).sort();
   const idSet = new Set(ids);
   let edges = vis.edges.filter((e) => idSet.has(e.from) && idSet.has(e.to));
-  const hubLeaves = new Map<string, string[]>();
-  for (const [hub, leaves] of leavesOf) {
-    const v = leaves.filter((x) => idSet.has(x));
-    if (v.length >= 3 && idSet.has(hub)) hubLeaves.set(hub, v);
-  }
 
   // grupos
   const groupOf = new Map<string, string>();
@@ -1111,17 +1192,19 @@ export function buildView(idx: GraphIndex, vis: Visible, o: ViewOptions): GraphV
     interGroup: groupOf.size > 0 && groupOf.get(e.from) !== groupOf.get(e.to),
   }));
   for (const a of aggregated) viewEdges.push({ id: a.id, source: a.from, target: a.to, aggregated: a, interGroup: true });
-  return { nodes, edges: viewEdges, ids: shownIds, realEdges: edges, groupOf, groups, collapsed, hubs, hubLeaves, hidden, vis };
+  return { nodes, edges: viewEdges, ids: shownIds, realEdges: edges, groupOf, groups, collapsed, hubs, hidden, vis, local: o.local };
 }
 
 /** Por que um nó não está no canvas: filtro, limite, hub ou grupo recolhido. */
-export function hiddenReason(idx: GraphIndex, view: GraphView, f: Filters, id: string): { kind: "filter" | "limit" | "hub" | "group"; id?: string } | null {
+export function hiddenReason(idx: GraphIndex, view: GraphView, f: Filters, id: string): { kind: "filter" | "limit" | "hub" | "group" | "out" | "local"; id?: string } | null {
   const n = idx.nodes.get(id);
   if (!n) return null;
   const h = view.hidden.get(id);
   if (h) return h;
   if (view.vis.visible.has(id)) return null;
-  return passes(idx, n, f) ? { kind: "limit" } : { kind: "filter" };
+  if (!passes(idx, n, f)) return { kind: "filter" };
+  if (view.vis.within) return { kind: "local" };
+  return { kind: view.vis.out.has(id) || view.vis.orphans.has(id) ? "out" : "limit" };
 }
 
 /** Rótulo curto para o canvas (o título inteiro vai no cartão e no inspector). */

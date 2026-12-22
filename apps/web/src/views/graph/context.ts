@@ -3,11 +3,13 @@
 import { createContext, useContext } from "react";
 import type { WorkFocus } from "../../workScope";
 import type { QueryRun } from "../../api";
-import type { CanvasIndexEntry, JournalRange } from "../../api";
+import type { CanvasIndexEntry, JournalRange, UsageSession, UsageTrail, WhatIfResult } from "../../api";
+import type { Answer } from "./ask";
+import type { Bridge } from "./bridges";
 import type { Command, CommandContext, GraphActions } from "./commands";
 import type { GraphEngine } from "./engine";
 import type { Facets, Filters, GraphIndex, GraphView, IdResolver, ImpactResult, PathResult } from "./model";
-import type { EdgeStyle, GraphState, Panels } from "./state";
+import type { AnalysisId, EdgeStyle, GraphState, Panels } from "./state";
 
 export interface ChangeMark {
   criado: boolean;
@@ -70,6 +72,39 @@ export interface ScreenActions extends GraphActions {
   setReducedMotion: (v: boolean) => void;
   setMinimap: (v: boolean) => void;
   openNodeMenu: (id: string) => void;
+  /** abre (ou fecha, com vazio) o painel de uma análise; o que ela pintou no mapa sai com o painel */
+  setAnalysis: (id: AnalysisId | "") => void;
+  /** pergunta ao mapa e abre o painel da resposta */
+  ask: (question: string) => void;
+  showSession: (id: string) => void;
+  simulate: (id: string, op: "remover" | "alterar") => void;
+  setColors: (terms: string[]) => void;
+  setDate: (day: string) => void;
+}
+
+/** Resposta de uma rota pedida por uma análise. */
+export interface Loaded<T> {
+  data?: T;
+  loading: boolean;
+  error?: Error;
+}
+
+/** O que as análises do mapa sabem agora (views/graph/Analyses.tsx). */
+export interface AnalysisInfo {
+  answer: Answer | null;
+  usage: Loaded<UsageTrail>;
+  session: Loaded<UsageSession>;
+  sim: Loaded<WhatIfResult>;
+  bridge: Bridge | null;
+  setBridge: (b: Bridge | null) => void;
+  /** nós que dominam o desenho deste projeto */
+  giants: string[];
+  /** grafo local em vigor */
+  local: { root: string; hops: number } | null;
+  /** buscas coloridas, com quantos nós cada uma pintou */
+  colors: { term: string; token: string; count: number }[];
+  /** nós da análise que não couberam no mapa */
+  beyond: number;
 }
 
 export interface GraphCtx {
@@ -107,6 +142,7 @@ export interface GraphCtx {
   work: { focus: WorkFocus; kept: number; left: number } | null;
   /** consulta salva aberta no grafo (`consulta=<id>`): o resultado e os nós destacados */
   savedQuery: { id: string; run?: QueryRun; error?: Error; ids: Set<string> } | null;
+  analysis: AnalysisInfo;
   /** visão guardada ao entrar num modo, na visão por domínio ou numa trilha */
   returnPoint: { kind: "modo" | "dominio" | "trilha" } | null;
 }

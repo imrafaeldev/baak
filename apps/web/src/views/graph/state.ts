@@ -21,8 +21,14 @@ import {
 } from "./model";
 
 export type Mode = "foco" | "impacto" | "caminho";
-export type Layout = "forcas" | "concentrico" | "hierarquico" | "dominio";
-export const LAYOUTS: Layout[] = ["forcas", "concentrico", "hierarquico", "dominio"];
+export type Layout = "forcas" | "bussola" | "concentrico" | "hierarquico" | "dominio";
+export const LAYOUTS: Layout[] = ["forcas", "bussola", "concentrico", "hierarquico", "dominio"];
+/** Painel de análise aberto no palco (um por vez). */
+export type AnalysisId = "pergunta" | "rastro" | "pontes" | "ese" | "tempo";
+export const ANALYSES: AnalysisId[] = ["pergunta", "rastro", "pontes", "ese", "tempo"];
+export const LOCAL_MAX = 3;
+/** buscas coloridas ao mesmo tempo: mais que isso, as cores deixam de distinguir */
+export const COLORS_MAX = 6;
 export type ColorBy = "tipo" | "dominio";
 export type LayerId = "regioes" | "grade";
 export const LAYERS: LayerId[] = ["regioes", "grade"];
@@ -64,6 +70,21 @@ export interface GraphState {
   list: boolean;
   /** com Trabalho ativo: `tudo=1` mostra o projeto inteiro em vez de destacar o Trabalho */
   workAll: boolean;
+  /** grafo local: saltos em volta da seleção (0 = mapa inteiro) */
+  local: number;
+  /** nós tirados do mapa (e quem só se ligava a eles) */
+  out: string[];
+  /** buscas que ganham cor, na ordem */
+  colors: string[];
+  analysis: AnalysisId | "";
+  /** pergunta feita ao mapa */
+  ask: string;
+  /** sessão de agente cujo rastro está à vista */
+  session: string;
+  /** simulação à vista: o que quebra se o nó sair ou mudar */
+  sim: { op: "remover" | "alterar"; id: string } | null;
+  /** mapa numa data (AAAA-MM-DD) */
+  date: string;
 }
 
 const STATUS_ALIAS: Record<string, StatusId> = { ativo: "active", vencido: "expired", suspeito: "suspect", obsoleto: "obsolete" };
@@ -99,6 +120,7 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
   const layers =
     layersRaw === null ? DEFAULT_LAYERS.slice() : layersRaw === "-" ? [] : (list("camadas").filter((c) => (LAYERS as string[]).includes(c)) as LayerId[]);
   const due = q.get("vence");
+  const [simOp, ...simId] = (q.get("simular") ?? "").split(":");
   const mode = q.get("modo");
   const depth = Math.floor(num("prof", 3));
   return {
@@ -146,6 +168,14 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
     q: q.get("q") ?? "",
     list: q.get("vista") === "lista",
     workAll: q.get("tudo") === "1",
+    local: clamp(Math.floor(num("local", 0)), 0, LOCAL_MAX),
+    out: list("fora").map(resolve),
+    colors: (q.get("cores") ?? "").split("~").map((c) => c.trim()).filter(Boolean).slice(0, COLORS_MAX),
+    analysis: (ANALYSES as string[]).includes(q.get("analise") ?? "") ? (q.get("analise") as AnalysisId) : "",
+    ask: q.get("pergunta") ?? "",
+    session: q.get("sessao") ?? "",
+    sim: (simOp === "remover" || simOp === "alterar") && simId.length ? { op: simOp, id: resolve(simId.join(":")) } : null,
+    date: DATE.test(q.get("em") ?? "") ? validPeriod(q.get("em")) : "",
   };
 }
 
@@ -196,6 +226,14 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
     q: s.q || undefined,
     vista: s.list ? "lista" : undefined,
     tudo: s.workAll ? "1" : undefined,
+    local: s.local ? String(s.local) : undefined,
+    fora: s.out.join(",") || undefined,
+    cores: s.colors.map((c) => c.replace(/~/g, " ")).join("~") || undefined,
+    analise: s.analysis || undefined,
+    pergunta: s.ask || undefined,
+    sessao: s.session || undefined,
+    simular: s.sim ? `${s.sim.op}:${s.sim.id}` : undefined,
+    em: s.date || undefined,
     // chaves antigas (tela anterior e leitor do viewer)
     focus: undefined,
     perfil: undefined,
@@ -222,6 +260,8 @@ export function viewQuery(s: GraphState, valid: { item: (id: string) => boolean;
   if (!valid.canvas(next.trail)) next.trail = "";
   next.collapsedHubs = next.collapsedHubs.filter(valid.item);
   next.expandedHubs = next.expandedHubs.filter(valid.item);
+  next.out = next.out.filter(valid.item);
+  if (next.sim && !valid.item(next.sim.id)) next.sim = null;
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(stateParams(next))) if (v !== undefined && v !== "") q.set(k, v);
   return q.toString();
@@ -248,7 +288,14 @@ function clone(s: GraphState): GraphState {
     expandedHubs: [...s.expandedHubs],
     relImpact: s.relImpact ? [...s.relImpact] : null,
     layers: [...s.layers],
+    out: [...s.out],
+    colors: [...s.colors],
   };
+}
+
+/** Desliga as análises (a pergunta, o rastro, a simulação e a data) sem mexer em filtros nem no que saiu do mapa. */
+export function clearAnalyses(s: GraphState) {
+  Object.assign(s, { analysis: "", ask: "", session: "", sim: null, date: "", local: 0 } satisfies Partial<GraphState>);
 }
 
 /** Muda o estado a partir do que está na URL agora (sem closures velhas). `push` cria entrada no histórico. */
@@ -261,6 +308,8 @@ export function updateState(change: (s: GraphState) => void, opts: { push?: bool
 
 /** Estado padrão dos filtros (Limpar filtros). */
 export function clearFilters(s: GraphState) {
+  s.out = [];
+  s.local = 0;
   s.filters = { ...s.filters, status: DEFAULT_STATUS.slice(), types: [], rel: [], tags: [], repos: [], domains: [], levelMin: 0, levelMax: 5, prox: 0, due: null, limit: LIMIT_DEFAULT, band: "" };
 }
 

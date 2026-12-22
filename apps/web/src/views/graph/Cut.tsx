@@ -36,6 +36,9 @@ export function useActiveFilters(): ActiveFilter[] {
   if (f.prox > 0) chips.push({ key: "prox", label: T.graph.chip(T.graph.proximity, `≥ ${f.prox.toLocaleString("pt-BR")}`), remove: () => actions.setFilters({ prox: 0 }) });
   if (f.due !== null) chips.push({ key: "vence", label: T.graph.chip(T.graph.due, `${fmt(f.due)} ${T.graph.dueDays}`), remove: () => actions.setFilters({ due: null }) });
   if (f.limit !== LIMIT_DEFAULT) chips.push({ key: "limite", label: T.graph.chip(T.graph.limit, fmt(f.limit)), remove: () => actions.setFilters({ limit: LIMIT_DEFAULT }) });
+  for (const id of state.out) {
+    if (idx.nodes.has(id)) chips.push({ key: `fora:${id}`, label: T.graph.chip(T.graph.offMap, idx.nodes.get(id)!.title), remove: () => actions.setOut(state.out.filter((x) => x !== id)) });
+  }
   if (lensActive(f.lens) && f.band) {
     const band = lensBands(idx, f.lens).find((b) => b.id === f.band);
     chips.push({ key: "faixa", label: T.graph.chip(T.graph.lenses[f.lens][0], band?.label ?? f.band), remove: () => actions.setFilters({ band: "" }) });

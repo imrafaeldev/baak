@@ -18,7 +18,10 @@ import { currentRoute, href, navigate, setParams, useRoute } from "../router";
 import { useTheme } from "../theme";
 import { useWorkFocus } from "../workScope";
 import { buildCommands, type CommandContext, isEditable } from "./graph/commands";
-import { type ChangeMark, type ChangesInfo, createStore, GraphContext, type GraphCtx, type ScreenActions, type SearchInfo } from "./graph/context";
+import { key as scopeOf } from "../snapshots";
+import { ask, asksUsage } from "./graph/ask";
+import type { Bridge } from "./graph/bridges";
+import { type AnalysisInfo, type ChangeMark, type ChangesInfo, createStore, GraphContext, type GraphCtx, type ScreenActions, type SearchInfo } from "./graph/context";
 import { GraphEngine, type HoverInfo } from "./graph/engine";
 import {
   buildIndex,
@@ -26,13 +29,17 @@ import {
   computeVisible,
   facets as computeFacets,
   findPath,
+  giants as findGiants,
   type GraphIndex,
   hiddenReason,
+  neighborhood,
+  withUsage,
   impact as computeImpact,
   type IdResolver,
   passes,
 } from "./graph/model";
 import {
+  clearAnalyses,
   clearFilters,
   DEFAULT_PANELS,
   type EdgeStyle,
@@ -67,6 +74,10 @@ export const normalize = (s: string) =>
     .toLowerCase();
 
 const NO_CANVASES: CanvasIndexEntry[] = [];
+/** janela do uso pelos agentes, na lente e no rastro */
+const USAGE_DAYS = 30;
+/** nós que uma análise pode trazer de uma vez para o mapa */
+const FOUND_MAX = 300;
 const NO_MAP: Record<string, string> = {};
 
 export function GraphView({ project }: { project: string }) {
@@ -223,10 +234,14 @@ function GraphScreen({
     };
   }, [graph, idMap]);
 
-  const idx = useMemo<GraphIndex>(() => buildIndex(graph, schema, canvases, resolve), [graph, schema, canvases, resolve]);
   const queryKey = route.query.toString();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const state = useMemo<GraphState>(() => parseState(route.query, resolve), [queryKey, resolve]);
+  // a telemetria dos agentes só é lida quando algo na tela depende dela
+  const wantsUsage = state.filters.lens === "uso" || state.analysis === "rastro" || asksUsage([state.ask, ...state.colors].join(" "));
+  const usage = useQuery(wantsUsage ? ["usage", project, USAGE_DAYS] : null, () => api.usage(project, USAGE_DAYS));
+  const base = useMemo<GraphIndex>(() => buildIndex(graph, schema, canvases, resolve), [graph, schema, canvases, resolve]);
+  const idx = useMemo(() => withUsage(base, usage.data), [base, usage.data]);
 
   // links antigos (ids legados, `focus=`, chaves da tela anterior) viram o endereço atual, uma vez
   useEffect(() => {
@@ -308,6 +323,40 @@ function GraphScreen({
     [trailDoc.data],
   );
 
+  // análises do mapa (Analyses.tsx): cada uma responde com um conjunto de nós, que entra na visão e fica aceso
+  const session = useQuery(state.session ? ["usageSession", project, state.session] : null, () => api.usageSession(project, state.session));
+  const sim = useQuery(state.sim ? ["whatIf", project, state.sim.op, state.sim.id, graph.revision] : null, () => api.whatIf(project, state.sim!.id, state.sim!.op));
+  const answer = useMemo(() => (state.ask ? ask(idx, state.ask) : null), [idx, state.ask]);
+  const [bridge, setBridge] = useState<Bridge | null>(null);
+  const trace = useMemo(() => {
+    const read = new Set<string>();
+    const wrote = new Set<string>();
+    const add = (to: Set<string>, raw: string) => {
+      const id = resolve(raw);
+      // de uma relação escrita, acendem as duas pontas
+      for (const end of idx.nodes.has(id) ? [id] : id.split("|")) if (idx.nodes.has(end)) to.add(end);
+    };
+    for (const id of session.data?.read ?? []) add(read, id);
+    for (const w of session.data?.wrote ?? []) add(wrote, w.id);
+    return { read, wrote };
+  }, [session.data, idx, resolve]);
+  const found = useMemo<{ ids: string[]; root?: string } | null>(() => {
+    if (state.sim) return { ids: [...new Set([state.sim.id, ...(sim.data?.consumidores ?? []).map((c) => resolve(c.id))])].filter((id) => idx.nodes.has(id)), root: state.sim.id };
+    if (state.session) return { ids: [...new Set([...trace.wrote, ...trace.read])] };
+    if (answer?.ids.length) return { ids: answer.ids };
+    if (bridge) return { ids: [...bridge.a.members, ...bridge.b.members].filter((id) => idx.nodes.has(id)) };
+    return null;
+  }, [state.sim, state.session, sim.data, trace, answer, bridge, idx, resolve]);
+
+  // grafo local: em volta da seleção; escolher uma relação dentro dele não troca o centro
+  const lastRoot = useRef("");
+  const hops = state.mode === "foco" ? state.local || (state.layout === "bussola" ? 1 : 0) : 0;
+  const selEdge = idx.edges.get(state.sel);
+  const root = !hops ? "" : idx.nodes.has(state.sel) ? state.sel : selEdge ? ([selEdge.from, selEdge.to].includes(lastRoot.current) ? lastRoot.current : selEdge.from) : "";
+  lastRoot.current = root;
+  const local = useMemo(() => (root ? { root, hops } : null), [root, hops]);
+  const giants = useMemo(() => findGiants(idx), [idx]);
+
   // nós forçados à visão: seleção (e vizinhos, se filtrada), resultado do modo, canvas aberto, passo da trilha
   const incoming=route.query.get("recorte");
   const initial=useMemo(()=>{
@@ -340,23 +389,30 @@ function GraphScreen({
     if (pathResult) for (const id of pathResult.nodes) out.add(id);
     if ((state.mode === "caminho" || state.mode === "impacto") && idx.nodes.has(state.from)) out.add(state.from);
     if (openCanvasEntry) for (const id of canvasNodes(openCanvasEntry)) if (idx.nodes.has(id)) out.add(id);
+    if (!local) for (const id of found?.ids.slice(0, FOUND_MAX) ?? []) out.add(id);
     return out;
-  }, [idx, expanded, state.sel, state.filters, state.mode, state.from, impactResult, pathResult, openCanvasEntry, canvasNodes]);
+  }, [idx, expanded, state.sel, state.filters, state.mode, state.from, impactResult, pathResult, openCanvasEntry, canvasNodes, found, local]);
   const forcedRef = useRef(forced);
   if (!sameSet(forcedRef.current, forced)) forcedRef.current = forced;
   const stableForced = forcedRef.current;
 
   const filtersKey = JSON.stringify(state.filters);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const vis = useMemo(() => computeVisible(idx, state.filters, stableForced), [idx, filtersKey, stableForced]);
+  const within = useMemo(() => (local ? neighborhood(idx, local.root, local.hops, state.filters, new Set(giants)) : null), [idx, local, filtersKey, giants]);
+  const outKey = state.out.join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const vis = useMemo(() => computeVisible(idx, state.filters, stableForced, { out: new Set(state.out), within }), [idx, filtersKey, stableForced, outKey, within]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const counts = useMemo(() => computeFacets(idx, state.filters), [idx, filtersKey]);
   const protect = useMemo(() => new Set([...stableForced, state.sel].filter(Boolean)), [stableForced, state.sel]);
+  // a bússola já diz o lado de cada vizinho: agrupar por cima dela misturaria as duas leituras
+  const group = local && state.layout === "bussola" ? "nenhum" : state.group;
   const view = useMemo(
     () =>
       buildView(idx, vis, {
         sel: state.sel,
-        group: state.group,
+        local: local ?? undefined,
+        group,
         collapsedGroups: state.collapsedGroups,
         hub: state.hub,
         collapsedHubs: state.collapsedHubs,
@@ -364,9 +420,23 @@ function GraphScreen({
         protect,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [idx, vis, state.group, state.collapsedGroups.join(","), state.hub, state.collapsedHubs.join(","), state.expandedHubs.join(","), protect],
+    [idx, vis, group, local, state.collapsedGroups.join(","), state.hub, state.collapsedHubs.join(","), state.expandedHubs.join(","), protect],
   );
   const forcedOutside = useMemo(() => new Set([...stableForced].filter((id) => !passes(idx, idx.nodes.get(id)!, state.filters))), [idx, stableForced, state.filters]);
+
+  // cores por busca: a primeira que casa pinta o nó
+  const colorsKey = state.colors.join("~");
+  const colors = useMemo(() => {
+    const paint = new Map<string, string>();
+    const list = state.colors.map((term, i) => {
+      const token = `--dom-${i + 1}`;
+      const { ids } = ask(idx, term);
+      for (const id of ids) if (!paint.has(id)) paint.set(id, token);
+      return { term, token, count: ids.length };
+    });
+    return { list, paint: list.length ? paint : null };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx, colorsKey]);
 
   // ---------------------------------------------------------------- busca do cabeçalho (rota de busca do servidor)
 
@@ -394,6 +464,7 @@ function GraphScreen({
     hold: (_id: string) => {},
     hover: (_h: HoverInfo | null) => {},
     pinned: (_id: string) => {},
+    settled: (_densest: boolean) => {},
   });
   useEffect(() => {
     const e = new GraphEngine(
@@ -404,12 +475,26 @@ function GraphScreen({
         hold: (id) => handlers.current.hold(id),
         hover: (h) => handlers.current.hover(h),
         pinned: (id) => handlers.current.pinned(id),
+        settled: (region) => handlers.current.settled(region),
       },
-      { edgeStyle: edgeStyleOf(readPref("tracado", "automatico")), reducedMotion: readPref("movimento-reduzido", prefersReducedMotion()), mobile: isMobile() },
+      {
+        edgeStyle: edgeStyleOf(readPref("tracado", "automatico")),
+        reducedMotion: readPref("movimento-reduzido", prefersReducedMotion()),
+        mobile: isMobile(),
+        scope: scopeOf(project),
+      },
       totalNodes.current,
     );
     setEngine(e);
-    return () => e.destroy();
+    // fechar a aba logo depois de arrumar o mapa não perde o arranjo
+    const leave = () => e.saveNow();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      e.destroy();
+    };
+    // a tela é remontada quando o projeto muda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     engine?.setOptions({ edgeStyle, reducedMotion, mobile });
@@ -439,10 +524,10 @@ function GraphScreen({
     }
     const force = relayoutToken !== lastRelayout.current;
     lastRelayout.current = relayoutToken;
-    const r = engine.render(idx, view, state, force, true);
+    const r = engine.render(idx, view, { ...state, group }, { force, complete: graph.nextOffset === null, paint: colors.paint });
     if (r.densest) setDensest(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, idx, view, theme, relayoutToken, state.layout, state.rep, state.repInter, state.color, state.filters.lens, state.group]);
+  }, [engine, idx, view, theme, relayoutToken, state.layout, state.rep, state.repInter, state.color, state.filters.lens, group, colors.paint]);
 
   // classes de estado (seleção, vizinhança, modo, busca, canvas, mudanças)
   const canvasIds = useMemo(() => new Set(openCanvasEntry ? canvasNodes(openCanvasEntry) : []), [openCanvasEntry, canvasNodes]);
@@ -485,6 +570,9 @@ function GraphScreen({
       "mud-fora": new Set(),
       "trabalho-no": new Set(workIds ?? []),
       "consulta-no": new Set(queryIds),
+      "rastro-lido": new Set(),
+      "rastro-escrito": new Set(),
+      "ponte-no": new Set(),
     };
     if (changes?.marks.size) {
       const marked = view.ids.filter((id) => changes.marks.has(id));
@@ -521,6 +609,19 @@ function GraphScreen({
         if (s.reverse) cls.contramao.add(s.edge.id);
         keep.add(s.edge.id);
       }
+    } else if (found) {
+      // a resposta da análise fica acesa; escolher um item dela não apaga os outros
+      keep = new Set(found.ids);
+      for (const e of view.edges) if (keep.has(e.source) && keep.has(e.target)) keep.add(e.id);
+      if (state.sim) {
+        for (const c of sim.data?.consumidores ?? []) cls[c.grau === "direto" ? "impacto-direto" : "impacto-transitivo"].add(resolve(c.id));
+        cls["ponte-no"].add(state.sim.id);
+      } else if (state.session) {
+        cls["rastro-lido"] = trace.read;
+        cls["rastro-escrito"] = trace.wrote;
+      } else if (answer?.ids.length) cls["consulta-no"] = new Set([...queryIds, ...answer.ids]);
+      else if (bridge) cls["ponte-no"] = new Set([bridge.pair.from, bridge.pair.to]);
+      if (state.sel) for (const id of [state.sel, idx.edges.get(state.sel)?.from, idx.edges.get(state.sel)?.to]) if (id) keep.add(id);
     } else if (state.sel && engine.has(state.sel)) {
       const group = view.groups.get(state.sel);
       if (idx.nodes.has(state.sel) || group) {
@@ -549,7 +650,25 @@ function GraphScreen({
     engine.applyClasses(cls, keep, state.sel);
     if (pathResult?.kind) engine.pulsePath(pathResult.steps.map((s) => s.edge.id));
     else engine.pulsePath([]);
-  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds, queryIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, view, state.sel, impactResult, pathResult, searchIds, canvasIds, forcedOutside, changes, idx, workIds, queryIds, found, colors.paint, state.color]);
+  // o par sugerido aparece tracejado: ainda não é relação
+  useEffect(() => {
+    engine?.showBridges(bridge ? [bridge.pair] : []);
+  }, [engine, bridge]);
+  // painel ou barra do tempo cobre parte do palco: o mapa volta a caber no que sobrou
+  const covering = state.list ? "" : state.analysis || (state.date && "tempo");
+  useEffect(() => engine?.refit(), [engine, covering]);
+  // cada resposta nova enquadra o que ela acendeu
+  const framed = useRef<unknown>(null);
+  useEffect(() => {
+    if (!engine || !found || found === framed.current || graph.nextOffset !== null) return;
+    const shown = found.ids.filter((id) => engine.has(id));
+    if (!shown.length) return;
+    framed.current = found;
+    if (!state.sel || !shown.includes(state.sel)) engine.goTo(shown, { fit: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, found, view]);
 
   // câmera depois da seleção (centralizar e pulso do foco), pedida pela ação que selecionou
   // links com `sel=` abrem já com a câmera no nó
@@ -563,8 +682,7 @@ function GraphScreen({
     if(returnCamera.current){
       if(progress||resolvingIds)return;
       pending.current=null;
-      engine.cy.stop(true,false);
-      engine.cy.viewport(returnCamera.current);
+      engine.setCamera(returnCamera.current);
       returnCamera.current=undefined;
       return;
     }
@@ -572,7 +690,8 @@ function GraphScreen({
     if (p.center && state.sel && !engine.has(state.sel) && (progress || resolvingIds)) return;
     pending.current = null;
     if (p.fit?.length) engine.goTo(p.fit, { fit: true });
-    else if (state.sel && p.center) engine.goTo([state.sel], { zoomMin: 1.1 });
+    // no grafo local a vizinhança inteira já está enquadrada
+    else if (state.sel && p.center && !local) engine.goTo([state.sel], { zoomMin: 1.1 });
     if (state.sel && p.pulse && state.mode === "foco") engine.pulseFocus(state.sel);
   });
 
@@ -666,7 +785,7 @@ function GraphScreen({
       setParams(stateParams(parseState(new URLSearchParams(p.query), resolve)), { push: true });
       if (p.zoom && p.pan) {
         const { zoom, pan } = p;
-        requestAnimationFrame(() => requestAnimationFrame(() => engine?.cy.viewport({ zoom, pan })));
+        requestAnimationFrame(() => requestAnimationFrame(() => engine?.setCamera({ zoom, pan })));
       }
       announce(T.graph.viewRestored);
       return true;
@@ -830,7 +949,9 @@ function GraphScreen({
           s.to = "";
           s.relImpact = null;
           s.q = "";
+          clearAnalyses(s);
         });
+        setBridge(null);
         requestAnimationFrame(() => engine?.fitAll());
       },
       relayout: () => setRelayoutToken((t) => t + 1),
@@ -1006,6 +1127,68 @@ function GraphScreen({
       setReducedMotion,
       setMinimap,
       openNodeMenu: (id) => setMenuFor(id),
+      openAnalysis: (id) => {
+        a.setAnalysis(id);
+        const sel = parseState(currentRoute().query, resolve).sel;
+        if (id === "ese" && isNode(sel)) a.simulate(sel, "remover");
+        if (mobile) closeSheet({ keepFocus: true });
+      },
+      setAnalysis: (id) => {
+        setBridge(null);
+        updateState(
+          (s) => {
+            // o recorte em volta da seleção e a data não são resposta de painel nenhum: ficam até a pessoa tirar
+            const { local: hops, date } = s;
+            clearAnalyses(s);
+            Object.assign(s, { analysis: id, local: hops, date });
+          },
+          { push: !!id },
+        );
+      },
+      ask: (question) => {
+        setBridge(null);
+        updateState(
+          (s) => {
+            Object.assign(s, { analysis: "pergunta", ask: question.trim(), session: "", sim: null, sel: "", mode: "foco" });
+          },
+          { push: true },
+        );
+        if (mobile) closeSheet({ keepFocus: true });
+      },
+      showSession: (id) =>
+        updateState(
+          (s) => {
+            Object.assign(s, { analysis: "rastro", session: id, ask: "", sim: null, sel: "", mode: "foco" });
+          },
+          { push: true },
+        ),
+      simulate: (id, op) =>
+        updateState(
+          (s) => {
+            Object.assign(s, { analysis: "ese", sim: { op, id }, ask: "", session: "", mode: "foco" });
+          },
+          { push: true },
+        ),
+      setColors: (terms) =>
+        updateState((s) => {
+          s.colors = terms;
+        }),
+      setDate: (day) =>
+        updateState((s) => {
+          s.date = day;
+        }),
+      setLocal: (hops) => {
+        updateState((s) => {
+          s.local = hops;
+          if (hops && s.mode !== "foco") s.mode = "foco";
+          if (!hops && s.layout === "bussola") s.layout = "forcas";
+        });
+      },
+      setOut: (ids) =>
+        updateState((s) => {
+          s.out = ids;
+          if (ids.includes(s.sel)) s.sel = "";
+        }),
     };
     // eventos do diário: foca o nó (ou a relação) ou abre o canvas
     a.goToEvent = (nature, id) => {
@@ -1134,6 +1317,9 @@ function GraphScreen({
       setMenuFor(id);
     },
     hover: (h) => hoverStore.set(h),
+    settled: (region) => {
+      if (region) setDensest(true);
+    },
     pinned: () => {
       announce(T.graph.pinned);
       setHistVersion((v) => v + 1);
@@ -1194,7 +1380,20 @@ function GraphScreen({
 
   // ---------------------------------------------------------------- composição
 
+  const analysis: AnalysisInfo = {
+    answer,
+    usage,
+    session,
+    sim,
+    bridge,
+    setBridge,
+    giants,
+    local,
+    colors: colors.list,
+    beyond: local ? 0 : Math.max(0, (found?.ids.length ?? 0) - FOUND_MAX),
+  };
   const ctx: GraphCtx = {
+    analysis,
     partial: graph.nextOffset !== null,
     basket:{picked,setPicked,expanded,setExpanded},
     project,

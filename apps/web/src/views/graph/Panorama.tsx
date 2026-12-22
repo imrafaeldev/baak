@@ -1,12 +1,15 @@
 // De longe, o mapa fala por comunidades: uma silhueta e um nome legível por grupo, no lugar de pontos sem rótulo. De
 // perto, os nomes dos nós assumem. O índice ao lado de Mapa | Lista traz o mesmo conteúdo em texto, com o que levar ao
 // recorte. As comunidades são calculadas na hora e nunca viram relação.
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { askAI } from "../../components/CanvasAI";
 import { announce } from "../../components/ui";
+import { ago, fmt, statusLabel, typeLabel } from "../../i18n";
 import { browserLocale } from "../../i18n/locale";
 import { useGraph } from "./context";
+import { digest } from "./digest";
 import { domainToken } from "./engine";
-import { shortLabel } from "./model";
+import { shortLabel, STATUSES } from "./model";
 import { type Community, farness, panorama } from "./panorama";
 import { usePref } from "./state";
 
@@ -199,6 +202,67 @@ function Name({ c }: { c: Community }) {
   );
 }
 
+/** Do que a comunidade trata, contado na hora em que se abre; a explicação em texto é pedida à parte. */
+function Digest({ c, onSelect }: { c: Community; onSelect: () => void }) {
+  const { idx, view, project, actions } = useGraph();
+  const [open, toggle] = useState(false);
+  const d = useMemo(() => (open ? digest(idx, c.members, view.ids) : null), [open, idx, c, view.ids]);
+  return (
+    <details className="pano-resumo" onToggle={(e) => toggle(e.currentTarget.open)}>
+      <summary aria-label={t("Resumo de ", "Summary of ") + c.title}>{t("Resumo", "Summary")}</summary>
+      {d && (
+        <>
+          <p>{d.types.slice(0, 5).map(([type, n]) => `${fmt(n)} ${typeLabel(type)}`).join(" · ")}</p>
+          <p>{STATUSES.flatMap((s) => (d.status[s] ? [`${fmt(d.status[s]!)} ${statusLabel(s)}`] : [])).join(" · ")}</p>
+          {d.terms.length > 0 && (
+            <p>
+              {t("Fala de: ", "About: ")}
+              {d.terms.join(", ")}
+            </p>
+          )}
+          {d.decisions.length > 0 && (
+            <p>
+              {t("Decisões: ", "Decisions: ")}
+              {d.decisions.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      onSelect();
+                      actions.selectId(id, { center: true });
+                    }}
+                  >
+                    {idx.nodes.get(id)?.title}
+                  </button>
+                </span>
+              ))}
+            </p>
+          )}
+          <p>
+            {t(`${fmt(d.sources)} de ${fmt(c.members.length)} têm fonte`, `${fmt(d.sources)} of ${fmt(c.members.length)} have a source`)}
+            {d.updatedAt && t(` · última mudança ${ago(d.updatedAt)}`, ` · last change ${ago(d.updatedAt)}`)}
+          </p>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              onSelect();
+              // o pedido leva no máximo 50 objetos: os mais ligados falam pelo grupo
+              const selection = [...c.members].sort((a, b) => (idx.degree.get(b) ?? 0) - (idx.degree.get(a) ?? 0) || (a < b ? -1 : 1)).slice(0, 50);
+              askAI({ project, selection, intent: "answer", initialRequest: t(`Do que trata o grupo “${c.title}”, como as partes se ligam e o que nele precisa de revisão?`, `What is the “${c.title}” group about, how do its parts connect and what in it needs review?`) });
+            }}
+          >
+            <span aria-hidden="true">✧ </span>
+            {t("Explicar com IA", "Explain with AI")}
+          </button>
+        </>
+      )}
+    </details>
+  );
+}
+
 /** O panorama em texto: comunidades, com quem se ligam, e os objetos soltos. */
 export function PanoramaIndex({ pano }: { pano: Panorama }) {
   const { actions, basket, idx, partial, state } = useGraph();
@@ -259,6 +323,7 @@ export function PanoramaIndex({ pano }: { pano: Panorama }) {
               <button type="button" aria-label={t("Levar ao recorte: ", "Add to selection: ") + c.title} onClick={() => take(c.members)}>
                 + {t("Recorte", "Selection")}
               </button>
+              <Digest c={c} onSelect={close} />
             </li>
           ))}
         </ul>

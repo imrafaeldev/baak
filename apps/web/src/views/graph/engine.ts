@@ -1,8 +1,9 @@
 // Motor do grafo: UMA instância do cytoscape por montagem da tela, sincronizada por diferença (render.js do viewer).
 // - `render(view, …)` adiciona, remove e atualiza só o que mudou (assinatura por elemento), dentro de `cy.batch`;
 //   filtros, lentes e agrupamentos nunca recriam a instância.
-// - Layout determinístico (cose com Math.random trocado por um gerador semeado, anéis de hubs, empacotamento de grupos,
-//   por domínio), cache de posições por chave (agrupamento|layout|repulsão) e posicionamento incremental em espiral.
+// - Layout determinístico: forças (forces.ts, no worker quando o grafo é grande), empacotamento de grupos, por domínio e
+//   bússola. As posições e os nós fixados ficam guardados por chave (agrupamento|layout|repulsão) neste navegador
+//   (positions.ts); nó novo entra em espiral perto dos vizinhos e só ele se acomoda.
 // - Classes de estado por diferença (`applyClasses`), rótulos inteligentes com grade de colisão, ícones por tipo,
 //   pulso, câmera, nó mais próximo (toque tolerante) e vizinho na direção (setas).
 // Eventos do cytoscape não passam pelo React: o motor chama os `handlers`, e quem desenha por quadro (minimapa, fundo,
@@ -11,6 +12,9 @@ import cytoscape, { type Core, type EdgeSingular, type NodeSingular } from "cyto
 import { iconPaths, typeIcon } from "../../components/Icon";
 import { relationLabel } from "../../i18n";
 import { cssToken, TYPE_SHAPE } from "../../theme";
+import { compass } from "./compass";
+import { type ForceInput, settle, start } from "./forces";
+import type { LayoutFrame, LayoutJob } from "./layout.worker";
 import {
   bandOf,
   categoryOf,
@@ -27,6 +31,7 @@ import {
   shortLabel,
   typeToken,
 } from "./model";
+import { loadLayout, saveLayout } from "./positions";
 import type { EdgeStyle, GraphState } from "./state";
 
 // coleção genérica (nós, arestas ou os dois): os tipos do cytoscape não aceitam NodeCollection onde pedem Collection
@@ -36,7 +41,12 @@ type Collection = cytoscape.Collection<any, any>;
 const restyle = (eles: unknown) => (eles as { updateStyle: () => void }).updateStyle();
 
 export const MANY = 800;
-const SPACE = 64;
+/** até aqui o layout cabe num quadro da tela; acima, vai para o worker */
+const SYNC = 160;
+/** espera antes de esmaecer o resto em volta do nó sob o cursor */
+const HOVER_FADE = 90;
+/** Zoom máximo de um enquadramento: de mais perto, poucos nós viram um cartaz. */
+const FIT_ZOOM = 1.6;
 const MOBILE_LEGIBLE_ZOOM = 0.6;
 const TOUCH_RADIUS = 24;
 
@@ -49,17 +59,6 @@ export function hash32(s: string): number {
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
-}
-
-function prng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function hex(c: string): [number, number, number] | null {
@@ -159,12 +158,25 @@ export interface EngineHandlers {
   hold: (id: string) => void;
   hover: (info: HoverInfo | null) => void;
   pinned: (id: string) => void;
+  /** o mapa acabou de se acomodar; `densest`: no celular, a câmera foi para a região mais conectada */
+  settled: (densest: boolean) => void;
 }
 
 export interface EngineOptions {
   edgeStyle: EdgeStyle;
   reducedMotion: boolean;
   mobile: boolean;
+  /** onde guardar as posições (conta e projeto); vazio não guarda */
+  scope: string;
+}
+
+export interface RenderOptions {
+  /** refaz o layout do zero e solta os nós fixados */
+  force?: boolean;
+  /** o grafo inteiro já chegou: o mapa salvo pode esquecer nós que não existem mais */
+  complete?: boolean;
+  /** cor dos nós que casam com as buscas coloridas (id → token) */
+  paint?: Map<string, string> | null;
 }
 
 export interface RenderResult {
@@ -199,7 +211,22 @@ export class GraphEngine {
   private key: string | null = null;
   private fitted = new Set<string>();
   private hierRoot: string | null = null;
-  readonly pinnedIds = new Set<string>();
+  private pinsByKey = new Map<string, Set<string>>();
+  pinnedIds = new Set<string>();
+  private paint: Map<string, string> | null = null;
+  private complete = false;
+  /** a câmera acompanha o mapa inteiro até alguém mexer nela */
+  private following = true;
+  private worker: Worker | null = null;
+  private settlingNow: { job: number; ids: string[]; key: string; first: boolean; quiet: boolean; movable: Set<string> | null; view: GraphView; state: GraphState } | null = null;
+  private job = 0;
+  private absent = new Set<string>();
+  private recent = new Set<string>();
+  private saveTimer = 0;
+  private fadeTimer = 0;
+  private shape: Pick<GraphState, "layout" | "group"> | null = null;
+  private grabbed: Pos | null = null;
+  private pull: { id: string; from: Pos; follow: { n: NodeSingular; from: Pos; weight: number }[]; frame: number; free: boolean } | null = null;
   private recreated = 0;
   private icons = new Map<string, string>();
   private fills = new Map<string, string>();
@@ -274,12 +301,16 @@ export class GraphEngine {
         return;
       }
       n.addClass("hover");
-      if (cy.nodes().length <= MANY) n.connectedEdges().addClass("hover-aresta");
+      if (cy.nodes().length <= MANY) {
+        n.connectedEdges().addClass("hover-aresta");
+        this.fadeAround(n);
+      }
       this.scheduleHover("node", n);
     });
     cy.on("mouseout", "node", (e) => {
       (e.target as NodeSingular).removeClass("hover hover-grupo");
       cy.edges(".hover-aresta").removeClass("hover-aresta");
+      this.fadeAround(null);
       this.clearHover();
     });
     cy.on("mouseover", "edge", (e) => {
@@ -297,12 +328,30 @@ export class GraphEngine {
       this.clearHover();
     });
     container.addEventListener("wheel", () => cy.stop(), { passive: true, capture: true });
+    cy.on("dragpan scrollzoom pinchzoom", () => {
+      this.following = false;
+    });
+    cy.on("grab", "node", (e) => {
+      this.grabbed = { ...(e.target as NodeSingular).position() };
+    });
+    cy.on("drag", "node", (e) => {
+      if (this.grabbed) this.startPull(e.target as NodeSingular, this.grabbed);
+      this.grabbed = null;
+      this.pullNeighbors();
+    });
+    cy.on("free", "node", () => {
+      this.grabbed = null;
+      if (this.pull) this.pull.free = true;
+      this.pullNeighbors();
+    });
     cy.on("dragfree", "node", (e) => {
       const n = e.target as NodeSingular;
       if (n.isParent()) return;
       this.positions.set(n.id(), { ...n.position() });
       this.pinnedIds.add(n.id());
+      this.following = false;
       if (this.curved()) restyle(n.connectedEdges());
+      this.scheduleSave();
       this.handlers.pinned(n.id());
     });
     cy.on("viewport", () => this.viewportChanged());
@@ -321,6 +370,77 @@ export class GraphEngine {
   private clearHover() {
     clearTimeout(this.hoverTimer);
     this.handlers.hover(null);
+  }
+
+  /** Com o cursor num nó, o resto recua e a vizinhança fica; numa seleção ou análise, o destaque dela manda. */
+  private fadeAround(n: NodeSingular | null) {
+    clearTimeout(this.fadeTimer);
+    const cy = this.cy;
+    this.fadeTimer = window.setTimeout(
+      () => {
+        if (cy.destroyed()) return;
+        const busy = !n || n.removed() || this.pull || cy.elements(".esmaecido").length > 0;
+        const out = busy ? cy.collection() : cy.elements().not(n.closedNeighborhood()).filter((e) => !(e.isNode() && (e as NodeSingular).isParent()));
+        cy.batch(() => {
+          cy.elements(".hover-fora").not(out).removeClass("hover-fora");
+          out.not(".hover-fora").addClass("hover-fora");
+        });
+      },
+      n ? HOVER_FADE : 40,
+    );
+  }
+
+  // -------------------------------------------------------------- arrastar com elasticidade
+
+  /** Os vizinhos seguem o nó arrastado: a folha vai quase junto; quem tem muitas outras ligações fica no lugar. */
+  private startPull(n: NodeSingular, from: Pos) {
+    this.fadeAround(null);
+    if (n.isParent()) return;
+    this.stopSettling();
+    cancelAnimationFrame(this.pull?.frame ?? 0);
+    this.pull = null;
+    if (this.opts.reducedMotion || !this.free || this.cy.nodes().length > MANY) return;
+    const follow = n
+      .neighborhood("node:childless")
+      .filter((v) => !this.pinnedIds.has(v.id()))
+      .map((v) => ({ n: v as NodeSingular, from: { ...(v as NodeSingular).position() }, weight: 0.9 / Math.sqrt((v as NodeSingular).degree(false)) }))
+      .filter((v) => v.weight >= 0.25);
+    this.pull = { id: n.id(), from, follow, frame: 0, free: false };
+  }
+
+  private pullNeighbors() {
+    const pull = this.pull;
+    if (!pull || pull.frame) return;
+    const step = () => {
+      pull.frame = 0;
+      const n = this.cy.getElementById(pull.id) as unknown as NodeSingular;
+      if (this.pull !== pull || !n.length) return;
+      const at = n.position();
+      let far = 0;
+      this.cy.batch(() => {
+        for (const v of pull.follow) {
+          if (v.n.removed()) continue;
+          const p = v.n.position();
+          const dx = v.from.x + (at.x - pull.from.x) * v.weight - p.x;
+          const dy = v.from.y + (at.y - pull.from.y) * v.weight - p.y;
+          far = Math.max(far, Math.abs(dx), Math.abs(dy));
+          v.n.position({ x: p.x + dx * 0.3, y: p.y + dy * 0.3 });
+        }
+      });
+      if (far > 0.5) {
+        pull.frame = requestAnimationFrame(step);
+        return;
+      }
+      if (!pull.free) return;
+      this.pull = null;
+      if (!far && !pull.follow.length) return;
+      const moved = new Set(pull.follow.filter((v) => !v.n.removed()).map((v) => v.n.id()));
+      this.removeOverlap(this.cy.nodes(":childless"), moved, 1);
+      for (const id of moved) this.positions.set(id, { ...(this.cy.getElementById(id) as unknown as NodeSingular).position() });
+      if (this.curved()) restyle(this.cy.edges());
+      this.scheduleSave();
+    };
+    pull.frame = requestAnimationFrame(step);
   }
 
   /** Avisa quem desenha por quadro (minimapa, fundo, barra flutuante); no máximo uma vez por quadro. */
@@ -513,7 +633,6 @@ export class GraphEngine {
           ...te,
         },
       },
-      { selector: "edge.temporaria", style: { opacity: 0, events: "no" } },
       // grafo-conhecimento/confianca#natureza-da-relacao: a sugestão de tipo é desenhada à parte, tracejada e rotulada
       {
         selector: "edge.sugestao",
@@ -527,6 +646,21 @@ export class GraphEngine {
           opacity: 0.9,
           label: "data(label)",
           "z-index": 11,
+          events: "no",
+        },
+      },
+      // ligação que ainda não existe: só um palpite, para a pessoa conferir (nunca parece relação gravada)
+      {
+        selector: "edge.ponte",
+        style: {
+          "line-style": "dashed",
+          "line-dash-pattern": [4, 6],
+          "line-color": T.violet,
+          "target-arrow-shape": "none",
+          "curve-style": "straight",
+          width: 2.5,
+          opacity: 1,
+          "z-index": 13,
           events: "no",
         },
       },
@@ -628,6 +762,22 @@ export class GraphEngine {
       { selector: "node.canvas-no.forcado", style: { "outline-style": "dotted" } },
       // foco no Trabalho ativo: um halo discreto, para não competir com a seleção nem com o canvas aberto
       { selector: "node.trabalho-no", style: { "underlay-color": T.violet, "underlay-opacity": 0.22, "underlay-padding": 7 } },
+      { selector: "node.rastro-lido", style: { "outline-width": 3, "outline-color": T.est.path, "outline-style": "solid", "outline-offset": 4, "outline-opacity": 1 } },
+      {
+        selector: "node.rastro-escrito",
+        style: {
+          "outline-width": 4,
+          "outline-color": T.est.canvas,
+          "outline-style": "double",
+          "outline-offset": 4,
+          "outline-opacity": 1,
+          "underlay-color": T.est.canvas,
+          "underlay-opacity": 0.3,
+          "underlay-padding": 9,
+        },
+      },
+      { selector: "node.ponte-no", style: { "underlay-color": T.violet, "underlay-opacity": 0.4, "underlay-padding": 10 } },
+      { selector: "node.recem", style: { "underlay-color": T.est.out, "underlay-opacity": 0.5, "underlay-padding": 10 } },
       { selector: "node.consulta-no", style: { "border-width": 3, "border-color": T.est.search, "underlay-color": T.est.search, "underlay-opacity": 0.25, "underlay-padding": 8 } },
       {
         selector: "node.risco-lente.forcado, node.risco-lente.canvas-no",
@@ -653,6 +803,9 @@ export class GraphEngine {
       { selector: "node.risco-lente:selected", style: { "underlay-color": "data(riskColor)", "underlay-opacity": 0.4, "underlay-padding": 11 } },
       { selector: ".esmaecido", style: { opacity: 0.18, "text-opacity": 0.18 } },
       { selector: "edge.esmaecido", style: { opacity: 0.06 } },
+      { selector: "node.hover-fora", style: { opacity: 0.22, "text-opacity": 0.22 } },
+      { selector: "edge.hover-fora", style: { opacity: 0.06 } },
+      { selector: ".ausente", style: { display: "none" } },
     ];
     return blocks as unknown as cytoscape.StylesheetJson;
   }
@@ -691,9 +844,11 @@ export class GraphEngine {
     const lens = lensActive(state.filters.lens) ? state.filters.lens : null;
     const band = lens ? bandOf(idx, n, lens) : null;
     const lensColor = band ? T.get(band.token) : "";
-    const accent = lensColor || T.get(typeToken(n.type));
-    const byDomain = !lens && state.color === "dominio";
-    const base = lensColor || (byDomain ? T.get(domainToken(idx.domains, domainOf(n))) : accent);
+    const painted = this.paint?.get(id);
+    // com buscas coloridas, o que não casa recua para o neutro; uma lente ligada continua valendo para ele
+    const accent = painted ? T.get(painted) : lensColor || T.get(this.paint ? "--texto-3" : typeToken(n.type));
+    const byDomain = !lens && !this.paint && state.color === "dominio";
+    const base = byDomain ? T.get(domainToken(idx.domains, domainOf(n))) : accent;
     const badge = h.badge === "expired" ? T.st.expired : h.badge ? T.st.suspect : "";
     const risk = band?.risk ? lensColor : "";
     const status = STATUS_CLASS[h.status];
@@ -702,8 +857,8 @@ export class GraphEngine {
       title: n.title,
       label: shortLabel(label) + (extra ? ` (+${extra})` : ""),
       shape: TYPE_SHAPE[n.type] ?? "ellipse",
-      fill: this.fill(base, byDomain || !!lens),
-      img: this.icon(n.type, accent, badge, idx.canvasesOf.has(id) ? T.est.canvas : "", risk),
+      fill: painted ? mix(T.sup2, base, 0.68) : this.fill(base, byDomain || !!lens),
+      img: this.icon(n.type, painted ? T.text : accent, badge, idx.canvasesOf.has(id) ? T.est.canvas : "", risk),
       border: T.st[h.status],
       borderWidth: 1.5 + (n.cycle.level ?? 0) * 1.3,
       size: 22 + Math.min(idx.degree.get(id) ?? 0, 24) * 1.2,
@@ -851,6 +1006,10 @@ export class GraphEngine {
       });
     });
     this.drawSuggestion();
+    if (this.absent.size) {
+      this.diffClass("ausente", this.absent);
+      this.diffClass("recem", this.recent);
+    }
   }
 
   // -------------------------------------------------------------- layout
@@ -924,114 +1083,6 @@ export class GraphEngine {
     });
   }
 
-  /** Folhas de hubs em anéis ao redor do hub, ordenadas por domínio, tipo e id. */
-  private hubRings(view: GraphView, movable?: Set<string>) {
-    const idx = this.idx!;
-    const order = new Map(idx.domains.map((d, i) => [d, i]));
-    const od = (x: string) => {
-      const d = idx.nodes.get(x)?.domain;
-      return d && order.has(d) ? order.get(d)! : 99;
-    };
-    for (const [hub, leaves] of view.hubLeaves) {
-      const h = this.cy.getElementById(hub);
-      if (!h.length) continue;
-      const c = (h as NodeSingular).position();
-      const sorted = leaves
-        .filter((x) => !movable || movable.has(x))
-        .sort((a, b) => {
-          const ta = idx.nodes.get(a)!.type;
-          const tb = idx.nodes.get(b)!.type;
-          return od(a) - od(b) || (ta < tb ? -1 : ta > tb ? 1 : a < b ? -1 : 1);
-        });
-      let i = 0;
-      let ring = 0;
-      while (i < sorted.length) {
-        const rr = 200 + ring * 90;
-        const cap = Math.max(6, Math.floor((2 * Math.PI * rr) / SPACE));
-        const q = Math.min(cap, sorted.length - i);
-        for (let k = 0; k < q; k++) {
-          const ang = (2 * Math.PI * k) / q + ring * 0.35;
-          const n = this.cy.getElementById(sorted[i + k]);
-          if (n.length && !this.pinnedIds.has(n.id())) (n as NodeSingular).position({ x: c.x + rr * Math.cos(ang), y: c.y + rr * Math.sin(ang) });
-        }
-        i += q;
-        ring++;
-      }
-    }
-  }
-
-  /** cose semeado: sementes por setor de domínio, arestas temporárias até o líder do domínio, Math.random determinístico. */
-  private seededCose(eles: Collection, box: { x1: number; y1: number; w: number; h: number } | null, seed: number, rep: number) {
-    const cy = this.cy;
-    const idx = this.idx!;
-    const rand = prng(seed);
-    const random = prng(seed ^ 0x9e3779b9);
-    const nodes = (eles.nodes(":childless").toArray() as NodeSingular[]).sort((a, b) => (a.id() < b.id() ? -1 : 1));
-    const slack = 1 + (rep - 1) * 0.45;
-    const side = (box ? Math.max(box.w, box.h) : Math.sqrt(nodes.length) * 200) * (!box ? slack : 1);
-    const ox = box ? box.x1 : -side / 2;
-    const oy = box ? box.y1 : -side / 2;
-    const order = new Map(idx.domains.map((d, i) => [d, i]));
-    const k = idx.domains.length + 1;
-    for (const n of nodes) {
-      const node = idx.nodes.get(n.id());
-      if (box || !node) {
-        n.position({ x: ox + rand() * side, y: oy + rand() * side });
-        continue;
-      }
-      const i = node.domain && order.has(node.domain) ? order.get(node.domain)! : k - 1;
-      const ang = (2 * Math.PI * i) / k;
-      n.position({ x: Math.cos(ang) * side * 0.32 + (rand() - 0.5) * side * 0.36, y: Math.sin(ang) * side * 0.32 + (rand() - 0.5) * side * 0.36 });
-    }
-    let temporary = cy.collection();
-    if (!box) {
-      const leader = new Map<string, string>();
-      for (const n of nodes) {
-        const node = idx.nodes.get(n.id());
-        if (!node?.domain) continue;
-        const l = leader.get(node.domain);
-        if (!l || (idx.degree.get(n.id()) ?? 0) > (idx.degree.get(l) ?? 0)) leader.set(node.domain, n.id());
-      }
-      const defs: cytoscape.ElementDefinition[] = [];
-      for (const n of nodes) {
-        const node = idx.nodes.get(n.id());
-        const l = node?.domain ? leader.get(node.domain) : undefined;
-        if (l && l !== n.id()) defs.push({ group: "edges", data: { id: `__dom__:${n.id()}`, source: l, target: n.id(), prox: 0.85, width: 0.1, arrow: "none" }, classes: "temporaria" });
-      }
-      if (defs.length) {
-        temporary = cy.add(defs);
-        eles = eles.union(temporary);
-      }
-    }
-    const isHub = (e: EdgeSingular) => !e.hasClass("temporaria") && (e.source().degree(false) >= 12 || e.target().degree(false) >= 12);
-    const prox = (e: EdgeSingular) => (e.data("prox") == null ? 0.5 : (e.data("prox") as number));
-    const original = Math.random;
-    Math.random = random;
-    try {
-      const n = nodes.length;
-      cy.layout({
-        name: "cose",
-        eles,
-        animate: false,
-        randomize: false,
-        fit: false,
-        padding: 30,
-        numIter: n > 1200 ? 150 : n > 400 ? 400 : 1000,
-        nodeRepulsion: (x: NodeSingular) => (45000 + 3000 * Math.min(x.degree(false), 20)) * rep,
-        idealEdgeLength: (e: EdgeSingular) => (isHub(e) ? 320 : 110 + (1 - prox(e)) * 200) * slack,
-        edgeElasticity: (e: EdgeSingular) => (isHub(e) ? 25 : 40 + prox(e) * 160),
-        nodeOverlap: 40 * rep,
-        componentSpacing: 160 * rep,
-        gravity: 0.25 / rep,
-        nestingFactor: 1.2,
-        ...(box ? { boundingBox: { x1: box.x1, y1: box.y1, w: box.w, h: box.h } } : {}),
-      } as unknown as cytoscape.LayoutOptions).run();
-    } finally {
-      Math.random = original;
-      if (temporary.length) cy.remove(temporary);
-    }
-  }
-
   private fullLayout(view: GraphView, state: GraphState) {
     const cy = this.cy;
     const idx = this.idx!;
@@ -1074,13 +1125,16 @@ export class GraphEngine {
       } as unknown as cytoscape.LayoutOptions).run();
     } else if (state.layout === "dominio") {
       this.layoutByDomain(nodes, rep);
-    } else if (state.group !== "nenhum") {
-      this.layoutGrouped(nodes, view, state);
+    } else if (state.layout === "bussola" && view.local) {
+      // as regiões já reservam lugar para cada nó: afastar daqui tiraria alguém do lado certo
+      const { at } = compass(idx, view, view.local.root, slack);
+      nodes.forEach((n) => {
+        (n as NodeSingular).position({ ...(at.get(n.id()) ?? { x: 0, y: 0 }) });
+      });
       return;
     } else {
-      const seed = hash32(`${view.ids.join("|")}|${state.group}|${rep}|${state.repInter}`);
-      this.seededCose(cy.elements(), null, seed, rep);
-      this.hubRings(view);
+      this.layoutGrouped(nodes, view, state);
+      return;
     }
     this.removeOverlap(nodes, null, slack, state.repInter > 1 ? groupKey : undefined, state.repInter);
   }
@@ -1178,16 +1232,34 @@ export class GraphEngine {
     });
   }
 
-  private partialLayout(missing: Collection, placed: Collection, view: GraphView, state: GraphState) {
-    const rep = state.rep;
-    const bb = placed.boundingBox();
-    const side = Math.sqrt(missing.length) * 200 * (1 + (rep - 1) * 0.45);
-    const box = { x1: bb.x2 + 100, y1: bb.y1, w: side, h: side };
-    const eles = missing.union((missing as cytoscape.NodeCollection).connectedEdges().filter((e: EdgeSingular) => missing.contains((e as EdgeSingular).source()) && missing.contains((e as EdgeSingular).target())));
-    const movable = new Set(missing.map((n) => n.id()));
-    this.seededCose(eles, box, hash32([...movable].sort().join("|")), rep);
-    this.hubRings(view, movable);
-    this.removeOverlap(this.cy.nodes(":childless"), movable, 1 + (rep - 1) * 0.45);
+  /** Muitos nós de uma vez brotam de um vizinho já no mapa (ou do lugar próprio); as forças abrem espaço em seguida. */
+  private sprout(missing: Collection, view: GraphView, state: GraphState) {
+    const idx = this.idx!;
+    const at = new Map(this.positions);
+    let wait = missing.toArray() as NodeSingular[];
+    for (let pass = 0; pass < 4 && at.size && wait.length; pass++) {
+      const next: NodeSingular[] = [];
+      for (const n of wait) {
+        const from = n.neighborhood("node:childless").toArray().find((v) => at.has(v.id()));
+        if (!from) {
+          next.push(n);
+          continue;
+        }
+        const h = hash32(n.id());
+        const a = ((h % 360) * Math.PI) / 180;
+        const p = at.get(from.id())!;
+        const r = 40 + (h % 97);
+        at.set(n.id(), { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r });
+      }
+      wait = next;
+    }
+    const order = new Map(idx.domains.map((d, i) => [d, i]));
+    for (const n of wait) at.set(n.id(), start(n.id(), order.get(idx.nodes.get(n.id())?.domain ?? "") ?? -1, view.local ? 1 : idx.domains.length + 1, view.nodes.length, state.rep));
+    missing.forEach((n) => {
+      const p = at.get(n.id())!;
+      (n as NodeSingular).position({ ...p });
+      this.positions.set(n.id(), { ...p });
+    });
   }
 
   /** Nós novos perto dos vizinhos já posicionados (espiral áurea até achar lugar livre). */
@@ -1231,54 +1303,276 @@ export class GraphEngine {
     }
   }
 
-  private runLayout(force: boolean, view: GraphView, state: GraphState, growing: boolean): boolean {
+  /** Layout livre: forças, sem grupos (o único em que o mapa se acomoda e os vizinhos seguem o arraste). */
+  private get free() {
+    return !!this.shape && (this.shape.layout === "forcas" || (this.shape.layout === "bussola" && !this.view?.local)) && this.shape.group === "nenhum";
+  }
+
+  private forceInput(nodes: Collection, view: GraphView, state: GraphState, movable: Set<string> | null, alpha: number): ForceInput {
+    const idx = this.idx!;
+    const order = new Map(idx.domains.map((d, i) => [d, i]));
+    return {
+      alpha,
+      repulsion: state.rep,
+      sectors: view.local ? 1 : idx.domains.length + 1,
+      nodes: (nodes.toArray() as NodeSingular[]).map((n) => {
+        const id = n.id();
+        const root = view.local?.root === id;
+        const at = root ? { x: 0, y: 0 } : this.positions.get(id);
+        return {
+          id,
+          r: this.radius(n),
+          sector: view.local ? -1 : (order.get(idx.nodes.get(id)?.domain ?? "") ?? -1),
+          fixed: root || this.pinnedIds.has(id) || (!!movable && !movable.has(id)),
+          ...at,
+        };
+      }),
+      links: view.edges.map((e) => ({ source: e.source, target: e.target, proximity: e.edge?.proximity ?? 0.5 })),
+    };
+  }
+
+  /** Acomoda pelas forças: na hora, se couber num quadro; senão no worker, com o mapa se arrumando à vista. */
+  private settleForces(nodes: Collection, view: GraphView, state: GraphState, opts: { movable: Set<string> | null; alpha: number; first: boolean; quiet: boolean }) {
+    const input = this.forceInput(nodes, view, state, opts.movable, opts.alpha);
+    const worker = nodes.length > SYNC ? this.layoutWorker() : null;
+    if (!worker) {
+      const at = settle(input);
+      nodes.forEach((n) => {
+        (n as NodeSingular).position(at.get(n.id())!);
+      });
+      this.tidy(nodes, view, state, opts.movable);
+      return;
+    }
+    const quiet = opts.quiet || this.opts.reducedMotion;
+    this.settlingNow = { job: ++this.job, ids: input.nodes.map((n) => n.id), key: this.key!, first: opts.first, quiet, movable: opts.movable, view, state };
+    this.mark("acomodando");
+    worker.postMessage({ job: this.job, input, quiet } satisfies LayoutJob);
+  }
+
+  /** Um worker por acomodação: parar é encerrá-lo, sem esperar a conta antiga. */
+  private layoutWorker(): Worker | null {
+    this.worker?.terminate();
+    this.worker = null;
+    if (typeof Worker === "undefined") return null;
+    try {
+      this.worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      return null;
+    }
+    this.worker.onmessage = (e: MessageEvent<LayoutFrame>) => this.showFrame(e.data);
+    this.worker.onerror = () => {
+      const now = this.settlingNow;
+      if (!now) return;
+      // sem worker (bloqueado ou sem o arquivo): a mesma conta na tela, uma vez
+      this.worker?.terminate();
+      this.worker = null;
+      const at = settle(this.forceInput(this.cy.nodes(":childless"), now.view, now.state, null, 1));
+      const flat = new Float32Array(now.ids.length * 2);
+      now.ids.forEach((id, i) => flat.set([at.get(id)?.x ?? 0, at.get(id)?.y ?? 0], i * 2));
+      this.showFrame({ job: now.job, at: flat, last: true });
+    };
+    return this.worker;
+  }
+
+  private showFrame({ job, at, last }: LayoutFrame) {
+    const now = this.settlingNow;
+    const cy = this.cy;
+    if (!now || now.job !== job || cy.destroyed()) return;
+    const from = last && now.quiet ? this.currentPositions() : null;
+    cy.batch(() =>
+      now.ids.forEach((id, i) => {
+        const n = cy.getElementById(id);
+        if (n.length) (n as unknown as NodeSingular).position({ x: at[i * 2], y: at[i * 2 + 1] });
+      }),
+    );
+    if (!last) {
+      if (this.following) this.follow(at);
+      return;
+    }
+    this.settlingNow = null;
+    this.worker?.terminate();
+    this.worker = null;
+    const nodes = cy.nodes(":childless");
+    this.tidy(nodes, now.view, now.state, now.movable);
+    this.remember(nodes);
+    this.scheduleSave();
+    const densest = this.following ? this.frameAll(!from) : false;
+    if (from) this.glide(from);
+    if (this.curved()) restyle(cy.edges());
+    this.mark("pronto");
+    this.viewportChanged();
+    this.handlers.settled(densest);
+  }
+
+  /** Para a acomodação onde ela está: o que se vê vira o lugar de cada nó. */
+  private stopSettling() {
+    const now = this.settlingNow;
+    if (!now) return;
+    this.settlingNow = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.mark("pronto");
+    // nada chegou a ser mostrado neste layout: ele recomeça do zero na próxima vez
+    if (now.quiet && now.first) this.byKey.get(now.key)?.clear();
+    else if (now.key === this.key) this.remember(this.cy.nodes(":childless"));
+  }
+
+  /** Estado do layout legível fora do canvas (testes, diagnóstico e o panorama, que espera o mapa parar). */
+  private mark(state: "acomodando" | "pronto") {
+    const box = this.cy.container();
+    if (box) box.dataset.layout = state;
+  }
+
+  /** Separa o que ainda se sobrepõe; grupos diferentes ficam mais longe quando a pessoa pede. */
+  private tidy(nodes: Collection, view: GraphView, state: GraphState, movable: Set<string> | null) {
+    const free = new Set(nodes.map((n) => n.id()).filter((id) => !this.pinnedIds.has(id) && (!movable || movable.has(id))));
+    const groupKey = (id: string) => view.groupOf.get(id) ?? this.idx!.nodes.get(id)?.domain ?? NO_DOMAIN;
+    this.removeOverlap(nodes, free, 1 + (state.rep - 1) * 0.45, state.repInter > 1 ? groupKey : undefined, state.repInter);
+  }
+
+  private currentPositions(): Map<string, Pos> {
+    return new Map(this.cy.nodes(":childless").map((n) => [n.id(), { ...(n as NodeSingular).position() }]));
+  }
+  private remember(nodes: Collection) {
+    nodes.forEach((n) => {
+      this.positions.set(n.id(), { ...(n as NodeSingular).position() });
+    });
+  }
+
+  /** Leva cada nó de onde estava até o lugar novo, para dar para acompanhar a mudança. */
+  private glide(from: Map<string, Pos>) {
+    if (this.opts.reducedMotion || this.cy.nodes().length > MANY) return;
+    const target = this.cy.nodes(":childless").filter((n) => from.has(n.id()));
+    const dest = new Map(target.map((n) => [n.id(), { ...(n as NodeSingular).position() }]));
+    this.cy.batch(() =>
+      target.forEach((n) => {
+        (n as NodeSingular).position(from.get(n.id())!);
+      }),
+    );
+    target.forEach((n) => {
+      (n as NodeSingular).animate({ position: dest.get(n.id())! }, { duration: 500, easing: "ease-in-out-cubic" });
+    });
+  }
+
+  private runLayout(force: boolean, quiet: boolean, view: GraphView, state: GraphState): boolean {
     const nodes = this.cy.nodes(":childless");
     if (!nodes.length) return false;
     if (force) {
+      this.stopSettling();
       this.positions.clear();
       this.pinnedIds.clear();
     }
     const missing = nodes.filter((n) => !this.positions.has(n.id()));
     if (!missing.length) return false;
     const first = missing.length === nodes.length;
-    const grouped = state.group !== "nenhum" && state.layout === "forcas";
-    if (first) this.fullLayout(view, state);
-    else if (!growing && missing.length >= 20 && missing.length > nodes.length * 0.3 && grouped) this.layoutGrouped(nodes, view, state);
-    else if (!growing && missing.length >= 20 && missing.length > nodes.length * 0.3) this.partialLayout(missing, nodes.not(missing), view, state);
-    else this.incremental(missing, nodes, view);
-    nodes.forEach((n) => {
-      this.positions.set(n.id(), { ...(n as NodeSingular).position() });
-    });
+    const most = first || (missing.length >= 20 && missing.length > nodes.length * 0.3);
+    if (this.settlingNow) {
+      if (!most) {
+        // o mapa ainda se acomoda: quem chegou espera a vez perto dos vizinhos
+        this.incremental(missing, nodes, view);
+        return false;
+      }
+      this.stopSettling();
+      return this.runLayout(false, quiet, view, state);
+    }
+    if (this.free) {
+      if (most) {
+        if (!first || !quiet) this.sprout(missing, view, state);
+        this.settleForces(nodes, view, state, { movable: null, alpha: first ? 1 : 0.9, first, quiet: first && quiet });
+      } else {
+        this.incremental(missing, nodes, view);
+        // poucos nós novos: os outros ficam exatamente onde estavam
+        if (missing.length > 3) this.settleForces(nodes, view, state, { movable: new Set(missing.map((n) => n.id())), alpha: 0.5, first: false, quiet: false });
+      }
+    } else if (most) {
+      const kept = new Map([...this.pinnedIds].flatMap((id) => (this.positions.has(id) ? [[id, this.positions.get(id)!] as const] : [])));
+      this.fullLayout(view, state);
+      for (const [id, p] of kept) {
+        const n = this.cy.getElementById(id);
+        if (n.length) (n as unknown as NodeSingular).position({ ...p });
+      }
+    } else this.incremental(missing, nodes, view);
+    if (!this.settlingNow) this.mark("pronto");
+    this.remember(nodes);
+    this.scheduleSave();
     return first;
   }
 
-  layoutKey(state: GraphState) {
+  layoutKey(state: GraphState, view = this.view) {
     return (
-      `${state.group}|${state.layout}` +
+      (view?.local ? `perto:${view.local.root}:${view.local.hops}|` : "") +
+      `${state.group}|${state.layout === "bussola" && !view?.local ? "forcas" : state.layout}` +
       (state.layout === "hierarquico" ? `|${this.hierRoot ?? ""}` : "") +
       (state.rep !== 1 ? `|rep${state.rep}` : "") +
       (state.repInter !== 1 ? `|repi${state.repInter}` : "")
     );
   }
 
+  /** O recorte em volta de um nó e a hierarquia a partir dele se refazem na hora: só o mapa do projeto é guardado. */
+  private storable(key: string) {
+    return !!this.opts.scope && !key.startsWith("perto:") && !key.includes("|hierarquico|");
+  }
+
+  private scheduleSave() {
+    if (this.saveTimer || !this.key || !this.storable(this.key)) return;
+    this.saveTimer = window.setTimeout(() => this.saveNow(), 500);
+  }
+
+  /** Guarda o mapa neste navegador (já parado: no meio da acomodação não há o que guardar). */
+  saveNow() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = 0;
+    const key = this.key;
+    if (!key || !this.storable(key) || this.settlingNow || !this.positions.size) return;
+    if (this.complete && this.idx) {
+      const { nodes } = this.idx;
+      for (const id of this.positions.keys()) if (!nodes.has(id) && !this.view?.groups.has(id)) this.positions.delete(id);
+      for (const id of this.pinnedIds) if (!nodes.has(id)) this.pinnedIds.delete(id);
+    }
+    saveLayout(this.opts.scope, key, { at: this.positions, pinned: this.pinnedIds });
+  }
+
+  /** Posições e nós fixados deste layout: os da tela ou, na primeira vez, os guardados neste navegador. */
+  private openKey(key: string) {
+    const old = this.key;
+    if (old !== key) {
+      this.stopSettling();
+      if (this.saveTimer) this.saveNow();
+      if (old?.startsWith("perto:")) {
+        this.byKey.delete(old);
+        this.fitted.delete(old);
+      }
+    }
+    this.key = key;
+    if (!this.byKey.has(key)) {
+      const saved = this.storable(key) ? loadLayout(this.opts.scope, key) : null;
+      this.byKey.set(key, saved?.at ?? new Map());
+      this.pinsByKey.set(key, saved?.pinned ?? new Set());
+    }
+    this.positions = this.byKey.get(key)!;
+    this.pinnedIds = this.pinsByKey.get(key)!;
+  }
+
   /** Sincroniza a visão, posiciona o que faltar e enquadra na primeira vez de cada chave de layout. */
-  render(idx: GraphIndex, view: GraphView, state: GraphState, forceLayout = false, progressive = false): RenderResult {
+  render(idx: GraphIndex, view: GraphView, state: GraphState, opts: RenderOptions = {}): RenderResult {
     const cy = this.cy;
+    const force = !!opts.force;
     const manyBefore = this.many;
-    const growing = progressive && this.idx?.graph.revision === idx.graph.revision
-      && this.idx.graph.nodes.length < idx.graph.nodes.length;
+    const growing = this.idx?.graph.revision === idx.graph.revision && this.idx.graph.nodes.length < idx.graph.nodes.length;
     this.idx = idx;
+    this.complete = opts.complete !== false;
+    this.paint = opts.paint ?? null;
     if (manyBefore !== this.many) this.cy.style(this.style());
     this.view = view;
+    this.shape = { layout: state.layout, group: state.group };
+    if (!this.settlingNow) this.mark("pronto");
     if (state.layout === "hierarquico") {
-      if (this.hierRoot === null || forceLayout) this.hierRoot = state.sel || "";
+      if (this.hierRoot === null || force) this.hierRoot = state.sel || "";
     } else this.hierRoot = null;
-    const key = this.layoutKey(state);
+    const key = this.layoutKey(state, view);
     const changedKey = this.key !== null && this.key !== key;
-    this.key = key;
-    if (!this.byKey.has(key)) this.byKey.set(key, new Map());
-    this.positions = this.byKey.get(key)!;
-    const before = changedKey ? new Map(cy.nodes(":childless").map((n) => [n.id(), { ...(n as NodeSingular).position() }])) : null;
+    this.openKey(key);
+    const before = changedKey || force ? this.currentPositions() : null;
     const recreated = this.recreated;
     this.sync(this.defs(idx, view, state));
     if (changedKey) {
@@ -1289,25 +1583,16 @@ export class GraphEngine {
         }),
       );
     }
-    const first = this.runLayout(forceLayout, view, state, growing && !changedKey);
-    if ((first || forceLayout || changedKey || recreated !== this.recreated) && this.curved()) restyle(cy.edges());
+    const first = this.runLayout(force, !!before?.size, view, state);
+    if ((first || force || changedKey || recreated !== this.recreated) && this.curved()) restyle(cy.edges());
     let densest = false;
-    if ((first && !this.fitted.has(key)) || (forceLayout && cy.nodes().length)) {
-      densest = this.fitAll(!this.fitted.size && this.opts.mobile, false);
+    if (cy.nodes().length && (force || !this.fitted.has(key))) {
       this.fitted.add(key);
-    }
-    if (before && !this.opts.reducedMotion && cy.nodes().length <= MANY) {
-      const target = cy.nodes(":childless").filter((n) => before.has(n.id()));
-      const dest = new Map(target.map((n) => [n.id(), { ...(n as NodeSingular).position() }]));
-      cy.batch(() =>
-        target.forEach((n) => {
-          (n as NodeSingular).position(before.get(n.id())!);
-        }),
-      );
-      target.forEach((n) => {
-        (n as NodeSingular).animate({ position: dest.get(n.id())! }, { duration: 500, easing: "ease-in-out-cubic" });
-      });
-    }
+      this.following = true;
+      // com a conta no worker, enquadrar agora mostraria o lugar antigo: a câmera vai no fim
+      if (!this.settlingNow?.quiet) densest = this.frameAll(false);
+    } else if (growing && this.following && !this.settlingNow) densest = this.frameAll(true);
+    if (before && !this.settlingNow) this.glide(before);
     this.viewportChanged();
     this.scheduleLabels();
     return { first, densest };
@@ -1323,9 +1608,20 @@ export class GraphEngine {
     this.drawSuggestion();
   }
 
+  private bridges: { from: string; to: string }[] = [];
+
+  /** Ligações que a pessoa está avaliando (tracejadas, fora do grafo); a lista vazia as tira. */
+  showBridges(pairs: { from: string; to: string }[]) {
+    this.bridges = pairs;
+    this.drawSuggestion();
+  }
+
   private drawSuggestion() {
     const cy = this.cy;
-    cy.remove(cy.edges(".sugestao"));
+    cy.remove(cy.edges(".sugestao, .ponte"));
+    this.bridges.forEach(({ from, to }, i) => {
+      if (this.has(from) && this.has(to)) cy.add({ group: "edges", data: { id: `__ponte__:${i}`, source: from, target: to }, classes: "ponte" });
+    });
     const s = this.suggestion;
     const edge = s ? cy.getElementById(s.edge) : cy.collection();
     const box = cy.container();
@@ -1420,7 +1716,7 @@ export class GraphEngine {
     const ext = cy.extent();
     const pad = 60 / z;
     const inView = (p: Pos) => p.x >= ext.x1 - pad && p.x <= ext.x2 + pad && p.y >= ext.y1 - pad && p.y <= ext.y2 + pad;
-    const nodes = cy.nodes(":childless").filter((n) => !n.hasClass("grupo-colapsado"));
+    const nodes = cy.nodes(":childless").filter((n) => !n.hasClass("grupo-colapsado") && !n.hasClass("ausente"));
     const priority = (n: NodeSingular) =>
       n.selected() ||
       n.hasClass("recorte-ia") ||
@@ -1431,6 +1727,10 @@ export class GraphEngine {
       n.hasClass("canvas-no") ||
       n.hasClass("trabalho-no") ||
       n.hasClass("forcado") ||
+      n.hasClass("consulta-no") ||
+      n.hasClass("rastro-escrito") ||
+      n.hasClass("ponte-no") ||
+      n.hasClass("recem") ||
       ((n.hasClass("viz-saida") || n.hasClass("viz-entrada")) && z >= 0.5) ||
       (n.hasClass("impacto-transitivo") && z >= 0.7);
     const mobileSmall = this.opts.mobile && z < MOBILE_LEGIBLE_ZOOM;
@@ -1471,7 +1771,8 @@ export class GraphEngine {
     const edgeLabels = new Set<string>();
     if (z >= 1.6) {
       cy.edges()
-        .filter((e) => !e.hasClass("agregada") && inView((e as EdgeSingular).midpoint()))
+        // aresta escondida não tem meio calculado
+        .filter((e) => !e.hasClass("agregada") && e.visible() && inView((e as EdgeSingular).midpoint()))
         .sort((a, b) => ((b.data("prox") as number) ?? 0) - ((a.data("prox") as number) ?? 0))
         .slice(0, 200)
         .forEach((e) => {
@@ -1495,73 +1796,117 @@ export class GraphEngine {
 
   // -------------------------------------------------------------- câmera
 
-  private animateTo(target: Record<string, unknown>, duration = 350) {
+  private animateTo(target: { zoom: number; pan: Pos }, duration = 350) {
     const cy = this.cy;
     cy.stop(true, false);
     if (this.opts.reducedMotion) {
-      if (target.fit) {
-        const f = target.fit as { eles: Collection; padding: number };
-        cy.fit(f.eles, f.padding);
-      } else {
-        if (target.zoom) cy.zoom(target.zoom as number);
-        if (target.center) cy.center((target.center as { eles: Collection }).eles);
-        if (target.pan) cy.pan(target.pan as Pos);
-      }
+      cy.viewport(target);
       return;
     }
     cy.animate(target as cytoscape.AnimateOptions, { duration, easing: "ease-in-out-cubic" } as cytoscape.AnimationOptions);
   }
 
-  private availableHeight() {
+  /** Parte do palco que nada cobre: prévia ou folha no celular, painel de análise ao lado e barra do tempo embaixo. */
+  private uncovered() {
     const cy = this.cy;
-    if (!this.opts.mobile) return cy.height();
     const container = cy.container()!;
-    const overlay = container.closest(".grafo")?.querySelector(".previa-no") ?? document.querySelector(".folha.metade");
-    const height = overlay ? overlay.getBoundingClientRect().top - container.getBoundingClientRect().top : cy.height();
-    return Math.min(cy.height(), Math.max(1, height));
+    const area = { width: cy.width(), height: cy.height() };
+    const at = container.getBoundingClientRect();
+    const near = container.closest(".grafo");
+    const below = this.opts.mobile
+      ? [near?.querySelector(".previa-no") ?? document.querySelector(".folha.metade"), near?.querySelector(".barra-tempo"), near?.querySelector(".analise")]
+      : [near?.querySelector(".barra-tempo")];
+    for (const el of below) {
+      const box = el?.getBoundingClientRect();
+      if (box?.height) area.height = Math.min(area.height, box.top - at.top);
+    }
+    const beside = this.opts.mobile ? null : near?.querySelector(".invest-tools");
+    if (beside) area.width = Math.min(area.width, beside.getBoundingClientRect().left - at.left);
+    // coberto quase todo, melhor enquadrar como se nada cobrisse do que espremer o mapa
+    if (area.width < 160) area.width = cy.width();
+    if (area.height < 120) area.height = cy.height();
+    return area;
   }
 
-  /** A câmera usa só a área descoberta quando a prévia ou os detalhes estão sobre o palco. */
-  private mobileFrame(eles: Collection, padding: number | null, zoom = this.cy.zoom()) {
-    const cy = this.cy;
-    const width = cy.width();
-    const height = this.availableHeight();
-    const bb = eles.boundingBox();
-    if (padding !== null) {
-      zoom = Math.min(1.6, (width - 2 * padding) / Math.max(1, bb.w), (height - 2 * padding) / Math.max(1, bb.h));
-      zoom = Math.max(cy.minZoom(), Math.min(cy.maxZoom(), zoom));
-    }
+  /** Câmera que centra a caixa na área descoberta; com `padding`, também escolhe o zoom em que ela cabe. */
+  private frame(bb: { x1: number; y1: number; x2: number; y2: number }, padding: number | null, zoom = this.cy.zoom()) {
+    const { width, height } = this.uncovered();
+    if (padding !== null) zoom = Math.min(FIT_ZOOM, (width - 2 * padding) / Math.max(1, bb.x2 - bb.x1), (height - 2 * padding) / Math.max(1, bb.y2 - bb.y1));
+    zoom = Math.max(this.cy.minZoom(), Math.min(this.cy.maxZoom(), zoom));
     return { zoom, pan: { x: (width - (bb.x1 + bb.x2) * zoom) / 2, y: (height - (bb.y1 + bb.y2) * zoom) / 2 } };
+  }
+
+  /** Enquadramento do próprio mapa: a câmera segue acompanhando até alguém mexer nela. */
+  private frameAll(animate: boolean) {
+    // uma vizinhança é pequena e a bússola só se entende inteira
+    const densest = this.fitAll(this.opts.mobile && !this.view?.local, animate);
+    this.following = true;
+    return densest;
+  }
+
+  /** Durante a acomodação basta a caixa dos centros: medir cada aresta e rótulo por quadro custaria mais que o layout. */
+  private follow(at: Float32Array) {
+    let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < at.length; i += 2) {
+      x1 = Math.min(x1, at[i]);
+      x2 = Math.max(x2, at[i]);
+      y1 = Math.min(y1, at[i + 1]);
+      y2 = Math.max(y2, at[i + 1]);
+    }
+    this.cy.viewport(this.frame({ x1: x1 - 30, y1: y1 - 30, x2: x2 + 30, y2: y2 + 30 }, 30));
+  }
+
+  /** Um painel abriu ou fechou sobre o palco: enquadra de novo, a menos que a pessoa já tenha mexido na câmera. */
+  refit() {
+    if (this.following && !this.settlingNow) this.frameAll(true);
+  }
+
+  /** Câmera pedida de fora (volta de um canvas, visão anterior). */
+  setCamera(vp: { zoom: number; pan: Pos }) {
+    this.following = false;
+    this.cy.stop(true, false);
+    this.cy.viewport(vp);
+  }
+
+  /** Caixa do mapa inteiro. No mapa numa data ela conta também com quem ainda não surgiu: reproduzir não move a câmera. */
+  private whole() {
+    const bb = this.cy.elements().boundingBox();
+    if (!this.absent.size) return bb;
+    this.cy.nodes(".ausente").forEach((n) => {
+      const { x, y } = (n as NodeSingular).position();
+      bb.x1 = Math.min(bb.x1, x - 30);
+      bb.x2 = Math.max(bb.x2, x + 30);
+      bb.y1 = Math.min(bb.y1, y - 30);
+      bb.y2 = Math.max(bb.y2, y + 30);
+    });
+    return bb;
   }
 
   /** Enquadra tudo; no celular, sem deixar ilegível (vai à região mais conectada). Devolve se foi para a região. */
   fitAll(legible = false, animate = true): boolean {
     const cy = this.cy;
     if (!cy.nodes().length) return false;
+    this.following = true;
     cy.stop(true, false);
-    if (this.opts.mobile) {
-      let frame = this.mobileFrame(cy.elements(), 24);
-      const partial = legible && frame.zoom < MOBILE_LEGIBLE_ZOOM;
-      if (partial) {
-        const hub = cy.nodes(":childless").max((n) => n.degree(false)).ele;
-        frame = this.mobileFrame(hub.closedNeighborhood("node:childless"), null, MOBILE_LEGIBLE_ZOOM);
-      }
-      if (animate) this.animateTo(frame, 300);
-      else cy.viewport(frame);
-      return partial;
+    let frame = this.frame(this.whole(), this.opts.mobile ? 24 : 40);
+    const partial = this.opts.mobile && legible && frame.zoom < MOBILE_LEGIBLE_ZOOM;
+    if (partial) {
+      const hub = cy.nodes(":childless").max((n) => n.degree(false)).ele;
+      frame = this.frame(hub.closedNeighborhood("node:childless").boundingBox(), null, MOBILE_LEGIBLE_ZOOM);
     }
-    if (animate) this.animateTo({ fit: { eles: cy.elements(), padding: 40 } }, 300);
-    else cy.fit(cy.elements(), 40);
-    return false;
+    if (animate) this.animateTo(frame, 300);
+    else cy.viewport(frame);
+    return partial;
   }
 
   zoomBy(factor: number) {
-    const cy = this.cy;
-    this.zoomAt({ x: cy.width() / 2, y: this.availableHeight() / 2 }, factor);
+    const { width, height } = this.uncovered();
+    this.zoomAt({ x: width / 2, y: height / 2 }, factor);
   }
 
   private zoomAt(p: Pos, factor: number) {
     const cy = this.cy;
+    this.following = false;
     cy.stop();
     const level = Math.max(cy.minZoom(), Math.min(cy.maxZoom(), cy.zoom() * factor));
     if (this.opts.reducedMotion) cy.zoom({ level, renderedPosition: p });
@@ -1571,33 +1916,35 @@ export class GraphEngine {
   /** Leva a câmera até os elementos (zoom mínimo 1,1 para um nó; `fit` enquadra o conjunto). */
   goTo(ids: string[], opts: { fit?: boolean; zoomMin?: number; padding?: number } = {}) {
     const cy = this.cy;
+    this.following = false;
     let eles = cy.collection();
     for (const id of ids) eles = eles.union(cy.getElementById(id));
     if (!eles.length) return;
     const zoom = Math.max(cy.zoom(), opts.zoomMin ?? 1.1);
-    if (this.opts.mobile) this.animateTo(this.mobileFrame(eles, opts.fit ? opts.padding ?? 24 : null, zoom));
-    else if (opts.fit) this.animateTo({ fit: { eles, padding: opts.padding ?? 70 } });
-    else this.animateTo({ center: { eles }, zoom });
+    this.animateTo(this.frame(eles.boundingBox(), opts.fit ? opts.padding ?? (this.opts.mobile ? 24 : 70) : null, zoom));
   }
 
   /** Centraliza a seleção (ou tudo) sem forçar zoom. */
   centerOn(id: string) {
     const cy = this.cy;
+    this.following = false;
     const el = id ? cy.getElementById(id) : cy.collection();
     const eles = el.length ? el : cy.elements();
     if (!eles.length) return;
-    this.animateTo(this.opts.mobile ? this.mobileFrame(eles, null) : { center: { eles }, zoom: cy.zoom() });
+    this.animateTo(this.frame(eles.boundingBox(), null));
   }
 
   /** Centraliza num ponto do modelo sem mudar o zoom (minimapa). */
   centerAt(p: Pos) {
     const cy = this.cy;
+    this.following = false;
     cy.stop(true, false);
     const z = cy.zoom();
     cy.pan({ x: cy.width() / 2 - p.x * z, y: cy.height() / 2 - p.y * z });
   }
 
   panBy(dx: number, dy: number) {
+    this.following = false;
     this.cy.panBy({ x: dx, y: dy });
   }
 
@@ -1652,6 +1999,20 @@ export class GraphEngine {
 
   unpin(id: string) {
     this.pinnedIds.delete(id);
+    this.scheduleSave();
+  }
+
+  /** Mapa numa data: some o que ainda não existia, sem mover o resto; `recent` marca o que acabou de surgir. */
+  showOnly(absent: Set<string>, recent: Set<string>) {
+    this.absent = absent;
+    this.recent = recent;
+    this.cy.batch(() => {
+      this.diffClass("ausente", absent);
+      this.diffClass("recem", recent);
+    });
+    const box = this.cy.container();
+    if (box) box.dataset.ausentes = String(this.cy.nodes(".ausente").length);
+    this.scheduleLabels();
   }
 
   camera(){return {pan:this.cy.pan(),zoom:this.cy.zoom()}}
@@ -1669,6 +2030,11 @@ export class GraphEngine {
     });
   }
   destroy() {
+    if (this.saveTimer) this.saveNow();
+    this.worker?.terminate();
+    this.settlingNow = null;
+    this.pull = null;
+    clearTimeout(this.fadeTimer);
     cancelAnimationFrame(this.labelFrame);
     cancelAnimationFrame(this.viewportFrame);
     clearTimeout(this.labelTimer);

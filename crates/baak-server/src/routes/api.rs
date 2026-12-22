@@ -36,6 +36,8 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/queries/{id}/run", get(run_query))
         .route("/api/projects/{p}/what-if", get(what_if))
         .route("/api/projects/{p}/what-if/draft", get(what_if_draft))
+        .route("/api/projects/{p}/usage", get(usage))
+        .route("/api/projects/{p}/usage/session", get(usage_session))
         .route("/api/projects/{p}/references", get(references))
         .route("/api/projects/{p}/search", get(search))
         .route("/api/projects/{p}/pending", get(pending))
@@ -497,6 +499,31 @@ async fn what_if(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Quer
 async fn what_if_draft(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<WhatIfQuery>) -> ApiResult<Value> {
     let meta = baak_engine::WriteMeta { by: Some(viewer_actor()), ..Default::default() };
     Ok(Json(baak.what_if_draft(&p, &q.objeto, &q.operacao, &q.fields(), &meta).await?))
+}
+
+#[derive(Deserialize)]
+struct UsageQuery {
+    /// window in days (default 30, at most what the telemetry keeps)
+    dias: Option<i64>,
+}
+
+/// How agents use the graph: uses per item, sessions and searches without an answer (`Baak::usage_trail`).
+async fn usage(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<UsageQuery>) -> ApiResult<Value> {
+    Ok(Json(baak.usage_trail(&p, q.dias.unwrap_or(30)).await?))
+}
+
+#[derive(Deserialize)]
+struct UsageSessionQuery {
+    id: String,
+}
+
+/// What one session read and wrote (`Baak::usage_session`).
+async fn usage_session(
+    State(baak): State<Baak>,
+    Path(p): Path<String>,
+    Query(q): Query<UsageSessionQuery>,
+) -> ApiResult<Value> {
+    Ok(Json(baak.usage_session(&p, &q.id).await?))
 }
 
 #[derive(Deserialize)]

@@ -49,6 +49,8 @@ mod queries;
 mod what_if;
 mod timeline;
 #[cfg(test)]
+mod usage_tests;
+#[cfg(test)]
 mod validity_tests;
 #[cfg(test)]
 mod folder_tests;

@@ -123,7 +123,7 @@ try {
     await sidebar.waitFor();
     // Explicações aparece quando os canvases do projeto chegam, depois da lateral
     await sidebar.locator(".grupo-lateral > h2", { hasText: "Explicações" }).waitFor();
-    assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Recorte", "Explicações", "Aparência"]);
+    assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Análises", "Recorte", "Explicações", "Aparência"]);
     await sidebar.getByText(/^1 filtro ativo · \d+ de 4 nós na visão$/).waitFor();
     // seleção fora do recorte é explicada no palco
     await page.locator(".grafo-centro .nota-forcados").getByText("“Módulo legado” está fora do recorte: aparece porque está selecionado.").waitFor();
@@ -157,7 +157,7 @@ try {
     // modo e recorte (com total ativo, chips e nota) antes dos ajustes de aparência
     const order = await sheet.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2, .resumo-recorte, .chips-recorte, .nota-forcados")
       .evaluateAll((all) => all.map((el) => el.className.includes("resumo") ? "total" : el.className.includes("chips") ? "chips" : el.className.includes("nota") ? "nota" : el.textContent));
-    assert.deepEqual(order, ["Modo", "Recorte", "total", "chips", "nota", "Explicações", "Aparência"]);
+    assert.deepEqual(order, ["Modo", "Análises", "Recorte", "total", "chips", "nota", "Explicações", "Aparência"]);
     await sheet.getByText("1 filtro ativo", { exact: false }).waitFor();
     // nenhuma opção de minimapa no celular (nem com a seção aberta, nem na paleta)
     await sheet.locator("#sec-visao > summary").tap();

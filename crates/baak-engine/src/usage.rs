@@ -18,6 +18,8 @@ const KEEP_DAYS: i64 = 180;
 const RECENT_DAYS: i64 = 30;
 /// Window of the "unread" and "gap" lists.
 const LONG_DAYS: i64 = 90;
+/// Sessions listed in the trail.
+const TRAIL_SESSIONS: usize = 50;
 /// The ratings an item can get.
 pub const RATINGS: [&str; 3] = ["useful", "useless", "misleading"];
 
@@ -232,6 +234,90 @@ impl Baak {
             *out.entry(t.subject).or_default() += t.count;
         }
         Ok(out)
+    }
+
+    /// The trail agents leave on the graph over the last `days` days: per item, how often it came back in a search, was
+    /// read and was relied on; the sessions that read or wrote, the latest first; and the terms searches missed. The
+    /// counts say how the graph is used, never whether a fact is right.
+    pub async fn usage_trail(&self, project: &str, days: i64) -> Result<Value> {
+        self.project(project).await?;
+        let days = days.clamp(1, KEEP_DAYS);
+        let now = time::now();
+        let from = day_before(now, days);
+        let totals = self.store.usage_totals(project, &from).await.map_err(store_error)?;
+        let mut items: BTreeMap<String, BTreeMap<String, i64>> = BTreeMap::new();
+        let mut gaps: Vec<(String, i64)> = Vec::new();
+        let mut missed: BTreeMap<String, i64> = BTreeMap::new();
+        for t in totals {
+            if t.kind == "item" {
+                *items.entry(t.subject).or_default().entry(t.event).or_default() += t.count;
+            } else if t.kind == "gap" {
+                *missed.entry(t.subject).or_default() += t.count;
+            }
+        }
+        gaps.extend(missed);
+        gaps.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+
+        #[derive(Default)]
+        struct Trail {
+            day: String,
+            read: i64,
+            wrote: HashSet<String>,
+            by: Option<String>,
+            task: Option<String>,
+        }
+        let mut sessions: BTreeMap<String, Trail> = BTreeMap::new();
+        for s in self.store.usage_sessions(project, &from, TRAIL_SESSIONS as u32).await.map_err(store_error)? {
+            sessions.insert(s.session, Trail { day: s.day, read: s.items, ..Default::default() });
+        }
+        let since = now - chrono::Duration::days(days);
+        for e in self.store.journal_range(project, Some(since), None).await.map_err(store_error)? {
+            let Some(session) = e.session.filter(|s| !s.is_empty()) else { continue };
+            let trail = sessions.entry(session).or_default();
+            trail.day = trail.day.clone().max(day(e.at));
+            trail.wrote.insert(e.id);
+            trail.by = e.by.or(trail.by.take());
+            trail.task = e.task.or(trail.task.take());
+        }
+        let mut sessions: Vec<(String, Trail)> = sessions.into_iter().collect();
+        sessions.sort_by(|a, b| {
+            b.1.day.cmp(&a.1.day).then((b.1.read + b.1.wrote.len() as i64).cmp(&(a.1.read + a.1.wrote.len() as i64))).then(a.0.cmp(&b.0))
+        });
+        sessions.truncate(TRAIL_SESSIONS);
+        Ok(json!({
+            "days": days,
+            "telemetry": telemetry_on(),
+            "items": items,
+            "sessions": sessions.iter().map(|(id, t)| json!({
+                "session": id, "day": t.day, "read": t.read, "wrote": t.wrote.len(), "by": t.by, "task": t.task,
+            })).collect::<Vec<_>>(),
+            "gaps": gaps.iter().take(20).map(|(t, n)| json!({"term": t, "searches": n})).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// What one session read and wrote, by item id. Reads have no order: the store keeps the day of each one, not the
+    /// instant.
+    pub async fn usage_session(&self, project: &str, session: &str) -> Result<Value> {
+        self.project(project).await?;
+        let session = session.trim();
+        if session.is_empty() {
+            return Err(BaakError::invalid("'session' is required").at("session"));
+        }
+        let read = self.store.usage_reads(project, session).await.map_err(store_error)?;
+        let since = time::now() - chrono::Duration::days(KEEP_DAYS);
+        let wrote: Vec<Value> = self
+            .store
+            .journal_range(project, Some(since), None)
+            .await
+            .map_err(store_error)?
+            .iter()
+            .filter(|e| e.session.as_deref() == Some(session))
+            .map(|e| json!({"id": e.id, "nature": e.nature, "operation": e.operation, "at": time::format(e.at), "by": e.by}))
+            .collect();
+        if read.is_empty() && wrote.is_empty() {
+            return Err(BaakError::not_found(format!("session not found: {session:?}")).at("session"));
+        }
+        Ok(json!({"session": session, "read": read, "wrote": wrote}))
     }
 
     /// The usage part of the health report: the ten most used items (30 days), the live nodes

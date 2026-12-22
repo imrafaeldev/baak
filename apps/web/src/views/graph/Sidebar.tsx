@@ -8,6 +8,7 @@ import { fmt, relationLabel, statusLabel, T, typeLabel } from "../../i18n";
 import { closeSheet } from "../../layers";
 import { href } from "../../router";
 import { domainColor, STATUS_VAR, typeColor } from "../../theme";
+import { AnalysesMenu, ColorSearches, Reach } from "./Analyses";
 import { activeMode, EXPLORATION_MODES, MODE_ICON } from "./commands";
 import { useGraph } from "./context";
 import { ActiveChips, ForcedNote, NONE, useActiveFilters } from "./Cut";
@@ -130,10 +131,11 @@ function Section({ id, title, summary, children, open: initial = false, hidden =
 }
 
 function SidebarBody() {
-  const { canvases } = useGraph();
+  const { canvases, state } = useGraph();
   return (
     <div className="lateral-corpo">
       <Modes />
+      <AnalysesMenu />
       <Filters />
       {canvases.length > 0 && (
         <section className="grupo-lateral" aria-labelledby="t-explicacoes">
@@ -145,6 +147,9 @@ function SidebarBody() {
       <section className="grupo-lateral" aria-labelledby="t-aparencia">
         <h2 id="t-aparencia">{T.graph.appearanceTitle}</h2>
         <Legend />
+        <Section id="cores" title={T.graph.colorSearches} summary={state.colors.length ? fmt(state.colors.length) : ""}>
+          <ColorSearches />
+        </Section>
         <ViewSection />
       </section>
     </div>
@@ -425,6 +430,7 @@ function Filters() {
       {/* no desktop os chips e a nota ficam no topo do palco, ao lado; no celular a folha cobre o palco */}
       {mobile && <ActiveChips chips={chips} className="chips-filtros chips-recorte" />}
       {mobile && <ForcedNote />}
+      <Reach />
       <Section id="status" title={T.graph.status} summary={`${fmt(f.status.length)}/${fmt(STATUSES.length)}`} open>
         <FilterChips label={T.graph.status} options={statusOpts} selected={f.status} onChange={(next) => actions.setFilters({ status: next })} />
       </Section>

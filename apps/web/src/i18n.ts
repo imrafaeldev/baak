@@ -326,6 +326,8 @@ export const T = {
       limit: "fora do limite de nós",
       hub: (t: string) => `recolhido no hub ${t}`,
       group: (t: string) => `dentro do grupo recolhido ${t}`,
+      out: "tirado do mapa",
+      local: "fora do grafo local",
       missing: "não está no grafo",
     } as const,
     searchSelectHint: "Escolher traz o nó à visão.",
@@ -475,10 +477,12 @@ export const T = {
     colorType: "Tipo",
     colorDomain: "Domínio",
     layout: "Layout",
-    layouts: { forcas: "Forças", concentrico: "Concêntrico", hierarquico: "Hierárquico", dominio: "Por domínio" } as Record<string, string>,
+    layouts: { forcas: "Forças", bussola: "Bússola", concentrico: "Concêntrico", hierarquico: "Hierárquico", dominio: "Por domínio" } as Record<string, string>,
     edgeStyle: "Arestas",
     edgeStyles: { automatico: "Automático", retas: "Retas", suaves: "Suaves", curvas: "Curvas" } as Record<string, string>,
     groupBy: "Agrupar",
+    colorSearches: "Cores por busca",
+    offMap: "Fora do mapa",
     groupModes: { nenhum: "nenhum", dominio: "domínio", repo: "repo", tipo: "tipo", tag: "tag", comunidade: "comunidade" } as Record<string, string>,
     groups: {
       workspace: "workspace",
@@ -526,6 +530,7 @@ export const T = {
       procedencia: ["Procedência", "Proporção de fontes verificáveis (código e documentação)"],
       autor: ["Autor", "Último agente que criou ou atualizou o nó"],
       cobertura: ["Cobertura", "Lacunas: sem domínio, sem apelidos, sem canvas ou ilhado"],
+      uso: ["Uso pelos agentes", "O que os agentes acharam, leram e citaram nos últimos 30 dias"],
     } as Record<string, [string, string]>,
     // cada lente explica o que a cor mede, sem sugerir que ela decide a validade (GRA-05)
     lensNote: {
@@ -533,6 +538,7 @@ export const T = {
       idade: "Idade é o tempo desde a última validação: um item antigo pode continuar correto e um recente pode estar suspeito.",
       procedencia: "Mede de que tipo são as fontes (código e documentação contam como verificáveis), não se elas ainda conferem.",
       autor: "Mostra quem escreveu por último; não é sinal de qualidade nem de validade.",
+      uso: "Conta o que as sessões dos agentes fizeram, não o que as pessoas leram aqui. Pouco uso não quer dizer que o item esteja errado ou sobrando.",
       cobertura: "A cor mostra a lacuna mais grave do nó; a contagem e o filtro valem para cada lacuna (um nó pode ter várias). Lacunas não tornam o item inválido.",
     } as Record<string, string>,
     lensBands: {
@@ -557,6 +563,10 @@ export const T = {
       noCanvas: "sem canvas que o cite",
       noAliases: "sem apelidos",
       complete: "sem lacunas",
+      used: "lido e depois citado",
+      read: "lido",
+      returnedOnly: "só apareceu em busca",
+      unused: "sem uso registrado",
       otherAuthors: "outros autores",
       unknownAuthor: "desconhecido",
     },
@@ -568,6 +578,9 @@ export const T = {
       provenance: (ok: number, total: number, pct: number) => `${fmt(ok)} de ${plural(total, "fonte", "fontes")} verificáveis (${fmt(pct)}%)`,
       noAuthor: "autor não registrado",
       noGaps: "sem lacunas",
+      usageMissing: "uso ainda não carregado",
+      usage: (returned: number, read: number, used: number, days: number) =>
+        `${plural(returned, "vez", "vezes")} em busca, ${plural(read, "leitura", "leituras")} e ${plural(used, "citação", "citações")} em ${plural(days, "dia", "dias")}`,
       gap: { ilhado: "ilhado", "sem-dominio": "sem domínio", "sem-canvas": "sem canvas", "sem-apelidos": "sem apelidos" } as Record<string, string>,
     },
     // legenda

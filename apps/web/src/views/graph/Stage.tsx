@@ -1,6 +1,7 @@
 // Palco do grafo: chips dos filtros ativos, avisos (corte por limite, região mais conectada), fundo (grade e regiões),
 // o contêiner do cytoscape, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
+import { AnalysisPanel, CompassLabels, ReachNotice, TimeBar } from "./Analyses";
 import { Investigation } from "./Investigation";
 import { PanoramaIndex, PanoramaLayer, usePanorama } from "./Panorama";
 import { WorkFocusNotice } from "../../components/WorkBar";
@@ -65,6 +66,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
     <section className="grafo-centro" aria-label={T.graph.graphLabel}>
       <ActiveChips chips={chips} />
       <ForcedNote />
+      <ReachNotice />
       <ContextBar />
       <WorkFocusLine />
       <SavedQueryLine />
@@ -73,7 +75,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
           <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>
         </div>
       )}
-      {densest && (
+      {densest && !state.analysis && (
         <div className="aviso-corte aviso-efemero">
           <Notice>
             {T.graph.densest}{" "}
@@ -92,6 +94,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       )}
       <div className={`palco-area ${state.list ? "em-lista" : ""}`}>
         <Investigation />
+        <AnalysisPanel />
         <PanoramaIndex pano={pano} />
         <div className="vista-alternar">
           <Tabs
@@ -123,8 +126,10 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
               aria-label={`${T.graph.graphLabel}: ${T.ui.nodeCount(view.ids.length)}`}
               aria-describedby="grafo-instrucoes"
             />
+            <CompassLabels />
             <Minimap />
             <Controls />
+            <TimeBar />
             {!mobile && !state.list && <FloatingToolbar />}
             {!mobile && <HoverCard store={hover} />}
           </div>

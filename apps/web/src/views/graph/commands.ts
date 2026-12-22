@@ -6,11 +6,21 @@ import type { IconName } from "../../components/Icon";
 import { requestEdit } from "../../edit";
 import { T } from "../../i18n";
 import { type HubInfo, LENSES, type LensId } from "./model";
-import { type GraphState, type Layout, LAYOUTS } from "./state";
+import { browserLocale } from "../../i18n/locale";
+import { ANALYSES, type AnalysisId, type GraphState, type Layout, LAYOUTS } from "./state";
 
 export type ExplorationMode = "mapa" | "foco" | "caminhos" | "impacto" | "dominio";
 export const EXPLORATION_MODES: ExplorationMode[] = ["mapa", "foco", "caminhos", "impacto", "dominio"];
 export const MODE_ICON: Record<ExplorationMode, IconName> = { mapa: "mapa", foco: "mira", caminhos: "rota", impacto: "pulso", dominio: "camadas" };
+
+const t = (pt: string, en: string) => (browserLocale() === "en-US" ? en : pt);
+export const ANALYSIS: Record<AnalysisId, { label: string; hint: string; icon: IconName }> = {
+  pergunta: { label: t("Perguntar ao mapa", "Ask the map"), hint: t("Uma frase curta vira um recorte", "A short sentence becomes a selection"), icon: "lupa" },
+  rastro: { label: t("Rastro dos agentes", "Agent trail"), hint: t("O que cada sessão leu e escreveu", "What each session read and wrote"), icon: "terminal" },
+  pontes: { label: t("Conexões que faltam", "Missing links"), hint: t("Grupos parecidos que quase não se ligam", "Similar groups that barely connect"), icon: "elo" },
+  ese: { label: t("E se…", "What if…"), hint: t("O que quebra se este objeto sair ou mudar", "What breaks if this object goes or changes"), icon: "pulso" },
+  tempo: { label: t("Mapa no tempo", "Map over time"), hint: t("O que já existia em cada data", "What already existed on each date"), icon: "marco" },
+};
 
 /** Modo de exploração vigente a partir do estado. */
 export function activeMode(s: GraphState, isNode: (id: string) => boolean): ExplorationMode {
@@ -74,6 +84,12 @@ export interface GraphActions {
   setListView: (list: boolean) => void;
   /** copia o link desta visão (só as chaves do grafo, ids válidos) */
   copyViewLink: () => void;
+  /** abre o painel de uma análise */
+  openAnalysis: (id: AnalysisId) => void;
+  /** grafo local: saltos em volta da seleção (0 volta ao mapa inteiro) */
+  setLocal: (hops: number) => void;
+  /** tira nós do mapa, com quem só se ligava a eles, ou os devolve */
+  setOut: (ids: string[]) => void;
 }
 
 export interface Command {
@@ -145,6 +161,27 @@ export function buildCommands(a: GraphActions): Command[] {
     { id: "ir-origem", label: C.toSource, section: "acao", icon: "voltar", toolbar: true, available: (c) => !!c.edge, run: (c) => c.edge && a.select(c.edge.from) },
     { id: "ir-destino", label: C.toTarget, section: "acao", icon: "avancar", toolbar: true, available: (c) => !!c.edge, run: (c) => c.edge && a.select(c.edge.to) },
     { id: "desafixar", label: C.unpin, section: "acao", key: "u", icon: "alfinete", toolbar: true, available: (c) => c.pinned && !!c.state.sel, run: (c) => a.unpin(c.state.sel) },
+    {
+      id: "vizinhanca",
+      label: t("Ver só a vizinhança", "Show only the neighborhood"),
+      section: "acao",
+      key: "g",
+      icon: "rede",
+      toolbar: true,
+      available: hasNode,
+      labelFor: (c) => (c.state.local ? t("Voltar ao mapa inteiro", "Back to the whole map") : t("Ver só a vizinhança", "Show only the neighborhood")),
+      run: (c) => a.setLocal(c.state.local ? 0 : 1),
+    },
+    {
+      id: "tirar-do-mapa",
+      label: t("Tirar do mapa", "Take off the map"),
+      section: "acao",
+      key: "h",
+      icon: "fechar",
+      available: hasNode,
+      run: (c) => c.node && a.setOut([...new Set([...c.state.out, c.node.id])]),
+    },
+    ...ANALYSES.map<Command>((id) => ({ id: `analise:${id}`, label: ANALYSIS[id].label, section: "acao", icon: ANALYSIS[id].icon, run: () => a.openAnalysis(id) })),
     { id: "novo-no", label: C.newNode, section: "acao", icon: "mais", run: () => requestEdit({ entity: "nodes", action: "create" }) },
     {
       id: "relacionar",
