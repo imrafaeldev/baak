@@ -77,10 +77,11 @@ jobs:
           node apps/desktop/smoke.mjs /Applications/Baak.app/Contents/MacOS/baak
           node apps/desktop/smoke.mjs /Applications/Baak.app/Contents/MacOS/baak /Applications/Baak.app/Contents/MacOS/baak-desktop
       - uses: actions/upload-artifact@v4
-        # also when the check fails, to look into the installer; the release needs every job to pass
+        # kept also when the check fails, to look into the installer; the release takes only the approved ones
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
-          name: ${{ matrix.target }}
+          name: ${{ job.status == 'success' && 'approved' || 'failed' }}-${{ matrix.target }}
+          overwrite: true
           if-no-files-found: error
           path: |
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
@@ -89,7 +90,8 @@ jobs:
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # a system without a free machine does not hold the others; running it again adds its installer
+    if: always() && startsWith(github.ref, 'refs/tags/v')
     needs: installers
     runs-on: ubuntu-latest
     permissions:
@@ -101,6 +103,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: approved-*
           path: files
       - run: |
           mkdir out
