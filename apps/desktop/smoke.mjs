@@ -3,13 +3,15 @@
 // down with it.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const [baak, desktop] = process.argv.slice(2);
 const home = realpathSync(mkdtempSync(join(tmpdir(), "baak-smoke-")));
+// Windows reports the folders of the account as unknown when they do not exist; every real account has them
+if (process.platform === "win32") for (const dir of ["Local", "Roaming"]) mkdirSync(join(home, "AppData", dir), { recursive: true });
 const env = { ...process.env, HOME: home, USERPROFILE: home };
 for (const key of Object.keys(env)) if (/^(BAAK_|XDG_(CONFIG|DATA|CACHE)_HOME|CODEX_HOME|CLAUDE_CONFIG_DIR)/.test(key)) delete env[key];
 const health = () => fetch("http://127.0.0.1:7420/api/health", { signal: AbortSignal.timeout(2000) }).then((r) => r.json(), () => null);
@@ -44,4 +46,4 @@ try {
   child.kill("SIGKILL");
 }
 await sleep(500);
-rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+rmSync(home, { recursive: true, force: true, maxRetries: 15 });
