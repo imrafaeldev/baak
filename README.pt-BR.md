@@ -67,4 +67,4 @@ Os comandos criam um banco SQLite local no diretório do repositório.
 - [Configurar agentes e MCP](docs/operacao.md#agentes-e-mcp)
 - [Configuração inicial, bancos e uso offline](docs/operacao.md)
 - [Idiomas, glossário e verificação de traduções](docs/i18n.pt-BR.md)
-- [Notas da versão](docs/releases/v0.3.0.pt-BR.md)
+- [Notas da versão](docs/releases/v0.4.0.pt-BR.md)

@@ -18,10 +18,14 @@ use tauri_plugin_opener::OpenerExt;
 /// Started with the system: only the tray icon shows.
 const MINIMIZED: &str = "--minimized";
 const QUIT: &str = "--quit";
+/// Link of the viewer that opens the folder picker (apps/web/src/views/home/ProjectsView.tsx).
+const ADD_FOLDER: &str = "/desktop/add-folder";
 
 struct Texts {
     open: &'static str,
     browser: &'static str,
+    folder: &'static str,
+    folder_failed: &'static str,
     agents: &'static str,
     autostart: &'static str,
     quit: &'static str,
@@ -36,6 +40,8 @@ struct Texts {
 const PT: Texts = Texts {
     open: "Abrir o Baak",
     browser: "Abrir no navegador",
+    folder: "Adicionar pasta…",
+    folder_failed: "Não foi possível adicionar a pasta.",
     agents: "Conectar agentes…",
     autostart: "Iniciar com o sistema",
     quit: "Encerrar",
@@ -50,6 +56,8 @@ const PT: Texts = Texts {
 const EN: Texts = Texts {
     open: "Open Baak",
     browser: "Open in browser",
+    folder: "Add folder…",
+    folder_failed: "The folder could not be added.",
     agents: "Connect agents…",
     autostart: "Start with the system",
     quit: "Quit",
@@ -64,6 +72,7 @@ const EN: Texts = Texts {
 struct Items {
     open: MenuItem<Wry>,
     browser: MenuItem<Wry>,
+    folder: MenuItem<Wry>,
     agents: MenuItem<Wry>,
     autostart: CheckMenuItem<Wry>,
     quit: MenuItem<Wry>,
@@ -178,10 +187,15 @@ fn window(app: &AppHandle, visible: bool) -> tauri::Result<()> {
         .inner_size(1280.0, 820.0)
         .min_inner_size(420.0, 480.0)
         .visible(visible)
+        .initialization_script("window.__BAAK_DESKTOP__ = true")
         .on_navigation(move |url| {
             let local = ["tauri", "blob"].contains(&url.scheme())
                 || url.scheme() == "about"
                 || matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "tauri.localhost"));
+            if local && url.path() == ADD_FOLDER {
+                add_folder(&links);
+                return false;
+            }
             if !local {
                 let _ = links.opener().open_url(url.as_str(), None::<&str>);
             }
@@ -209,6 +223,7 @@ fn tray(app: &AppHandle) -> tauri::Result<Items> {
     let items = Items {
         open: MenuItem::with_id(app, "open", t.open, true, None::<&str>)?,
         browser: MenuItem::with_id(app, "browser", t.browser, true, None::<&str>)?,
+        folder: MenuItem::with_id(app, "folder", t.folder, true, None::<&str>)?,
         agents: MenuItem::with_id(app, "agents", t.agents, true, None::<&str>)?,
         autostart: CheckMenuItem::with_id(
             app,
@@ -226,6 +241,7 @@ fn tray(app: &AppHandle) -> tauri::Result<Items> {
             &items.open,
             &items.browser,
             &PredefinedMenuItem::separator(app)?,
+            &items.folder,
             &items.agents,
             &items.autostart,
             &PredefinedMenuItem::separator(app)?,
@@ -244,6 +260,7 @@ fn tray(app: &AppHandle) -> tauri::Result<Items> {
                     let _ = app.opener().open_url(url, None::<&str>);
                 }
             }
+            "folder" => add_folder(app),
             "agents" => connect_agents(app),
             "autostart" => {
                 let launch = app.autolaunch();
@@ -284,6 +301,7 @@ fn ready(app: &AppHandle, items: Option<&Items>, port: u16) {
         let t = state.texts();
         let _ = items.open.set_text(t.open);
         let _ = items.browser.set_text(t.browser);
+        let _ = items.folder.set_text(t.folder);
         let _ = items.agents.set_text(t.agents);
         let _ = items.autostart.set_text(t.autostart);
         let _ = items.quit.set_text(t.quit);
@@ -309,6 +327,34 @@ fn failed(app: &AppHandle) {
             "document.body.classList.add('failed'); document.getElementById('status').textContent = {text:?}"
         ));
     }
+}
+
+/// Picks a folder, registers it as a project and opens it.
+fn add_folder(app: &AppHandle) {
+    let handle = app.clone();
+    app.dialog().file().pick_folder(move |picked| {
+        let Some(folder) = picked.and_then(|p| p.into_path().ok()) else { return };
+        std::thread::spawn(move || {
+            let state = handle.state::<State>();
+            let output = state.server.command().args(["project", "add"]).arg(folder).output();
+            let name = output.as_ref().ok().filter(|o| o.status.success()).and_then(|o| {
+                let project: serde_json::Value = serde_json::from_slice(&o.stdout).ok()?;
+                project["name"].as_str().map(String::from)
+            });
+            let Some(name) = name else {
+                let reason = output.map_or_else(|e| e.to_string(), |o| String::from_utf8_lossy(&o.stderr).into_owned());
+                let text = format!("{}\n\n{}", state.texts().folder_failed, reason.trim());
+                handle.dialog().message(text).title("Baak").kind(MessageDialogKind::Error).show(|_| {});
+                return;
+            };
+            if let Some(window) = handle.get_webview_window("main") {
+                // a project name is lowercase kebab-case; the reload renews the list behind the page
+                let _ = window.eval(format!("location.hash = '#/p/{name}'; location.reload()"));
+            }
+            let main = handle.clone();
+            let _ = handle.run_on_main_thread(move || show(&main));
+        });
+    });
 }
 
 fn connect_agents(app: &AppHandle) {

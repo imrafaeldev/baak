@@ -1,4 +1,4 @@
-//! `project list|create|set-root`.
+//! `project list|create|add|set-root`.
 
 use std::path::PathBuf;
 
@@ -28,6 +28,9 @@ pub enum ProjectCommand {
         #[arg(long, alias = "raiz")]
         root: Option<PathBuf>,
     },
+    /// Registers a folder as a project named after it.
+    #[command(alias = "adicionar")]
+    Add { folder: PathBuf },
     #[command(alias = "raiz")]
     SetRoot {
         name: String,
@@ -44,6 +47,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             baak.create_project(&name, root.as_deref().map(abs).as_deref(), None)
                 .await?,
         )?,
+        ProjectCommand::Add { folder } => print(baak.add_folder(&folder).await?)?,
         ProjectCommand::SetRoot { name, root } => {
             baak.project(&name).await?;
             ctx.store

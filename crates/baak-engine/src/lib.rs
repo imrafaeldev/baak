@@ -2,7 +2,7 @@
 //! from `baak_core::ops`, diffs and commits with optimistic concurrency (retrying on conflict).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use baak_core::lifecycle::effective_status;
@@ -50,6 +50,8 @@ mod what_if;
 mod timeline;
 #[cfg(test)]
 mod validity_tests;
+#[cfg(test)]
+mod folder_tests;
 #[cfg(test)]
 mod domain_verbs_tests;
 #[cfg(test)]
@@ -608,6 +610,35 @@ impl Baak {
             .create_project(name, root, &schema)
             .await
             .map_err(store_error)
+    }
+
+    /// Registers a directory as a project named after it. A directory already registered returns its project; a name
+    /// taken by another directory gets a number.
+    pub async fn add_folder(&self, folder: &Path) -> Result<Project> {
+        let folder = folder
+            .canonicalize()
+            .ok()
+            .filter(|p| p.is_dir())
+            .ok_or_else(|| {
+                BaakError::not_found(format!("folder not found: {}", folder.display())).at("folder")
+            })?;
+        let projects = self.projects().await?;
+        if let Some(known) = projects.iter().find(|p| {
+            p.root
+                .as_deref()
+                .is_some_and(|r| Path::new(r).canonicalize().is_ok_and(|r| r == folder))
+        }) {
+            return Ok(known.clone());
+        }
+        let slug = text::slugify(&folder.file_name().unwrap_or_default().to_string_lossy());
+        let base = if slug.is_empty() { "project" } else { &slug };
+        let name = std::iter::once(base.to_string())
+            .chain((2..).map(|n| format!("{base}-{n}")))
+            .find(|name| projects.iter().all(|p| p.name != *name))
+            .expect("an endless sequence has a free name");
+        let root = baak_core::platform::plain_path(&folder);
+        self.create_project(&name, Some(&root.to_string_lossy()), None)
+            .await
     }
 
     pub async fn schema(&self, project: &str) -> Result<Schema> {

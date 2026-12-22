@@ -17,6 +17,7 @@ the app, the local service and the `baak` command. Rust and Node.js are not need
 ## First run
 
 Open **Baak**. The app starts the service with a SQLite database in your home folder.
+Use **Choose folder** to create a project from your code.
 Then use **Connect agents…** in the tray menu to register Baak in Claude Code, Codex,
 Cursor and OpenCode. To use PostgreSQL or Turso instead, run `baak wizard`.
 

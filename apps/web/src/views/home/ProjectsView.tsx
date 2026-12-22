@@ -33,6 +33,11 @@ export function ProjectsView() {
   return (
     <div className="pagina">
       <ScreenHeader title={P.title} sub={P.sub} />
+      {desktop && !!projects.data?.length && (
+        <p>
+          <AddFolder />
+        </p>
+      )}
       <Async
         of={projects}
         loading={P.loading}
@@ -94,14 +99,24 @@ export function ProjectsView() {
   );
 }
 
+// The desktop app marks its window and answers this link with the system's folder picker (apps/desktop).
+const desktop = "__BAAK_DESKTOP__" in globalThis;
+
+function AddFolder() {
+  return (
+    <a className="botao" href="/desktop/add-folder">
+      {P.addFolder}
+    </a>
+  );
+}
+
 function NoProjects({ onRefresh }: { onRefresh: () => void }) {
   const options = [
     [P.emptyCreateTitle, P.emptyCreateText, P.emptyCreateCommand],
     [P.emptyImportTitle, P.emptyImportText, P.emptyImportCommand],
   ] as const;
-  return (
-    <div className="sem-projetos">
-      <h2>{P.emptyTitle}</h2>
+  const terminal = (
+    <>
       <p>{P.emptyIntro}</p>
       <ul className="sem-projetos-opcoes">
         {options.map(([title, text, command]) => (
@@ -126,6 +141,25 @@ function NoProjects({ onRefresh }: { onRefresh: () => void }) {
           {P.emptyRefreshButton}
         </button>
       </p>
+    </>
+  );
+  return (
+    <div className="sem-projetos">
+      <h2>{P.emptyTitle}</h2>
+      {desktop ? (
+        <>
+          <p>{P.addFolderIntro}</p>
+          <p>
+            <AddFolder />
+          </p>
+          <details>
+            <summary>{P.addFolderTerminal}</summary>
+            {terminal}
+          </details>
+        </>
+      ) : (
+        terminal
+      )}
     </div>
   );
 }

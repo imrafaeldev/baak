@@ -189,6 +189,7 @@ Project directory in the harness	Diretório do projeto no harness
 Project directory: Claude's .mcp.json and project-level hooks instead of the user's	Diretório do projeto: o .mcp.json do Claude e hooks do projeto em vez dos do usuário
 Project to act on (default: the one of the working directory, as the hooks decide)	Projeto em que agir (padrão: o do diretório de trabalho, como os hooks decidem)
 Projects	Projetos
+Registers a folder as a project named after it	Cadastra uma pasta como projeto com o nome dela
 Projects to aggregate (repeatable or comma separated; default: the current one)	Projetos a agregar (repetível ou separado por vírgula; padrão: o atual)
 Publishes a new revision of the contract	Publica uma nova revisão do contrato
 Publishes or regenerates the presentation of the revision	Publica ou regenera a apresentação da revisão

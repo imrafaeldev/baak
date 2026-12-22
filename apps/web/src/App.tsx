@@ -20,6 +20,7 @@ export function App() {
   const messages = bootstrapMessages[locale];
   const [bootstrap, setBootstrap] = useState<"checking" | "setup" | "ready" | "remote">("checking");
   const [authenticated, setAuthenticated] = useState<boolean | undefined>();
+  const [hasLogin, setHasLogin] = useState(true);
   const [message, setMessage] = useState("");
   const [startingDatabase, setStartingDatabase] = useState(false);
   const [startupFailed, setStartupFailed] = useState(false);
@@ -63,6 +64,8 @@ export function App() {
     fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })
       .then((response) => response.ok ? response.json() : { authenticated: false })
       .then(async (state) => {
+        // no account: this server has no sign-in, so there is nothing to sign out of
+        if (state.authenticated && !state.account) setHasLogin(false);
         if (state.authenticated) await setAccount(state.account ?? null).catch(() => {});
         else await clearSnapshots().catch(() => {});
         setAuthenticated(state.authenticated === true);
@@ -121,7 +124,7 @@ export function App() {
     </main>
   );
   if (authenticated === undefined) return <main className="baak-setup-loading" role="status">{messages.checkingSession}</main>;
-  return authenticated ? <Application onLogout={() => {
+  return authenticated ? <Application onLogout={!hasLogin ? undefined : () => {
     resetQueries();
     void clearSnapshots().catch(() => {});
     setAuthenticated(false);
@@ -167,7 +170,7 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
   );
 }
 
-function Application({ onLogout }: { onLogout: () => void }) {
+function Application({ onLogout }: { onLogout?: () => void }) {
   const route = useRoute();
   const screen = route.project ? SCREENS[route.view] : route.view === "admin" ? SCREENS.config : undefined;
   useLegacyLinks();
