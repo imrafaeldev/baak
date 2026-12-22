@@ -21,6 +21,8 @@ import { invalidate } from "../data";
 import { EDIT_EVENT, intentAction, taskId, type EditIntent } from "../edit";
 import { relationLabel, T, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
+import { CanvasAI } from "./CanvasAI";
+import { browserLocale } from "../i18n/locale";
 import { CANVAS_FIELD_LABEL, fieldOfPath } from "./canvasFields";
 import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
 import "./sync.css";
@@ -35,6 +37,8 @@ function StateTag({ state }: { state: WriteState }) {
   );
 }
 const actionNames = T.sync.actionNames as Record<Mutation["action"], string>;
+/** O conteúdo de um Canvas só muda pela IA (CanvasAI); à mão, aqui, apenas a remoção do documento. */
+const manual = (entity: string, action: Mutation["action"]) => entity !== "canvases" || action === "delete";
 const actionName = (entity: string, action: Mutation["action"]) =>
   action === "delete" ? (removal[entity]?.noun ?? actionNames.delete) : entity === "tasks" && action === "update" ? T.sync.linkAction : actionNames[action];
 /** Onde ver o registro depois de confirmado (nada quando ele deixou de existir). */
@@ -102,8 +106,6 @@ const labels = T.sync.labels;
 // Um rótulo e um efeito por operação destrutiva (EDT-02): invalidar não é apagar, fechar e cancelar mantêm histórico.
 // `noun` nomeia a operação na fila e nos recibos.
 const removal = T.sync.removal;
-/** Canvases são criados e revistos pelo assistente (CanvasAI); este formulário só os remove. */
-const aiOnly = (entity: string, action: Form["action"]) => entity === "canvases" && action !== "delete";
 const templates: Record<string, Row> = {
   nodes: {
     type: "concept",
@@ -292,6 +294,13 @@ function Resolution({
       <p>
         <StateTag state={state} /> {item.error && <span>{item.error}</span>}
       </p>
+      {op.entity==="canvases" && op.action==="update" && <>
+        <a href={href(project,"canvas",op.entityId)}>{op.entityId}</a>
+        {remote && item.error && !item.sent && !!conflicts?.length && !conflicts.includes("registro") &&
+         <CanvasAI project={project} replace={op.operationId} doc={{...remote,id:op.entityId}}
+           contextText={JSON.stringify({local:op.patch,conflicts})}
+           initialRequest={browserLocale()==="en-US"?"Reconcile the local text with the server version. Preserve unrelated passages.":"Reconcilie os textos locais com a revisão do servidor. Preserve os trechos fora do conflito."}/>}
+      </>}
       {item.field && (
         <p>
           {T.sync.field} <code>{fieldLabel(op.entity, item.field)}</code>
@@ -335,7 +344,7 @@ function Resolution({
       {conflicts && Object.keys(choices).length === conflicts.length && (
         <button onClick={() => void decide(project, item, choices)}>{T.sync.applyChoices}</button>
       )}
-      {item.error && !item.sent && !conflicts?.length && !aiOnly(op.entity, op.action) && (
+      {item.error && !item.sent && !conflicts?.length && op.entity !== "canvases" && (
         <button
           onClick={() => {
             const next = form(op.entity, op.action, op.base);
@@ -383,7 +392,7 @@ export function SyncCenter({ project }: { project: string }) {
   const [index, at] = useState(-1);
   const f = history[index];
   const update = (next: Form) => {
-    if (aiOnly(next.entity, next.action)) return;
+    if (!manual(next.entity, next.action)) return;
     const list = [...history.slice(0, index + 1), next].slice(-80);
     save(list);
     at(list.length - 1);
@@ -396,7 +405,6 @@ export function SyncCenter({ project }: { project: string }) {
   };
   // criação acompanhada até o recibo do servidor: então o status oferece abrir o registro (leitor, tarefa, Grafo)
   const [follow, setFollow] = useState<string>();
-
   // intenção vinda de uma tela (Novo nó, Relacionar, Editar…) à espera da cópia local
   const [intent, aim] = useState<EditIntent>();
   const begin = useRef((_: EditIntent, __: Snapshot) => {});
@@ -465,7 +473,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     const edit = async (e: Event) => {
       const next = (e as CustomEvent<EditIntent>).detail;
-      if (aiOnly(next.entity, intentAction(next))) return;
+      if (!manual(next.entity, intentAction(next))) return;
       show();
       say("");
       let s = await read(project).catch(() => undefined);
@@ -482,7 +490,7 @@ export function SyncCenter({ project }: { project: string }) {
     };
     void get<Form>("drafts", key(project))
       .then((d) => {
-        if (d && !aiOnly(d.entity, d.action) && !stopped) {
+        if (d && manual(d.entity, d.action) && !stopped) {
           save([d]);
           at(0);
         }
@@ -718,8 +726,8 @@ export function SyncCenter({ project }: { project: string }) {
                     value={f.action}
                     onChange={(e) => start(f.entity, e.target.value as Form["action"])}
                   >
-                    {!["workflow", "canvases"].includes(f.entity) && <option value="create">{T.sync.create}</option>}
-                    {!["metrics", "canvases"].includes(f.entity) && (
+                    {f.entity !== "workflow" && manual(f.entity, "create") && <option value="create">{T.sync.create}</option>}
+                    {f.entity !== "metrics" && manual(f.entity, "update") && (
                       <option value="update">{f.entity === "tasks" ? T.sync.link : T.sync.editOp}</option>
                     )}
                     {removal[f.entity] && <option value="delete">{removal[f.entity].label}</option>}

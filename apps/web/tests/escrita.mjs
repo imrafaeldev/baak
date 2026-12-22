@@ -412,9 +412,43 @@ try {
     assert.equal(after.blocos[0].texto, response.texto);
     assert.deepEqual(after.blocos.slice(1), before.blocos.slice(1));
     await ai.getByText("Fechar").click();
+    await page.reload();
+    await page.locator(".doc-acoes .canvas-ai-open").click();
+    await ai.getByText("Só responder").click();
+    response = {titulo:"Resposta",texto:"Somente leitura."};
+    await ai.locator("textarea").fill("Resuma este documento");
+    await ai.getByText("Gerar prévia").click();
+    await ai.getByText(response.texto).waitFor();
+    assert.equal(await ai.getByText("Aprovar e publicar").count(),0);
+    await ai.getByText("Revisar",{exact:true}).click();
+    response = {alteracoes:[{index:0,texto:"Nova explicação."}]};
+    await generate();
+    const selection=ai.locator("article input[type=checkbox]");
+    await selection.uncheck();
+    assert(await ai.getByText("Aprovar e publicar").isDisabled());
+    await selection.check();
+    await ai.getByText("Aprovar e publicar").click();
+    await link.waitFor();
+    assert.equal((await canvasOf("canvas-avancado")).blocos[0].texto,"Nova explicação.");
+    await ai.getByText("Fechar").click();
+    // perguntar a partir de um trecho: leva a passagem, só responde e aponta o que não veio das fontes
+    await page.reload();
+    await page.getByText("Nova explicação.").first().click({ clickCount: 3 });
+    await page.locator(".passagem-ia button").click();
+    await ai.locator("details[open]").getByText("Nova explicação.").waitFor();
+    response = { titulo: "Resposta", texto: "A explicação usa o RedisCache em /api/v9/tenants." };
+    await ai.locator("textarea").fill("O que isto quer dizer?");
+    await ai.getByText("Gerar prévia").click();
+    const support = ai.locator(".baak-ai-apoio");
+    await support.locator("code").getByText("RedisCache").waitFor();
+    assert.equal(await support.getAttribute("data-duvidas"), "1");
+    assert.equal(await ai.getByText("Aprovar e publicar").count(), 0);
+    assert.equal((await canvasOf("canvas-avancado")).blocos[0].texto, "Nova explicação.");
+    await ai.getByText("Fechar").click();
     await page.unroute("http://127.0.0.1:11434/api/chat");
 
     // o formulário de edição não cria nem edita Canvas, mas remove
+    const current = await canvasOf("canvas-avancado");
     await page.goto(`${origin}/#/p/${project}/home`);
     await page.getByRole("button", { name: "Editar", exact: true }).click();
     await button("Nova edição").click();
@@ -426,7 +460,7 @@ try {
     await button("Remover Canvas").click();
     for (let n = 0; n < 60 && (await fetch(`${origin}/live/${project}/canvas/${id}.json`)).ok; n++) await sleep(200);
     assert.equal((await fetch(`${origin}/live/${project}/canvas/${id}.json`)).ok, false, "o Canvas foi removido");
-    assert.equal((await canvasOf("canvas-avancado")).revisao, after.revisao, "os outros Canvases ficam");
+    assert.equal((await canvasOf("canvas-avancado")).revisao, current.revisao, "os outros Canvases ficam");
     await button("Fechar").click();
     seed(["canvas", "create", "--from-json", "-"], {
       versao: 1, titulo: "Guia de retenção", fontes: ["conversa:escrita"], nos: ["concept:a"], blocos: advanced,

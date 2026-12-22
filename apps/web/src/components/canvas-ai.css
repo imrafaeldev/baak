@@ -111,3 +111,93 @@
     display: none !important;
   }
 }
+
+.baak-investigate,
+.baak-intent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+  min-width: 0;
+}
+.baak-intent button {
+  border: 1px solid var(--borda-forte);
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+.baak-intent button[aria-pressed="true"] {
+  background: var(--texto);
+  color: var(--sup-1);
+}
+.baak-ai label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+.baak-ai input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+.baak-ai-preview article {
+  border-block-start: 1px solid var(--borda-forte);
+}
+.baak-ai-preview del {
+  opacity: 0.78;
+}
+.baak-ai-preview ins {
+  text-decoration: none;
+  border-inline-start: 3px solid var(--azul);
+  padding-inline-start: 8px;
+}
+.baak-local {
+  padding: 14px 0;
+  border-block-end: 1px solid var(--borda-forte);
+  margin-block-end: 16px;
+}
+.baak-local select {
+  max-width: 100%;
+}
+.passagem-ia {
+  position: fixed;
+  z-index: 60;
+}
+.passagem-ia button {
+  min-height: 40px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28);
+}
+.baak-ai-apoio {
+  margin-block: 16px;
+  padding: 12px 14px;
+  background: var(--sup-0);
+  border-inline-start: 3px solid var(--borda-forte);
+}
+.baak-ai-apoio:not([data-duvidas="0"]) {
+  border-color: var(--st-vencido);
+}
+.baak-ai-apoio p {
+  margin: 4px 0 0;
+}
+.baak-ai-apoio ul {
+  margin: 8px 0 0;
+  padding-inline-start: 18px;
+}
+.baak-ai-apoio li {
+  margin-block: 6px;
+  line-height: 1.5;
+}
+.baak-ai-apoio code {
+  color: var(--texto-2);
+}
+@media print {
+  .passagem-ia {
+    display: none;
+  }
+}
+.baak-ai .baak-ai-fonte {
+  margin-block: 6px;
+}
+.baak-ai .baak-ai-fonte:is([data-estado="changed"], [data-estado="removed"]) {
+  color: var(--texto);
+  border-inline-start: 3px solid var(--st-vencido);
+  padding-inline-start: 10px;
+}

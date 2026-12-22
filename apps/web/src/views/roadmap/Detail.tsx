@@ -1,3 +1,4 @@
+import { Investigate } from "../../components/Investigate";
 // Detalhe da Change: estado, fase, prontidão, dependências e dependentes navegáveis e o link para a tela de Changes.
 // No desktop é o painel ao fim da página; no celular mora na folha (Sheet) e a doca mostra só a linha de metadados.
 import { changeStateLabel, T } from "../../i18n";
@@ -73,6 +74,7 @@ export function Detail({
         )}
       </div>
       <DetailMeta change={change} />
+      <Investigate project={project} context={JSON.stringify({change:change.id,title:change.title,dependencies:change.dependencies,dependents:change.dependents,blockedBy:change.blockedBy,intersections:change.intersects,revision:change.revision,phase:change.phase})}/>
       {/* prontidão das dependências e aprovação são eixos separados: "dependências atendidas" não autoriza iniciar */}
       <dl className="rm-det-eixos">
         {readiness && (

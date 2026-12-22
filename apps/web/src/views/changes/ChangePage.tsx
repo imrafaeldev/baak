@@ -1,3 +1,4 @@
+import { Investigate } from "../../components/Investigate";
 // Página de uma Change (changes.html#m=<id>): estado, id, revisão, objetivo com "ler tudo", ciclo de vida, ficha,
 // troca e comparação de revisões, alertas, seções do canvas resolvido (escopo, requisitos, decisões, tarefas, fluxo,
 // impacto, conformidade), índice lateral e auditoria. Estado na URL: `rev=`, `comparar=` e `secao=`.
@@ -107,6 +108,7 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
     <>
       <WorkTabs project={project} active="changes" />
       <Hero project={project} view={v} />
+      <Investigate project={project} ids={doc.nos} context={JSON.stringify({change:v.id,title:v.title,goal:v.goal,revision:v.revision,state:v.state,tasks:v.tasks,verified:v.verification&&!v.verificationOutdated,approved:!!v.approval,blocking:v.blocking})}/>
       <NextStep project={project} view={v} />
       {v.warning && (
         <p className="ch-aviso" role="status">

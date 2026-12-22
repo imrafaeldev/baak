@@ -1,3 +1,4 @@
+import { BasketCheck } from "./Investigation";
 // Alternativa textual ao mapa (GRA-04): os mesmos nós e relações que o palco mostra (o recorte atual, com os itens
 // trazidos pela seleção, pelo modo ou pelo canvas), como listas de botões. Escolher um item seleciona o mesmo id do
 // mapa, então alternar entre Mapa e Lista mantém a seleção; "Abrir detalhes" leva o foco ao inspector (ou à folha
@@ -64,6 +65,7 @@ export function GraphList() {
               const extra = marks(n.id);
               return (
                 <li key={n.id} className={current ? "atual" : ""} data-trabalho={inWork(n.id) ? "1" : undefined}>
+                  <BasketCheck id={n.id} label={n.title} />
                   <button type="button" className="item-grafo" aria-current={current ? "true" : undefined} onClick={() => select(n.id)}>
                     <span className="tit">{n.title}</span>
                     <span className="meta">

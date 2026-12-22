@@ -6,6 +6,7 @@ import { changeStateLabel, T } from "../../i18n";
 import { href, setParams, useUrlParam } from "../../router";
 import { plainTitle, shortId } from "./model";
 
+import { Investigate } from "../../components/Investigate";
 export function Intersections({ project, items }: { project: string; items: RoadmapIntersection[] }) {
   const R = T.roadmap;
   const [comparing] = useUrlParam("comparar");
@@ -41,6 +42,7 @@ export function Intersections({ project, items }: { project: string; items: Road
       {open && (
         <div className="rm-comparacao" data-requisito={open.requirement} role="region" aria-label={R.compareTitle(open.requirement)}>
           <h3>{R.compareTitle(open.requirement)}</h3>
+          <Investigate project={project} context={JSON.stringify(open)}/>
           <div className="rm-comparacao-colunas" style={{ gridTemplateColumns: `repeat(${open.changes.length}, minmax(0, 1fr))` }}>
             {open.changes.map((c) => (
               <article key={c.id} data-change={c.id} data-estado={c.state}>

@@ -600,6 +600,9 @@ export class GraphEngine {
       },
       { selector: "node.mud-fora", style: { opacity: 0.3, "text-opacity": 0.35 } },
       { selector: "edge.mud-fora", style: { opacity: 0.08 } },
+      { selector: "node.recorte-ia", style: {"outline-width":3,"outline-offset":5,"outline-color":T.est.path,"outline-style":"solid"} },
+      { selector: ".rev-adicionado", style: {"underlay-color":T.est.out,"underlay-opacity":0.55,"underlay-padding":9} },
+      { selector: ".rev-editado", style: {"underlay-color":T.st.expired,"underlay-opacity":0.55,"underlay-padding":9} },
       { selector: "node.obsoleto", style: { "background-opacity": 0.5 } },
       { selector: "node.hover", style: { "overlay-opacity": 0.08 } },
       { selector: "edge.destaque", style: { opacity: 1, "z-index": 10 } },
@@ -1420,6 +1423,7 @@ export class GraphEngine {
     const nodes = cy.nodes(":childless").filter((n) => !n.hasClass("grupo-colapsado"));
     const priority = (n: NodeSingular) =>
       n.selected() ||
+      n.hasClass("recorte-ia") ||
       n.hasClass("busca-hit") ||
       n.hasClass("caminho") ||
       n.hasClass("impacto-direto") ||
@@ -1431,13 +1435,15 @@ export class GraphEngine {
       (n.hasClass("impacto-transitivo") && z >= 0.7);
     const mobileSmall = this.opts.mobile && z < MOBILE_LEGIBLE_ZOOM;
     const onDemand = z < 0.9;
+    // abaixo disso o nome do nó não se lê: quem orienta é o panorama das comunidades
+    const unreadable = z < 0.55;
     const candidates: { n: NodeSingular; pri: boolean }[] = [];
     nodes.forEach((n) => {
       const node = n as NodeSingular;
       if (!inView(node.position())) return;
       const pri = priority(node);
       const deg = (node.data("degree") as number) ?? 0;
-      if (mobileSmall ? deg >= 10 || node.selected() : !onDemand || pri || deg >= 10) candidates.push({ n: node, pri });
+      if (mobileSmall ? deg >= 10 || node.selected() : !onDemand || pri || (deg >= 10 && !unreadable)) candidates.push({ n: node, pri });
     });
     candidates.sort((a, b) => Number(b.pri) - Number(a.pri) || ((b.n.data("degree") as number) ?? 0) - ((a.n.data("degree") as number) ?? 0) || (a.n.id() < b.n.id() ? -1 : 1));
     const cell = 64;
@@ -1648,6 +1654,20 @@ export class GraphEngine {
     this.pinnedIds.delete(id);
   }
 
+  camera(){return {pan:this.cy.pan(),zoom:this.cy.zoom()}}
+  coordinates():Map<string,Pos>{
+    const out=new Map<string,Pos>();
+    this.cy.nodes(":childless").forEach(n=>{out.set(n.id(),{...n.position()})});
+    return out;
+  }
+  markInvestigation(ids:string[], changes:{id:string;kind:string}[]){
+    if(this.cy.destroyed())return;
+    this.cy.batch(()=>{
+      this.diffClass("recorte-ia",new Set(ids));
+      this.diffClass("rev-adicionado",new Set(changes.filter(c=>c.kind==="+").map(c=>c.id)));
+      this.diffClass("rev-editado",new Set(changes.filter(c=>c.kind==="Δ").map(c=>c.id)));
+    });
+  }
   destroy() {
     cancelAnimationFrame(this.labelFrame);
     cancelAnimationFrame(this.viewportFrame);

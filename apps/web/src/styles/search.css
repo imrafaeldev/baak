@@ -132,6 +132,10 @@
 }
 
 /* resultados */
+.pb-agrupar {
+  justify-self: start;
+  grid-column: 1;
+}
 .pb-lista {
   display: grid;
   gap: 18px;

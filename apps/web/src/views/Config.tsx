@@ -199,6 +199,7 @@ function omitKey<T>(map: Record<string, T>, key: string): Record<string, T> {
   return rest;
 }
 
+import { LocalAssistant } from "../components/CanvasAI";
 export function ConfigView() {
   const route = useRoute();
   const urlToken = route.query.get("t");
@@ -219,6 +220,7 @@ export function ConfigView() {
   const last = lastProject();
   return (
     <div className="pagina pcf">
+      <LocalAssistant />
       {last && (
         <a className="voltar" href={href(last)}>
           {K.backTo(last)}

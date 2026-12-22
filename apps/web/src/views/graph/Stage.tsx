@@ -1,6 +1,8 @@
 // Palco do grafo: chips dos filtros ativos, avisos (corte por limite, região mais conectada), fundo (grade e regiões),
 // o contêiner do cytoscape, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
+import { Investigation } from "./Investigation";
+import { PanoramaIndex, PanoramaLayer, usePanorama } from "./Panorama";
 import { WorkFocusNotice } from "../../components/WorkBar";
 import { type RefObject, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../../components/Icon";
@@ -58,6 +60,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
   const { view, state, mobile, actions } = useGraph();
   const chips = useActiveFilters();
   const tabs = useId();
+  const pano = usePanorama();
   return (
     <section className="grafo-centro" aria-label={T.graph.graphLabel}>
       <ActiveChips chips={chips} />
@@ -88,6 +91,8 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
         </div>
       )}
       <div className={`palco-area ${state.list ? "em-lista" : ""}`}>
+        <Investigation />
+        <PanoramaIndex pano={pano} />
         <div className="vista-alternar">
           <Tabs
             ids={tabs}
@@ -104,6 +109,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
           {/* o motor continua montado sob a lista (mesma seleção e câmera ao voltar ao mapa) */}
           <div className="palco" inert={state.list} aria-hidden={state.list || undefined}>
             <Backdrop />
+            <PanoramaLayer pano={pano} />
             <p id="grafo-instrucoes" className="vh">
               {T.graph.instructions}
             </p>

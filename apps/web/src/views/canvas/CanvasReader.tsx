@@ -9,7 +9,8 @@ import { CanvasCtx, SemanticsContext } from "../../canvas/context";
 import { type ExportFormat, type ExportScope, exportCanvas } from "../../canvas/export";
 import { type Block, Blocks } from "../../components/CanvasBlocks";
 import { ExportMenu } from "../../components/ExportMenu";
-import { CanvasAI } from "../../components/CanvasAI";
+import { CanvasAI, RecoverCanvas } from "../../components/CanvasAI";
+import { PassageAsk } from "../../components/PassageAsk";
 import { Hl } from "../../components/Highlight";
 import { Icon } from "../../components/Icon";
 import { ContextPanel } from "../../components/ContextPanel";
@@ -273,7 +274,8 @@ function Reader({
       >
         {revision > 0 && (
           <Notice tone="atencao">
-            {D.storedRevision(revision)} <a href={href(project, "canvas", id)}>{D.openCurrent}</a>
+            {D.storedRevision(revision)} <RecoverCanvas project={project} previous={doc} />{" "}
+            <a href={href(project, "canvas", id)}>{D.openCurrent}</a>
             {newer && (
               <>
                 {" "}
@@ -294,7 +296,9 @@ function Reader({
         <DocHeader project={project} doc={doc} mobile={mobile} suspects={suspects.length} extras={{ suspect, nodes: nodesRow, legend }}>
           <div className="doc-acoes" role="toolbar" aria-label={D.toolbar}>
             {!revision && <CanvasAI project={project} doc={doc} section={reading.hasSections ? reading.section : undefined} />}
-            <a className="acao" href={graphOfCanvas(project, id, reading.hasSections ? reading.section : undefined)}>{T.nav.graph}</a>
+            <a className="acao botao" href={graphOfCanvas(project, id, reading.hasSections ? reading.section : undefined)}>
+              <Icon name="rede" /> {T.nav.graph}
+            </a>
             <ExportMenu onChoose={choose} label={X.button} className="acao" />
             {/* link permanente (CAN-01): a revisão aberta e a seção vigente, para quem recebe não cair noutra versão */}
             <CopyButton
@@ -376,6 +380,7 @@ function Reader({
           {reading.hasSections && <FocusNav reading={reading} />}
           {!reading.hasSections && !(doc.blocos ?? []).length && <p className="vazio">{D.empty}</p>}
         </div>
+        {!revision && <PassageAsk project={project} doc={doc} root={root} />}
         {doc.roteiro != null && (
           <CanvasCtx.Provider value={ctx}>
             <ScriptPlayer doc={doc} />

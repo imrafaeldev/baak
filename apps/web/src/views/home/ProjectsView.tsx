@@ -1,3 +1,4 @@
+import { lastCanvas,graphOfCanvas } from "../../canvas/return";
 // Tela Projetos (home.html do viewer): um cartão por projeto com totais, indicadores e trilhas.
 import { useEffect, useState } from "react";
 import { download, savedProjects } from "../../snapshots";
@@ -48,6 +49,7 @@ export function ProjectsView() {
           <ul className="cartoes">
             {list.map((basic) => {
               const p = summaries.data?.find((summary) => summary.name === basic.name) ?? basic;
+              const point=lastCanvas(p.name);
               const indicators = (
                 [
                   ["overdue", p.overdue, P.overdue, true],
@@ -73,6 +75,7 @@ export function ProjectsView() {
                       </ul>
                     )}
                   </a>
+                  {point && <a className="botao" href={graphOfCanvas(p.name,point.id,point.section)}>{english?"Resume investigation":"Retomar investigação"}</a>}
                   <button className="botao" type="button" disabled={!!busy} onClick={() => void save(p.name)}>
                     {busy === p.name ? (english ? "Downloading…" : "Baixando…") : saved.includes(p.name) ? (english ? "Update offline copy" : "Atualizar cópia offline") : (english ? "Make available offline" : "Disponibilizar offline")}
                   </button>

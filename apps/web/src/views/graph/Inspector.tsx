@@ -1,3 +1,4 @@
+import { rememberCanvas } from "../../canvas/return";
 import { CanvasAI } from "../../components/CanvasAI";
 // Inspector do grafo (painel à direita no desktop, folhas Detalhes e Canvas no celular): painel de Mudanças, bloco do
 // modo (impacto ou caminho), detalhes do nó (abas Visão geral, Relações, Dependências, Impacto, Tempo), da relação, da aresta
@@ -145,7 +146,7 @@ function CanvasDock() {
           <Icon name="ajustar" />
         </button>
         <a className="botao icone" href={href(project, "canvas", state.canvas, { secao: state.section, foco: state.canvasFocus })}
-          aria-label={T.graph.openStandalone} title={T.graph.openStandalone}>
+          onClick={()=>rememberCanvas(project,state.canvas,state.section)} aria-label={T.graph.openStandalone} title={T.graph.openStandalone}>
           <Icon name="expandir" />
         </a>
         <button type="button" className="icone" onClick={() => actions.closeCanvas()} aria-label={T.graph.closeCanvas} title={T.graph.closeCanvas}>

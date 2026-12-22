@@ -2784,3 +2784,15 @@ from { background-position: 100% 0; } to { background-position: -100% 0; }
     display: none;
   }
 }
+.canvas-filtros {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.canvas-filtros select,.canvas-filtros input {max-width:100%;min-height:40px}
+.canvas-filtros input {width:116px}
+.leitor .lista-canvas.miniaturas {grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr))}
+.leitor .miniaturas .cartao-canvas {height:100%;overflow-wrap:anywhere}
+.canvas-mini {display:none}
+.miniaturas .canvas-mini {display:grid;place-items:center;height:112px;margin-bottom:14px;background:var(--sup-0);color:var(--texto-2);overflow:hidden;border-radius:var(--raio-p)}
+.canvas-mini svg {height:92px;width:calc(100% - 24px)}
+.canvas-mini path {fill:none;stroke:var(--texto-3);stroke-width:2.5}
+.canvas-mini rect {fill:var(--sup-2);stroke:var(--azul-forte);stroke-width:2.5}
+.canvas-mini span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin:12px 16px;line-height:1.45;font-size:14px}
+.leitor .leitura .bloco-markdown :is(p,ul,ol) {max-width:74ch;line-height:1.68}

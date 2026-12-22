@@ -1,3 +1,5 @@
+import { Investigate } from "../components/Investigate";
+import { browserLocale } from "../i18n/locale";
 import { useId, useMemo, useRef, useState } from "react";
 import type { JournalEntry, PendingItem } from "../api";
 import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common";
@@ -20,6 +22,7 @@ interface Resolved {
 
 export function PendingView({ project }: { project: string }) {
   const pending = useApi("pending", project);
+  const [cause,pickCause]=useUrlParam("causa");
   const [filter, setFilter] = useUrlParam("status", "all");
   // GOV-01: `?rev=<id>` abre a revisão do item na própria fila (sobrevive a recarregar e ao Voltar)
   const [reviewing, setReviewing] = useUrlParam("rev");
@@ -30,12 +33,22 @@ export function PendingView({ project }: { project: string }) {
       <ScreenHeader title={T.pending.title} sub={T.pending.sub} />
       <Async of={pending}>
         {(items) => {
-          const fresh = items.filter((p) => filter === "all" || p.status === filter);
+          const group=(p:PendingItem)=>p.divergences?.[0]||statusLabel(p.status);
+          const counts=new Map<string,number>();
+          for(const item of items)counts.set(group(item),1+(counts.get(group(item))??0));
+          const fresh = items.filter((p) => (filter === "all" || p.status === filter)&&(!cause||cause===group(p)));
           // os revisados ficam na posição em que estavam quando a revisão foi aberta
           const shown: (PendingItem & { resolved?: Resolved })[] = fresh.filter((p) => !resolved.has(p.id));
           for (const r of [...resolved.values()].sort((a, b) => a.index - b.index)) shown.splice(Math.min(r.index, shown.length), 0, { ...r.item, resolved: r });
           return (
             <>
+              {items.length>0&&<div className="baak-investigate">
+                <select aria-label={browserLocale()==="en-US"?"Cause":"Causa"} value={cause} onChange={e=>pickCause(e.target.value)}>
+                  <option value="">{browserLocale()==="en-US"?"All causes":"Todas as causas"}</option>
+                  {[...counts].map(([name,n])=><option key={name} value={name}>{name} ({n})</option>)}
+                </select>
+                {fresh.length>0&&<Investigate project={project} ids={fresh.filter(p=>p.nature==="node").map(p=>p.id)} context={JSON.stringify(fresh.slice(0,12).map(p=>[p.title,p.status,group(p)]))}/>}
+              </div>}
               <Tabs
                 ids={tabs}
                 label={T.pending.filterLabel}
@@ -54,7 +67,7 @@ export function PendingView({ project }: { project: string }) {
                   </p>
                 )}
                 {shown.length === 0 ? (
-                  <Empty action={items.length > 0 && <button type="button" onClick={() => setFilter("all")}>{T.pending.clearFilter}</button>}>
+                  <Empty action={items.length > 0 && <button type="button" onClick={() => {setFilter("all");pickCause("")}}>{T.pending.clearFilter}</button>}>
                     {items.length ? T.pending.emptyFiltered : T.pending.empty}
                   </Empty>
                 ) : (
@@ -329,6 +342,7 @@ function JournalList({ project, entries }: { project: string; entries: JournalEn
       {days.map(([d, list]) => (
         <section key={d}>
           <h3>{d}</h3>
+          <Investigate project={project} ids={list.filter(e=>e.nature==="node").map(e=>e.id)} context={JSON.stringify(list.slice(0,20).map(e=>[e.at,e.operation,e.id,e.by]))}/>
           <ul>
             {list.map((e, i) => {
               const target = journalHref(project, e);

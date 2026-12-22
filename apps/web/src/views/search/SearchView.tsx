@@ -1,3 +1,5 @@
+import { browserLocale } from "../../i18n/locale";
+import { Investigate } from "../../components/Investigate";
 // Tela Busca (busca.html do viewer): busca unificada de nós, canvases, Trabalhos, Changes, requisitos e evidências pela
 // rota `/api/projects/{p}/search` (o ID exato de um Trabalho ou Change vira destaque com o que pertence a ele), com trechos
 // destacados, seções de canvas, facetas com contagem, aviso de resultado parcial, cartão de destaque, "mais
@@ -145,6 +147,7 @@ export function SearchView({ project }: { project: string }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  const [grouping,groupBy]=useUrlParam("agrupar");
   const active = filterCount(selection);
   const facets = <Facets counts={counts} selection={selection} domains={domains} onChange={change} onClear={clearFilters} />;
   const loaded = report?.results ?? [];
@@ -193,6 +196,8 @@ export function SearchView({ project }: { project: string }) {
         <a href={href(project, "graph")}>{S.scopeLocate}</a>
       </p>
       <div className="pb-salvar-linha">
+        {loaded.length>0&&<Investigate project={project} ids={loaded.filter(h=>h.nature==="node").map(h=>h.id)}
+          context={JSON.stringify({query:term,filters,partial:report?.partial,total,results:loaded.slice(0,12).map(h=>[h.nature,h.title,h.snippet])})} />}
         <SaveQuery project={project} term={term} filters={filters} />
       </div>
       <div className="pb-corpo">
@@ -229,11 +234,22 @@ export function SearchView({ project }: { project: string }) {
               domain={domainName(featuredNode?.domain ?? featured.domain)}
             />
           )}
-          <ol className="pb-lista" aria-label={S.results}>
+          {shown.length>1 && <button type="button" className="link pb-agrupar" aria-pressed={grouping==="tipo"} onClick={()=>groupBy(grouping?"":"tipo")}>
+            {browserLocale()==="en-US"?"Group by type":"Agrupar por tipo"}
+          </button>}
+          {grouping==="tipo"?[...new Set(shown.map(hit=>hit.nature))].map(nature=>{
+             const rows=shown.filter(hit=>hit.nature===nature);
+             return <section key={nature}>
+               <h2>{S.nature[nature]??nature} · {rows.length}</h2>
+               <ol className="pb-lista" aria-label={S.nature[nature]??nature}>
+                {rows.map(hit=><ResultItem key={hit.id} project={project} hit={hit}/>)}
+               </ol>
+             </section>
+          }):<ol className="pb-lista" aria-label={S.results}>
             {shown.map((hit) => (
               <ResultItem key={`${hit.nature}:${hit.id}`} project={project} hit={hit} />
             ))}
-          </ol>
+          </ol>}
           {report && total > loaded.length && limit < MAX_LIMIT && (
             <button type="button" className="pb-mais" onClick={() => setPaging({ scope, pages: pages + 1 })}>
               {S.more}

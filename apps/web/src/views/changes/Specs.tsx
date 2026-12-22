@@ -1,3 +1,4 @@
+import { Investigate } from "../../components/Investigate";
 // Specs vigentes (changes.html#specs e #spec=<capacidade>): índice por domínio com busca e aviso de autoridade, e a spec
 // com requisitos, cenários WHEN/THEN, força normativa, nós ligados, histórico e requisitos removidos.
 // Estado na URL: `q=` no índice; `req=` na spec.
@@ -357,6 +358,7 @@ function Requirement({ project, capability, req: r, index, env }: { project: str
       <div className="ch-enunciado">
         <Markdown text={r.statement} />
       </div>
+      <Investigate project={project} ids={r.nodes} context={JSON.stringify({capability,requirement:r.id,revision:r.revision,statement:r.statement,depends:r.depends,scenarios:r.scenarios.map(s=>s.name)})}/>
       {r.nodes.length > 0 && (
         <div className="ch-req-ligados">
           <span className="ch-rotulo">{K.inGraph}</span>

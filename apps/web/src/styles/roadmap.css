@@ -367,3 +367,12 @@
 .rm-comparacao article { border: 1px solid var(--borda); border-radius: 6px; padding: 0.5rem 0.75rem; min-width: 0; }
 .rm-selo.rm-intersecao { border-color: var(--atencao); color: var(--atencao); }
 @media (max-width: 640px) { .rm-comparacao-colunas { grid-template-columns: 1fr !important; } }
+
+.rm-vista [role=group] {flex-wrap:wrap;max-width:100%}
+.rm-lanes {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(325px,100%),1fr);overflow:auto;gap:16px}
+.rm-lanes h2 {font-size:1rem}
+.rm-lanes section {min-width:0}
+.rm-deps section {display:grid;grid-template-columns:2fr 1fr 3fr;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--borda)}
+.rm-deps [aria-current=true]{box-shadow:inset 3px 0 var(--azul);background:var(--sup-1)}
+.rm-deps button {text-align:start;white-space:normal;overflow-wrap:anywhere;margin:3px}
+@media(max-width:700px){.rm-deps section {grid-template-columns:1fr}.rm-vista button{font-size:13px;padding:6px}}

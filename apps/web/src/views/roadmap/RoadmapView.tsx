@@ -7,6 +7,7 @@
 // de aprovação, e a regra do motor não muda.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RoadmapData } from "../../api";
+import { browserLocale } from "../../i18n/locale";
 import { FilterChips, Async, MAIN_ID, Sheet } from "../../components/ui";
 import { WorkTabs } from "../../components/WorkTabs";
 import { useApi } from "../../data";
@@ -64,7 +65,9 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
   const [stateList] = useUrlList("estado");
   const [readyParam] = useUrlParam("prontas");
   const [viewParam] = useUrlParam("vista");
-  const listView = viewParam ? viewParam === "lista" : !motion;
+  const en=browserLocale()==="en-US";
+  const current=["raias","dependencias","linha","lista"].includes(viewParam)?viewParam:motion?"linha":"lista";
+  const listView=current!=="linha";
   /** Change que um comando trouxe de fora dos filtros (os filtros foram limpos para mostrá-la). */
   const [revealedId, setRevealedId] = useState<string | null>(null);
   /** Leva o foco ao detalhe (desktop) depois que a seleção pela lista renderiza. */
@@ -377,9 +380,9 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
         </div>
         <div className="rm-vista">
           <div role="group" aria-label={R.viewLabel}>
-            {(["linha", "lista"] as const).map((id) => (
-              <button key={id} type="button" aria-pressed={listView === (id === "lista")} onClick={() => setView(id)}>
-                {id === "lista" ? R.viewList : R.viewLine}
+            {(["linha","raias","dependencias","lista"] as const).map((id) => (
+              <button key={id} type="button" aria-pressed={current===id} onClick={() => setView(id)}>
+                {id === "lista" ? R.viewList : id==="linha"?R.viewLine:id==="raias"?(en?"Lanes":"Raias"):(en?"Dependencies":"Dependências")}
               </button>
             ))}
           </div>
@@ -395,7 +398,21 @@ function Roadmap({ project, data }: { project: string; data: RoadmapData }) {
           </p>
         )}
         <Intersections project={project} items={data.intersections ?? []} />
-        {listView ? (
+        {current==="raias"?(
+          <div className="rm-lanes">{phases.map(phase=>{
+            const items=visible.filter(c=>c.phase.id===phase.id);
+            return items.length?<section key={phase.id}><h2>{phaseName(phase)} · {items.length}</h2>
+              <List items={items} selected={selected} nowId={now?.id} onOpen={openFromList}/></section>:null;
+          })}</div>
+        ):current==="dependencias"?(
+          <div className="rm-deps">{visible.map(c=><section key={c.id} aria-current={selected?.id===c.id}>
+            <button className="link" onClick={e=>openFromList(c.id,e.currentTarget)}>{c.title}</button>
+            <span>{changeStateLabel(c.state)}</span>
+            <div>{!c.dependencies.length?(en?"No dependencies":"Sem dependências"):c.dependencies.map(id=>{
+              const dep=line.byId.get(id);
+              return <button key={id} disabled={!dep} onClick={()=>goFromDetail(id)}>← {dep?.title??id} · {dep?changeStateLabel(dep.state):R.missing}</button>
+            })}</div></section>)}</div>
+        ):listView ? (
           <List items={visible} selected={selected} nowId={now?.id} onOpen={openFromList} />
         ) : (
           <>

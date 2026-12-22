@@ -13,6 +13,7 @@ import { useApi, useQuery } from "../data";
 import { useQueryRun } from "../components/SavedQueries";
 import { statusLabel, T, typeLabel } from "../i18n";
 import { closeSheet, isMobile, openSheet, useMedia, useMobile } from "../layers";
+import { watchCamera, savedCamera } from "../canvas/return";
 import { currentRoute, href, navigate, setParams, useRoute } from "../router";
 import { useTheme } from "../theme";
 import { useWorkFocus } from "../workScope";
@@ -308,8 +309,23 @@ function GraphScreen({
   );
 
   // nós forçados à visão: seleção (e vizinhos, se filtrada), resultado do modo, canvas aberto, passo da trilha
+  const incoming=route.query.get("recorte");
+  const initial=useMemo(()=>{
+    try{
+      const rows:unknown=JSON.parse(incoming??"[]");
+      return Array.isArray(rows)?[...new Set(rows.filter((v):v is string=>typeof v==="string").slice(0,50))]:[];
+    }catch{return []}
+  },[incoming]);
+  const [overflow,storeOverflow]=useState<string[]>([]);
+  const picked=overflow.length && !incoming?overflow:initial;
+  const setPicked=(ids:string[])=>{
+    storeOverflow(ids.length>50?ids:[]);
+    setParams({recorte:ids.length&&ids.length<=50?JSON.stringify(ids):undefined});
+  };
+  const [expanded,setExpanded] = useState<string[]>(initial);
   const forced = useMemo(() => {
     const out = new Set<string>();
+    for(const id of expanded) if(idx.nodes.has(id)) out.add(id);
     const sel = idx.nodes.get(state.sel);
     if (sel) {
       out.add(sel.id);
@@ -325,7 +341,7 @@ function GraphScreen({
     if ((state.mode === "caminho" || state.mode === "impacto") && idx.nodes.has(state.from)) out.add(state.from);
     if (openCanvasEntry) for (const id of canvasNodes(openCanvasEntry)) if (idx.nodes.has(id)) out.add(id);
     return out;
-  }, [idx, state.sel, state.filters, state.mode, state.from, impactResult, pathResult, openCanvasEntry, canvasNodes]);
+  }, [idx, expanded, state.sel, state.filters, state.mode, state.from, impactResult, pathResult, openCanvasEntry, canvasNodes]);
   const forcedRef = useRef(forced);
   if (!sameSet(forcedRef.current, forced)) forcedRef.current = forced;
   const stableForced = forcedRef.current;
@@ -370,6 +386,7 @@ function GraphScreen({
   const box = useRef<HTMLDivElement>(null);
   const totalNodes = useRef(graph.totalNodes);
   const [engine, setEngine] = useState<GraphEngine | null>(null);
+  useEffect(()=>engine?watchCamera(()=>engine.camera()):undefined,[engine]);
   const hoverStore = useMemo(() => createStore<HoverInfo | null>(null), []);
   const handlers = useRef({
     tap: (_id: string | null) => {},
@@ -536,10 +553,22 @@ function GraphScreen({
 
   // câmera depois da seleção (centralizar e pulso do foco), pedida pela ação que selecionou
   // links com `sel=` abrem já com a câmera no nó
+  const returnCamera=useRef<ReturnType<typeof savedCamera>>(undefined);
+  const [entryCamera]=useState(()=>state.canvas?savedCamera(project,state.canvas,state.sel):undefined);
+  useEffect(()=>{returnCamera.current=entryCamera},[entryCamera]);
   const pending = useRef<{ center: boolean; pulse: boolean; fit?: string[] } | null>(state.sel ? { center: true, pulse: false } : null);
   useEffect(() => {
     const p = pending.current;
-    if (!engine || !p) return;
+    if (!engine) return;
+    if(returnCamera.current){
+      if(progress||resolvingIds)return;
+      pending.current=null;
+      engine.cy.stop(true,false);
+      engine.cy.viewport(returnCamera.current);
+      returnCamera.current=undefined;
+      return;
+    }
+    if(!p)return;
     if (p.center && state.sel && !engine.has(state.sel) && (progress || resolvingIds)) return;
     pending.current = null;
     if (p.fit?.length) engine.goTo(p.fit, { fit: true });
@@ -1166,6 +1195,8 @@ function GraphScreen({
   // ---------------------------------------------------------------- composição
 
   const ctx: GraphCtx = {
+    partial: graph.nextOffset !== null,
+    basket:{picked,setPicked,expanded,setExpanded},
     project,
     idx,
     state,

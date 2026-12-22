@@ -1,3 +1,4 @@
+import { Investigate } from "../../components/Investigate";
 // Página do Trabalho (tarefa.html?t=<id>): estado, período, autores, contagens e sínteses; Changes vinculadas;
 // decisões, regras e fluxos, conhecimento; canvases, specs e pendentes; relações entre os nós; índice de seções que acompanha a rolagem
 // (`secao=` na URL); cópia do Markdown da tarefa.
@@ -66,6 +67,8 @@ function Page({ project, report: r }: { project: string; report: TaskReport }) {
         )}
         <span className="pt-nota">{K.dossierNote}</span>
       </div>
+      <Investigate project={project} ids={r.excerpt.nodes.filter(n=>!n.project||n.project===project).map(n=>n.id)}
+        context={JSON.stringify({work:r.task,state:r.record?.state,changes:r.changes.map(c=>c.id),specs:r.record?.specs,decisions:r.decisions.slice(0,8).map(d=>d.title)})} />
       <nav className="pt-indice-secoes" aria-label={K.sections}>
         {sections.map((s) => (
           <a

@@ -73,6 +73,8 @@ export interface ScreenActions extends GraphActions {
 }
 
 export interface GraphCtx {
+  partial: boolean;
+  basket: {picked:string[]; setPicked:(ids:string[])=>void; expanded:string[]; setExpanded:(ids:string[])=>void};
   project: string;
   idx: GraphIndex;
   state: GraphState;

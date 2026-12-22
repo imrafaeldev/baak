@@ -449,6 +449,75 @@ try {
     await context.close();
   }
   console.log("OK • GRA-06: link desta visão só com chaves do grafo e ids válidos, reabre modo, filtros e seleção; visões guardadas só neste navegador e projeto, com contagem de reaberturas");
+  {
+    const page = await browser.newPage({viewport:{width:1440,height:900}});
+    page.setDefaultTimeout(6000);
+    await page.goto(projectUrl + "graph?sel=" + encodeURIComponent(API));
+    await page.locator(".invest-open").click();
+    const tray = page.locator(".invest-tools");
+    await tray.getByText("Adicionar foco").click();
+    await tray.getByText("Comparar").click();
+    await tray.getByText("Guardar base").click();
+    await tray.getByText(/0 novos.*0 alterados.*0 removidos/).waitFor();
+    await tray.getByText("Recolher").click();
+    await page.locator(".vista-alternar").getByText("Lista").click();
+    const checks=page.locator('input[aria-label^="Incluir no recorte"]');
+    await checks.first().waitFor();
+    assert.equal(await checks.evaluateAll(rows=>rows.filter(r=>r.checked).length),1);
+    await page.locator('input[aria-label^="Incluir no recorte"]:not(:checked)').first().check();
+    await page.reload();
+    await page.locator(".invest-open").getByText(/2/).waitFor();
+    assert.equal(JSON.parse((await params(page)).get("recorte")).length,2);
+    await tray.getByText("Limpar").click();
+    await page.locator(".vista-alternar").getByText("Mapa").click();
+    await tray.getByText("Laço",{exact:true}).click();
+    const box=await page.locator(".invest-lasso").boundingBox();
+    const {x,y,width:w,height:h}=box;
+    await page.mouse.move(x+5,y+5);
+    await page.mouse.down();
+    for (const [dx,dy] of [[w-5,5],[w-5,h-5],[5,h-5],[5,5]]) await page.mouse.move(x+dx,y+dy,{steps:8});
+    await page.mouse.up();
+    await tray.getByText(/objetos.*relações/).waitFor();
+    await page.close();
+    console.log("OK • Recorte, comparação, persistência, lista e laço");
+  }
+  // panorama: de longe, o mapa mostra comunidades calculadas; o índice traz o mesmo em texto e alimenta o recorte
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(6000);
+    await page.goto(projectUrl + "graph");
+    const index = page.locator(".pano-indice");
+    await index.locator("> summary").getByText("Comunidades · 1").waitFor();
+    const name = page.locator(".pano-nome");
+    const opacity = () => page.locator(".pano-nomes").evaluate((el) => Number(el.style.opacity));
+    assert.equal(await opacity(), 0, "de perto, os nomes dos nós bastam");
+    const out = page.locator(".controles").getByRole("button", { name: "Afastar" });
+    for (let i = 0; i < 12 && (await opacity()) < 1; i++) {
+      await out.click();
+      await sleep(260);
+    }
+    assert.equal(await opacity(), 1);
+    assert.match(await name.innerText(), /4/);
+    await name.click();
+    await sleep(700);
+    assert.ok((await opacity()) < 1, "escolher a comunidade aproxima até os nós ficarem legíveis");
+    await index.locator("> summary").click();
+    await index.getByText("Não são relações gravadas").waitFor();
+    await index.getByRole("button", { name: /^Levar ao recorte/ }).click();
+    assert.equal(await index.getAttribute("open"), null);
+    await page.locator(".invest-open").getByText(/4/).waitFor();
+    await index.locator("> summary").click();
+    await index.getByRole("checkbox").uncheck();
+    assert.equal(await page.locator(".pano-nomes").count(), 0);
+    await index.getByRole("checkbox").check();
+    await page.keyboard.press("Escape");
+    assert.equal(await index.getAttribute("open"), null);
+    await page.goto(`${origin}/#/p/${volume}/graph`);
+    await index.locator("> summary").click();
+    await index.getByText("Sem ligação nesta visão · 60").waitFor();
+    await page.close();
+    console.log("OK • Panorama: comunidades de longe, aproximação, índice, recorte, preferência e objetos soltos");
+  }
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {
