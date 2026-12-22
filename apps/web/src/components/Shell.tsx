@@ -15,7 +15,6 @@ import {
 } from "../router";
 import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
 import { Icon } from "./Icon";
-import { LanguagePicker } from "./LanguagePicker";
 import { ProjectPalette } from "./ProjectPalette";
 import { ThemeButton } from "./ThemePicker";
 import { WorkBar } from "./WorkBar";
@@ -28,6 +27,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   // paleta do projeto (NAV-06): no Grafo, Ctrl+K abre a paleta do Grafo, que também tem "Ir para"
   const [palette, setPalette] = useState(false);
   const inGraph = route.view === "graph";
+  const signOut = browserLocale() === "en-US" ? "Sign out" : "Sair";
   useEffect(() => {
     if (!project || inGraph) return;
     const onKey = (e: KeyboardEvent) => {
@@ -73,35 +73,30 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
       <SkipLink />
       <header className="topo">
         <div className="marca">
-          <a href={project ? href(project) : projectsHref} aria-label={T.app.brand}>
+          <a className="marca-logo" href={project ? href(project) : projectsHref} aria-label={T.app.brand}>
             <Icon name="logo" className="ico logo" />
           </a>
-          <div className="marca-txt">
-            <strong>{T.app.brand}</strong>
-            <small>
-              {project && <ProjectPicker route={route} />}
-              <a href={projectsHref}>{project ? ` · ${T.app.allProjects}` : T.app.allProjectsLabel}</a>
-            </small>
-          </div>
+          {project ? <ProjectPicker route={route} /> : <a className="marca-nome" href={projectsHref}>{T.app.brand}</a>}
         </div>
         {project && <ProjectNav key={place} project={project} section={route.view} />}
-        {/* no Grafo, a barra do palco já tem o botão da paleta do Grafo (que também tem "Ir para") */}
-        {project && !inGraph && (
-          <button type="button" className="abrir-paleta" aria-haspopup="dialog" aria-label={T.palette.openLabel} aria-keyshortcuts="Control+K Meta+K"
-            onClick={() => setPalette(true)}>
-            <Icon name="lupa" />
-            <span>{T.palette.open}</span>
-            <kbd>{T.palette.shortcut}</kbd>
-          </button>
-        )}
         {project && palette && <ProjectPalette key={place} project={project} onClose={() => setPalette(false)} />}
-        {project && <SyncCenter key={project} project={project} />}
-        <LanguagePicker className="idioma-topo" />
-        <ThemeButton />
-        {onLogout && <button type="button" className="baak-auth-logout" onClick={async () => {
-          await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
-          onLogout();
-        }}>{browserLocale() === "en-US" ? "Sign out" : "Sair"}</button>}
+        <div className="topo-acoes">
+          {/* no Grafo, a barra do palco já tem o botão da paleta do Grafo (que também tem "Ir para") */}
+          {project && !inGraph && (
+            <button type="button" className="abrir-paleta" aria-haspopup="dialog" aria-label={T.palette.openLabel} aria-keyshortcuts="Control+K Meta+K"
+              onClick={() => setPalette(true)}>
+              <Icon name="lupa" />
+              <span>{T.palette.open}</span>
+              <kbd>{T.palette.shortcut}</kbd>
+            </button>
+          )}
+          {project && <SyncCenter key={project} project={project} />}
+          <ThemeButton />
+          {onLogout && <button type="button" className="icone fantasma" aria-label={signOut} title={signOut} onClick={async () => {
+            await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
+            onLogout();
+          }}><Icon name="sair" /></button>}
+        </div>
       </header>
       <ConnectionNotice />
       {project && <CanvasAIHost key={project} project={project} />}
@@ -151,18 +146,24 @@ function ProjectPicker({ route }: { route: Route }) {
   const project = route.project!;
   const names = projects.data?.map((p) => p.name) ?? [project];
   return (
-    <select
-      className="projeto"
-      value={project}
-      aria-label={T.app.project}
-      onChange={(e) => navigate(projectSwitchHref(e.target.value, route))}
-    >
-      {(names.includes(project) ? names : [project, ...names]).map((n) => (
-        <option key={n} value={n}>
-          {n}
-        </option>
-      ))}
-    </select>
+    <span className="projeto-seletor">
+      <select
+        className="projeto"
+        value={project}
+        aria-label={T.app.project}
+        title={project}
+        onChange={(e) => navigate(e.target.value ? projectSwitchHref(e.target.value, route) : projectsHref)}
+      >
+        {(names.includes(project) ? names : [project, ...names]).map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+        <hr />
+        <option value="">{T.app.allProjectsLabel}</option>
+      </select>
+      <Icon name="seta" />
+    </span>
   );
 }
 
@@ -215,7 +216,7 @@ function ProjectNav({ project, section, mobile = false }: { project: string; sec
                 e.currentTarget.open = false;
                 e.currentTarget.querySelector("summary")?.focus();
               }}>
-              <summary data-preload={group.screens.join(" ")}>{label}</summary>
+              <summary data-preload={group.screens.join(" ")}>{label}<Icon name="seta" className="ico nav-seta" /></summary>
               {links((event) => {
                 const group = event.currentTarget.closest("details");
                 if (group) group.open = false;

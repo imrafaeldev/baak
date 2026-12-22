@@ -6,8 +6,6 @@ import { fmt, T } from "../../i18n";
 import { dayName, shortDay } from "./model";
 
 const H = T.home;
-const HEIGHT = 176;
-const BASE = HEIGHT - 26;
 const TOP = 18;
 const SIDE = 4;
 
@@ -28,6 +26,8 @@ export function DaysChart({ days, today }: { days: HomeData["byDay"]; today: str
     return () => observer.disconnect();
   }, []);
 
+  const HEIGHT = width < 420 ? 140 : 176;
+  const BASE = HEIGHT - 26;
   const max = Math.max(1, ...days.map((x) => x.events));
   const band = (width - 2 * SIDE) / Math.max(1, days.length);
   const bar = Math.max(4, band - 4);

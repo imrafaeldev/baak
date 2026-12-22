@@ -2,7 +2,7 @@
  * Estrutura: base · cabeçalho e navegação · barra móvel · folhas · componentes base · telas · grafo · canvas.
  * Ponto de quebra do celular: 767 px (o mesmo do viewer). */
 :root {
-  --topo: calc(52px + env(safe-area-inset-top, 0px));
+  --topo: calc(56px + env(safe-area-inset-top, 0px));
   --nav-altura: calc(65px + env(safe-area-inset-bottom, 0px));
   --serie-1: var(--azul);
   --serie-2: var(--cyan);
@@ -166,6 +166,7 @@ button.link:hover {
 }
 input[type="search"],
 input[type="text"],
+input[type="password"],
 input[type="number"],
 select,
 textarea {
@@ -223,58 +224,102 @@ input[type="range"] {
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: var(--topo);
-  padding: calc(6px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 6px calc(14px + env(safe-area-inset-left, 0px));
+  gap: 16px;
+  height: var(--topo);
+  padding: env(safe-area-inset-top, 0px) calc(16px + env(safe-area-inset-right, 0px)) 0 calc(16px + env(safe-area-inset-left, 0px));
   background: var(--sup-1);
   border-bottom: 1px solid var(--borda);
 }
 .marca {
   display: flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
-.marca > a {
+.marca-logo {
   display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-height: 36px;
 }
 .marca .logo {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   stroke: var(--cyan);
 }
-.marca-txt {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.2;
-}
-.marca-txt strong {
-  font-size: 15px;
-  white-space: nowrap;
-}
-.marca-txt small {
-  display: flex;
+.marca-nome {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--texto-3);
-  font-size: 12px;
+  min-height: 36px;
+  color: var(--texto);
+  font-weight: 600;
   white-space: nowrap;
 }
-.marca-txt small a {
+/* projeto: um select nativo (teclado e seletor do aparelho) com a aparência de título */
+.projeto-seletor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.projeto-seletor > .ico {
+  position: absolute;
+  right: 8px;
   color: var(--texto-3);
+  pointer-events: none;
 }
 select.projeto {
-  min-height: 24px;
-  padding: 0 4px;
-  font-size: 12px;
-  border-color: var(--borda);
+  appearance: none;
+  field-sizing: content;
+  min-width: 0;
+  max-width: 200px;
+  min-height: 36px;
+  padding: 0 30px 0 10px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select.projeto:hover {
   background: var(--sup-2);
+}
+.topo-acoes {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.topo-acoes > button {
+  flex: none;
+  height: 36px;
+  color: var(--texto-2);
+  font-size: 13px;
+}
+.topo-acoes > button:hover {
+  color: var(--texto);
+}
+.topo-acoes > .baak-edit {
+  padding: 0 10px;
+  border-color: transparent;
+  background: transparent;
+}
+.topo-acoes > .baak-edit:hover {
+  background: var(--sup-3);
 }
 .menu {
   display: flex;
+  flex: none;
+  align-self: stretch;
+  align-items: center;
   gap: 2px;
-  margin-left: auto;
+}
+.menu > a,
+.menu > .nav-grupo {
+  align-self: stretch;
 }
 .menu :is(a, summary),
 .nav-destinos a {
@@ -285,23 +330,55 @@ select.projeto {
   padding: 0 10px;
   border-radius: var(--raio-p);
   color: var(--texto-2);
-  font-size: 13px;
+  font-size: 14px;
   white-space: nowrap;
 }
-.menu :is(a, summary):hover,
+.menu > a,
+.menu > .nav-grupo > summary {
+  position: relative;
+  height: 100%;
+  border-radius: 0;
+}
+.menu > a > .ico,
+.menu > .nav-grupo > summary > .ico:not(.nav-seta) {
+  display: none;
+}
+.menu .nav-seta {
+  width: 14px;
+  height: 14px;
+  color: var(--texto-3);
+}
+.menu .nav-grupo[open] .nav-seta {
+  transform: rotate(180deg);
+}
+.menu :is(a, summary):hover {
+  color: var(--texto);
+  text-decoration: none;
+}
 .nav-destinos a:hover {
   background: var(--sup-2);
   color: var(--texto);
   text-decoration: none;
 }
-.menu a[aria-current="page"],
-.menu [data-current] > summary,
+.menu > a[aria-current="page"],
+.menu > [data-current] > summary {
+  color: var(--texto);
+  font-weight: 600;
+}
+/* a tela atual: traço apoiado na borda do cabeçalho */
+.menu > a[aria-current="page"]::after,
+.menu > [data-current] > summary::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0;
+  height: 2px;
+  background: var(--cyan);
+}
 .nav-destinos a[aria-current="page"] {
   background: color-mix(in srgb, var(--azul) 14%, var(--sup-2));
   color: var(--texto);
 }
-.menu a[aria-current="page"] .ico,
-.menu [data-current] > summary .ico {
+.nav-destinos a[aria-current="page"] .ico {
   color: var(--cyan);
 }
 .menu .nav-grupo {
@@ -320,13 +397,14 @@ select.projeto {
 }
 .menu .nav-destinos {
   position: absolute;
-  inset-block-start: 100%;
-  inset-inline-end: 0;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
   min-width: max-content;
   padding: 4px;
   border: 1px solid var(--borda-forte);
   border-radius: var(--raio);
   background: var(--sup-1);
+  box-shadow: 0 12px 32px var(--sombra);
 }
 .folha .nav-destinos a {
   min-height: 44px;
@@ -345,30 +423,47 @@ select.projeto {
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-/* Em telas intermediárias, encurte a marca, nunca os nomes dos destinos. */
-@media (min-width: 768px) and (max-width: 1099px) {
-  .topo:has(.menu) .marca-txt > strong,
-  .topo:has(.menu) .marca-txt small > a {
+/* Em telas intermediárias as ações viram ícones; os nomes dos destinos nunca encurtam. */
+@media (max-width: 1279px) {
+  .topo-acoes > .baak-edit {
+    width: 36px;
+    padding: 0;
+  }
+  .topo-acoes > .baak-edit > span,
+  .baak-sync-indicador[data-estado="confirmada"] > .sync-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .topo-acoes > .baak-sync-indicador[data-estado="confirmada"] {
+    width: 36px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+}
+/* tablet: Início e Buscar já estão no menu, então saem o logo e o atalho da paleta (Ctrl+K continua) */
+@media (min-width: 768px) and (max-width: 999px) {
+  .topo:has(.menu) {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .topo:has(.menu) :is(.marca-logo, .abrir-paleta, .nav-seta) {
     display: none;
   }
-  .topo:has(.menu) {
-    gap: 8px;
+  .topo:has(.menu) .topo-acoes {
+    gap: 0;
   }
-  .menu :is(a, summary) {
-    padding-inline: 7px;
+  .topo-acoes > .baak-sync-indicador {
+    max-width: 7rem;
   }
-  .topo:has(.menu) select.projeto {
-    max-width: min(18vw, 140px);
+  .menu > a,
+  .menu > .nav-grupo > summary {
+    padding: 0 7px;
+    font-size: 13px;
   }
-}
-.topo > button.icone:last-child {
-  flex: none;
-}
-.topo > button.icone:last-child {
-  margin-left: 4px;
-}
-.topo:not(:has(.menu)) > button.icone:last-child {
-  margin-left: auto;
 }
 
 .rota-contexto {
@@ -443,60 +538,44 @@ main {
     --topo: calc(56px + env(safe-area-inset-top, 0px));
   }
   .menu,
-  .marca-txt > strong {
+  .topo:has(.menu) .marca-logo {
     display: none;
   }
   .topo {
     gap: 8px;
     padding-inline: calc(8px + env(safe-area-inset-left, 0px)) calc(8px + env(safe-area-inset-right, 0px));
   }
-  .topo > button.icone:last-child {
-    flex: none;
-    margin-left: auto;
-    width: 44px;
+  /* Início fica na barra inferior: o projeto vira o título do cabeçalho */
+  .marca {
+    flex: 1 1 0;
+  }
+  .topo-acoes {
+    gap: 0;
+  }
+  .topo-acoes > button,
+  .topo-acoes > .baak-edit,
+  .topo-acoes > .baak-sync-indicador[data-estado="confirmada"] {
+    min-width: 44px;
     height: 44px;
   }
-  /* the header has no room for the language picker: it moves into the theme dialog */
-  .idioma-topo {
-    display: none;
+  .topo-acoes .ico {
+    width: 20px;
+    height: 20px;
   }
-  .seletor-tema .tema-grupo.idioma-tema {
-    display: block;
-  }
-  .topo > button.icone {
-    flex: none;
-    min-width: 44px;
-  }
-  .marca .logo {
-    width: 28px;
-    height: 28px;
-  }
-  .marca-txt small {
-    min-width: 0;
-  }
-  .marca-txt small a {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  select.projeto {
-    min-width: 0;
-    max-width: 44vw;
-  }
-  .marca > a {
-    place-items: center;
+  .marca-logo {
     min-width: 44px;
     min-height: 44px;
   }
-  select.projeto {
+  .marca-nome {
     min-height: 44px;
-    font-size: 16px;
   }
-  .marca-txt small a {
-    display: block;
+  .projeto-seletor {
+    max-width: 100%;
+  }
+  select.projeto {
+    max-width: 100%;
     min-height: 44px;
-    padding-inline: 2px;
-    line-height: 44px;
+    font-size: 17px;
   }
   .app {
     padding-bottom: var(--nav-altura);
@@ -520,12 +599,12 @@ main {
     border-top: 1px solid var(--borda);
   }
   .nav-movel :is(a, button) {
-    flex: 1;
+    flex: 1 1 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 4px;
     min-height: 56px;
     min-width: 44px;
     padding: 0 2px;
@@ -536,9 +615,10 @@ main {
     font-size: 11px;
     text-decoration: none;
   }
+  /* a largura segue o rótulo: "Conhecimento" cabe inteiro porque "Início" cede espaço */
   .nav-movel .nav-grupo {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
   }
   .nav-movel .ico {
@@ -547,6 +627,7 @@ main {
   }
   .nav-movel :is(a[aria-current], button[data-current]) {
     color: var(--texto);
+    font-weight: 600;
   }
   .nav-movel :is(a[aria-current], button[data-current]) .ico {
     color: var(--cyan);
@@ -560,6 +641,7 @@ main {
   }
   input[type="search"],
   input[type="text"],
+  input[type="password"],
   input[type="number"],
   select,
   textarea {
@@ -580,26 +662,26 @@ main {
     min-height: 44px;
   }
   .menu :is(a, summary),
-  .topo > button.icone,
-  .marca > a {
+  .topo-acoes > button,
+  .topo-acoes > .baak-edit,
+  .marca-logo {
     min-width: 44px;
-    place-items: center;
     justify-content: center;
   }
-  .marca > a {
+  .topo-acoes > button {
+    height: 44px;
+  }
+  .marca-logo,
+  .marca-nome {
     min-height: 44px;
   }
   input[type="search"],
   input[type="text"],
+  input[type="password"],
   input[type="number"],
   select,
   textarea {
     font-size: 16px;
-    min-height: 44px;
-  }
-  .marca-txt small a {
-    display: inline-flex;
-    align-items: center;
     min-height: 44px;
   }
 }
@@ -718,9 +800,6 @@ main {
 }
 
 /* seletor de temas (temas.css do viewer) */
-.seletor-tema .idioma-tema {
-  display: none;
-}
 .seletor-tema .idioma-tema select {
   min-height: 44px;
 }
@@ -1480,11 +1559,12 @@ section.warn {
 
 /* botão da paleta do projeto (NAV-06): o atalho fica escrito ao lado; no celular, Buscar já está na barra */
 .abrir-paleta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--texto-2);
-  font-size: 13px;
+  margin-right: 4px;
+  padding: 0 8px 0 10px;
+  border-color: var(--borda-forte);
+}
+.abrir-paleta kbd {
+  margin-left: 12px;
 }
 .abrir-paleta kbd {
   padding: 0 5px;
@@ -1493,14 +1573,21 @@ section.warn {
   color: var(--texto-3);
   font-size: 11px;
 }
-@media (max-width: 1099px) {
+@media (max-width: 1279px) {
+  .topo-acoes > .abrir-paleta {
+    width: 36px;
+    margin: 0;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+  }
   .abrir-paleta span,
   .abrir-paleta kbd {
     display: none;
   }
 }
 @media (max-width: 767px) {
-  .abrir-paleta {
+  .topo-acoes > .abrir-paleta {
     display: none;
   }
 }
@@ -1803,16 +1890,20 @@ section.warn {
     hyphens: auto;
   }
 }
-
-/* menu por intenção em tablet (768–999 px): seis entradas com texto; os ícones saem da barra (ficam nos destinos) */
-@media (min-width: 768px) and (max-width: 999px) {
-  .menu > a > .ico,
-  .menu > .nav-grupo > summary > .ico {
-    display: none;
+/* 320 px: os seis rótulos inteiros em uma linha */
+@media (max-width: 359px) {
+  .nav-movel {
+    padding-inline: 2px;
   }
-  .menu > a,
-  .menu > .nav-grupo > summary {
-    padding: 0 8px;
+  .nav-movel :is(a, button) {
+    padding: 0;
+    border-width: 0;
+  }
+  .nav-movel :is(a, button) > span {
+    font-size: 10px;
+  }
+  .nav-movel :is(a[aria-current], button[data-current]) {
+    font-weight: 400;
   }
 }
 

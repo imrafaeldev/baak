@@ -1,5 +1,5 @@
-// Language choice of the interface: saved in the browser and applied by reloading. The header shows it on wide
-// screens; below 768 px the header has no room for it, so it moves into the theme dialog (see styles.css).
+// Language choice of the interface: saved in the browser and applied by reloading. It lives in the
+// theme dialog, opened from the header.
 import { useState } from "react";
 import { browserLocale, saveBrowserLocale, type Locale } from "../i18n/locale";
 

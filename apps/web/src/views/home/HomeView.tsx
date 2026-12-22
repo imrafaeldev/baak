@@ -3,10 +3,9 @@ import { browserLocale } from "../../i18n/locale";
 // Tela Início (inicio.html do viewer): retomada do trabalho pela Change em destaque (`GET /changes` e, só para ela,
 // `GET /changes/{id}/next`) e atividade recente do projeto (`GET /api/projects/{p}/home`). As duas carregam e falham
 // de forma independente; o Início só orienta, nunca executa transições.
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { api, type ChangeIndexEntry, type ChangeReview, type ChangeReviewItem, type HomeData, type Project } from "../../api";
-import { BarsChart } from "../../components/Charts";
-import { Icon } from "../../components/Icon";
+import { Icon, typeIcon, type IconName } from "../../components/Icon";
 import { Async, Notice, ScreenHeader } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
 import { clock, fmt, localDay, localZone, natureLabel, T, when } from "../../i18n";
@@ -23,30 +22,30 @@ export function HomeView({ project }: { project: string }) {
   const resume = lastCanvas(project);
   const summaries = useApi("projects");
   const summary = summaries.data?.find((p) => p.name === project);
+  // a lista guardada pode ser anterior à criação do projeto: relê uma vez, em vez de dar a saúde como boa sem dados
+  const missing = !!summaries.data && !summary;
+  const reloadSummaries = summaries.reload;
+  useEffect(() => {
+    if (missing) void reloadSummaries();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing, project]);
   const data = home.data;
+  const items = data ? data.totals.nodes + data.totals.edges + data.totals.canvases : 0;
   return (
     <div className="pagina inicio">
-      <ScreenHeader
-        title={H.title}
-        sub={data ? T.projects.totals(data.totals.nodes, data.totals.edges, data.totals.canvases) : project}
-        actions={
-          <>
-            <a className="botao" href={href(project, "pending")}>
-              <Icon name="alerta" />
-              {H.review}
-            </a>
-            <a className="botao primario" href={href(project, "graph")}>
-              <Icon name="rede" />
-              {H.openGraph}
-            </a>
-          </>
-        }
-      />
+      <ScreenHeader title={H.title} sub={data ? T.projects.totals(data.totals.nodes, data.totals.edges, data.totals.canvases) : project} />
       {resume && <ResumeCanvas project={project} point={resume} />}
-      <ResumeWork key={project} project={project} />
+      {/* primeira dobra: o que retomar, ao lado do estado do conhecimento e dos atalhos */}
+      <div className="in-topo">
+        <ResumeWork key={project} project={project} />
+        <div className="in-lado">
+          {!summaries.error && <Health project={project} summary={summary} />}
+          <Start project={project} summary={summary} empty={items === 0} />
+        </div>
+      </div>
       <ReviewAfterChanges project={project} />
       <Async of={home} loading={H.loading}>
-        {(d) => <Dashboard project={project} data={d} summary={summary} />}
+        {(d) => <Dashboard project={project} data={d} />}
       </Async>
     </div>
   );
@@ -67,56 +66,89 @@ function ResumeCanvas({ project, point }: {project: string; point: NonNullable<R
   );
 }
 
-function Dashboard({ project, data, summary }: { project: string; data: HomeData; summary?: Project }) {
+function Dashboard({ project, data }: { project: string; data: HomeData }) {
   const today = data.generatedAt.slice(0, 10);
   const total = data.byDay.reduce((t, x) => t + x.events, 0);
   const items = data.totals.nodes + data.totals.edges + data.totals.canvases;
-  return (
-    <div className="in-conteudo">
-      <Start project={project} summary={summary} empty={items === 0} />
-      {total === 0 && items === 0 && (
+  if (total === 0 && items === 0) {
+    return (
+      <div className="in-conteudo">
         <Notice live>
           {H.emptyProject} <a href={adminHref}>{H.emptyProjectHow}</a>
         </Notice>
-      )}
-      {total === 0 && items > 0 && <Notice live>{H.quietProject(data.totals.nodes)}</Notice>}
-      <Kpis week={data.week} />
-      <Card title={H.byDay(data.days)}>
-        <DaysChart days={data.byDay} today={today} />
-      </Card>
+      </div>
+    );
+  }
+  return (
+    <div className="in-conteudo">
+      {total === 0 && <Notice live>{H.quietProject(data.totals.nodes)}</Notice>}
+      <section className="in-cartao in-atividade">
+        <div>
+          <h2>{H.kpis}</h2>
+          <Kpis week={data.week} />
+        </div>
+        <div>
+          <h2>{H.byDay(data.days)}</h2>
+          <DaysChart days={data.byDay} today={today} />
+        </div>
+      </section>
       <div className="in-duas">
-        <Card title={H.byDomain}>
-          {data.byDomain.length === 0 ? (
-            <p className="in-vazio">{H.noDomainWrites}</p>
-          ) : (
-            <div className="compacto">
-              <BarsChart
-                label={H.byDomainLabel}
-                compact
-                data={{
-                  categorias: data.byDomain.map((x) => (x.name === "sem-dominio" || x.name === "no-domain" ? H.noDomain : x.name)),
-                  series: [{ rotulo: H.writesSeries, valores: data.byDomain.map((x) => x.events) }],
-                }}
-              />
-            </div>
-          )}
+        <Card title={H.recent}>
+          <Recents project={project} items={data.recent} today={localDay(data.generatedAt)} />
         </Card>
         <Card title={H.byAgent}>
           <Ranking items={data.byAgent} empty={H.noAgents} />
           <h3 className="in-sub-h">{H.byTask}</h3>
           <Ranking items={data.byTask} empty={H.noTasks} link={(name) => href(project, "tasks", name)} linkLabel={H.openTask} />
+          {/* com um domínio só, a barra não compara nada */}
+          {data.byDomain.length > 1 && (
+            <>
+              <h3 className="in-sub-h">{H.byDomain}</h3>
+              <Ranking
+                items={data.byDomain.map((x) => ({ ...x, name: x.name === "sem-dominio" || x.name === "no-domain" ? H.noDomain : x.name }))}
+                empty=""
+              />
+            </>
+          )}
         </Card>
       </div>
-      <Card title={H.recent}>
-        <Recents project={project} items={data.recent} today={localDay(data.generatedAt)} />
-        <a className="in-ver-todas" href={href(project, "graph", undefined, { mud: "7d" })}>
-          {H.weekOnGraph}
-        </a>
-        <a className="in-ver-todas" href={href(project, "journal")}>
-          {H.allActivity}
-        </a>
-      </Card>
     </div>
+  );
+}
+
+/** Vencidos e suspeitos em destaque, com o caminho para a Revisão. Sem o resumo do projeto, não afirma nada. */
+function Health({ project, summary }: { project: string; summary?: Project }) {
+  const overdue = summary?.overdue ?? 0;
+  const suspect = summary?.suspect ?? 0;
+  const review = href(project, "pending");
+  const count = (kind: string, n: number, label: string) => (
+    <a className="in-saude-n" data-tipo={kind} data-zero={n === 0 || undefined} href={review}>
+      <strong>{fmt(n)}</strong> <span>{label}</span>
+    </a>
+  );
+  return (
+    <section className="in-cartao in-saude" aria-labelledby="in-saude-t" aria-busy={!summary || undefined}>
+      <h2 id="in-saude-t">{H.health}</h2>
+      <div role="status">
+        {!summary ? null : overdue + suspect === 0 ? (
+          <p className="in-saude-ok">
+            <Icon name="confere" />
+            {H.healthOk}
+          </p>
+        ) : (
+          <div className="in-saude-ns">
+            {count("vencido", overdue, H.overdueLabel(overdue))}
+            {count("suspeito", suspect, H.suspectLabel(suspect))}
+          </div>
+        )}
+      </div>
+      {overdue + suspect > 0 && (
+        <a className="in-ver-todas" href={review}>
+          {H.startReview}
+          <Icon name="avancar" />
+        </a>
+      )}
+    </section>
   );
 }
 
@@ -125,16 +157,18 @@ function Start({ project, summary, empty }: { project: string; summary?: Project
   const trails = summary?.trails ?? [];
   const trail = trails.find((t) => t.id === remembered?.t) ?? (empty ? undefined : trails[0]);
   const step = trail && remembered?.t === trail.id ? remembered.passo : undefined;
-  const health = [
-    summary?.overdue ? H.healthOverdue(summary.overdue) : "",
-    summary?.suspect ? H.healthSuspect(summary.suspect) : "",
-    summary?.openChanges ? H.healthChanges(summary.openChanges) : "",
-  ].filter(Boolean);
-  const shortcuts = [
+  const shortcuts: [string, string, string, IconName][] = [
     [href(project, "search"), H.startSearch, H.startSearchHint, "lupa"],
     [href(project, "graph"), H.startExplore, H.startExploreHint, "rede"],
-    [href(project, "pending"), H.startReview, H.startReviewHint, "alerta"],
-  ] as const;
+  ];
+  if (trail) {
+    shortcuts.push([
+      href(project, "graph", undefined, { t: trail.id, passo: step ?? "1" }),
+      step ? H.resumeTrail(trail.title, step) : H.startTrail(trail.title),
+      H.trailsHint,
+      "rota",
+    ]);
+  }
   return (
     <section className="in-cartao in-comecar" aria-labelledby="in-comecar-t">
       <h2 id="in-comecar-t">{H.start}</h2>
@@ -142,27 +176,18 @@ function Start({ project, summary, empty }: { project: string; summary?: Project
         {shortcuts.map(([to, label, hint, icon]) => (
           <li key={to}>
             <a className="in-atalho" href={to}>
-              <strong>
+              <span className="in-ico" aria-hidden="true">
                 <Icon name={icon} />
-                {label}
-              </strong>
-              <small className="muted">{hint}</small>
+              </span>
+              <span className="in-atalho-txt">
+                <strong>{label}</strong>
+                <small className="muted">{hint}</small>
+              </span>
+              <Icon name="avancar" className="ico in-seta" />
             </a>
           </li>
         ))}
-        {trail && (
-          <li>
-            <a className="in-atalho" href={href(project, "graph", undefined, { t: trail.id, passo: step ?? "1" })}>
-              <strong>{step ? H.resumeTrail(trail.title, step) : H.startTrail(trail.title)}</strong>
-              <small className="muted">{H.trailsHint}</small>
-            </a>
-          </li>
-        )}
       </ul>
-      <p className="in-saude" role="status" aria-label={H.health}>
-        <span className="muted">{H.health}: </span>
-        {health.length === 0 ? H.healthOk : health.join(" · ")}
-      </p>
     </section>
   );
 }
@@ -170,6 +195,8 @@ function Start({ project, summary, empty }: { project: string; summary?: Project
 // ------------------------------------------------------------------ revisão depois das Changes (changes#revisao-apos-conclusao)
 
 const REVIEW_SHOWN = 5;
+/** Até quantos avisos a lista já vem aberta; acima disso, só a contagem, para não empurrar o resto do Início. */
+const REVIEW_OPEN = 3;
 
 function reviewHref(project: string, i: ChangeReviewItem): string {
   if (i.tipo === "no") return href(project, "graph", undefined, { sel: i.id });
@@ -198,19 +225,25 @@ function ReviewAfterChanges({ project }: { project: string }) {
     );
   }
   if (!reviews.data?.length) return null;
+  const notices = reviews.data.reduce((n, r) => n + (r.groups?.length ?? 1), 0);
   return (
     <section className="in-cartao in-revisar" aria-labelledby="in-revisar-t" data-changes={reviews.data.length}>
-      <h2 id="in-revisar-t">
-        <Icon name="alerta" />
-        {H.reviewAfter}
-      </h2>
-      <p className="muted">{H.reviewAfterHint}</p>
-      {reviews.data.map((r) => (
-        <ReviewGroup key={r.change} project={project} review={r} />
-      ))}
-      <a className="in-ver-todas" href={href(project, "pending")}>
-        {H.reviewOpenAll}
-      </a>
+      <details className="in-revisar-tudo" open={notices <= REVIEW_OPEN}>
+        <summary>
+          <Icon name="alerta" />
+          <h2 id="in-revisar-t">{H.reviewAfter}</h2>
+          <span className="in-revisar-n">{H.reviewCount(reviews.data.length, notices)}</span>
+          <Icon name="seta" className="ico in-seta" />
+        </summary>
+        <p className="muted">{H.reviewAfterHint}</p>
+        {reviews.data.map((r) => (
+          <ReviewGroup key={r.change} project={project} review={r} />
+        ))}
+        <a className="in-ver-todas" href={href(project, "pending")}>
+          {H.reviewOpenAll}
+          <Icon name="avancar" />
+        </a>
+      </details>
     </section>
   );
 }
@@ -308,12 +341,24 @@ function Ranking({
   );
 }
 
+const RECENT_SHOWN = 6;
+
+function recentIcon(it: Recent): IconName {
+  if (it.nature === "canvas") return "painel";
+  if (it.nature === "change") return "garfo";
+  if (it.nature === "edge") return "elo";
+  return typeIcon(it.type);
+}
+
+/** As últimas mudanças em nós, canvases e Changes. As relações só entram na contagem, a menos que não haja outra coisa. */
 function Recents({ project, items, today }: { project: string; items: Recent[]; today: string }) {
   if (items.length === 0) return <p className="in-vazio">{H.noRecent}</p>;
+  const main = items.filter((it) => it.nature !== "edge");
+  const shown = (main.length ? main : items).slice(0, RECENT_SHOWN);
+  const edges = main.length ? items.length - main.length : 0;
   return (
     <div className="in-recentes">
-      <p className="in-fuso">{H.zone(localZone)}</p>
-      {groupByDay(items).map(({ day, items: list }) => (
+      {groupByDay(shown).map(({ day, items: list }) => (
         <div className="in-dia" key={day}>
           <h3>{dayName(day, today)}</h3>
           <ul>
@@ -322,23 +367,34 @@ function Recents({ project, items, today }: { project: string; items: Recent[]; 
               const meta = [verbs(it.operations), nature, it.by].filter(Boolean).join(" · ");
               return (
                 <li key={`${it.nature}-${it.id}`} className={`in-item in-${it.nature}`}>
-                  {it.link && !it.removed ? (
-                    <a href={legacyHref(project, it.link)}>{it.title}</a>
-                  ) : (
-                    <span className="in-removido">{`${it.title} (${H.removed})`}</span>
-                  )}
-                  <small>
-                    {meta} ·{" "}
-                    <time dateTime={it.last} title={`${when(it.last)} (${localZone})`}>
-                      {clock(it.last)}
-                    </time>
-                  </small>
+                  <span className="in-ico" aria-hidden="true">
+                    <Icon name={recentIcon(it)} />
+                  </span>
+                  <div className="in-item-txt">
+                    {it.link && !it.removed ? (
+                      <a href={legacyHref(project, it.link)}>{it.title}</a>
+                    ) : (
+                      <span className="in-removido">{`${it.title} (${H.removed})`}</span>
+                    )}
+                    <small>{meta}</small>
+                  </div>
+                  <time dateTime={it.last} title={`${when(it.last)} (${localZone})`}>
+                    {clock(it.last)}
+                  </time>
                 </li>
               );
             })}
           </ul>
         </div>
       ))}
+      <p className="in-fuso">
+        {edges > 0 && `${H.recentEdges(edges)} `}
+        {H.zone(localZone)}
+      </p>
+      <p className="in-links">
+        <a href={href(project, "journal")}>{H.allActivity}</a>
+        <a href={href(project, "graph", undefined, { mud: "7d" })}>{H.weekOnGraph}</a>
+      </p>
     </div>
   );
 }
@@ -354,14 +410,17 @@ function ResumeWork({ project }: { project: string }) {
 /** Com Trabalho ativo: as Changes dele vêm do relatório que a barra já leu (mesmo cache, nenhuma leitura a mais). */
 function ResumeInWork({ project, work }: { project: string; work: string }) {
   const report = useApi("task", project, work);
-  if (!report.data && !report.error) return null;
+  if (!report.data && !report.error) return <ResumeWaiting />;
   return <ResumeCard project={project} work={work} workChanges={report.data?.changes.map((c) => c.id) ?? []} />;
 }
+
+/** Reserva o lugar do cartão enquanto o índice carrega. */
+const ResumeWaiting = () => <div className="in-cartao in-retomar-espera" aria-hidden="true" />;
 
 function ResumeCard({ project, work, workChanges }: { project: string; work?: string; workChanges?: string[] }) {
   const list = useApi("changes", project);
   if (!list.data) {
-    if (!list.error) return null;
+    if (!list.error) return <ResumeWaiting />;
     return (
       <div className="in-retomar-falha" role="status">
         <p>{H.resumeLoadFailed}</p>
@@ -379,9 +438,8 @@ function ResumeCard({ project, work, workChanges }: { project: string; work?: st
     <section className="in-cartao in-retomar" aria-labelledby="in-retomar-t" data-origem={origin}>
       <h2 id="in-retomar-t">
         <span className="in-retomar-rot">{H.resume}</span>
-        {H.resumeOrigin[origin]}
+        <span className="in-retomar-origem">{H.resumeOrigin[origin]}</span>
       </h2>
-      <p className="in-retomar-dica muted">{origin === "work" && work ? H.resumeWorkHint(work) : origin === "visit" ? H.resumeVisitHint : H.resumeActivityHint}</p>
       <div className="in-destaque" data-id={c.id}>
         <p className="in-destaque-titulo">
           <a href={open}>{c.title}</a>
@@ -393,12 +451,23 @@ function ResumeCard({ project, work, workChanges }: { project: string; work?: st
           {c.tasks.total > 0 && <TaskProgress done={c.tasks.done} total={c.tasks.total} />}
         </p>
         <Situation project={project} entry={c} reloadList={list.reload} />
-        <p className="in-destaque-acoes">
-          <a className="botao primario" href={open} aria-label={H.resumeOpenLabel(c.title)}>
-            {H.resumeOpen}
-          </a>
-        </p>
+        <div className="in-destaque-pe">
+          <p className="in-destaque-acoes">
+            <a className="botao primario" href={open} aria-label={H.resumeOpenLabel(c.title)}>
+              {H.resumeOpen}
+              <Icon name="avancar" />
+            </a>
+          </p>
+          <p className="in-links">
+            <a href={href(project, "changes")}>{H.resumeSeeAll(resume.open)}</a>
+            <a href={href(project, "roadmap")}>{H.resumeRoadmap}</a>
+          </p>
+        </div>
       </div>
+      {/* a dica da sugestão manda escolher outra abaixo: só vale quando há outras */}
+      {(origin === "work" || origin === "visit" || others.length > 0) && (
+        <p className="in-retomar-dica muted">{origin === "work" && work ? H.resumeWorkHint(work) : origin === "visit" ? H.resumeVisitHint : H.resumeActivityHint}</p>
+      )}
       {others.length > 0 && (
         <>
           <h3 className="in-sub-h">{H.resumeOthers}</h3>
@@ -412,10 +481,6 @@ function ResumeCard({ project, work, workChanges }: { project: string; work?: st
           </ul>
         </>
       )}
-      <p className="in-retomar-links">
-        <a href={href(project, "changes")}>{H.resumeSeeAll(resume.open)}</a>
-        <a href={href(project, "roadmap")}>{H.resumeRoadmap}</a>
-      </p>
     </section>
   );
 }

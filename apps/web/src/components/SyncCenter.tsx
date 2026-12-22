@@ -22,6 +22,7 @@ import { EDIT_EVENT, intentAction, taskId, type EditIntent } from "../edit";
 import { relationLabel, T, typeLabel, when } from "../i18n";
 import { href, nodeHref } from "../router";
 import { CanvasAI } from "./CanvasAI";
+import { Icon } from "./Icon";
 import { browserLocale } from "../i18n/locale";
 import { CANVAS_FIELD_LABEL, fieldOfPath } from "./canvasFields";
 import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
@@ -555,8 +556,9 @@ export function SyncCenter({ project }: { project: string }) {
   };
   return (
     <>
-      <button className="baak-edit" aria-haspopup="dialog" onClick={() => show()}>
-        {T.sync.edit}
+      <button type="button" className="baak-edit fantasma" aria-haspopup="dialog" title={T.sync.edit} onClick={() => show()}>
+        <Icon name="lapis" />
+        <span>{T.sync.edit}</span>
       </button>
       {(snapshot || f) && (
         <button
@@ -569,7 +571,7 @@ export function SyncCenter({ project }: { project: string }) {
           onClick={() => show(true)}
         >
           <span aria-hidden="true" className="ponto" />
-          {status.text}
+          <span className="sync-texto">{status.text}</span>
         </button>
       )}
       <dialog className="baak-sync" ref={dialog} aria-labelledby={titleId} onClose={() => {

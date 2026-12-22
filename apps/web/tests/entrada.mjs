@@ -96,9 +96,11 @@ try {
   await englishPage.getByText("Gateway de pagamento").first().waitFor();
   assert.match(await englishPage.locator(".pb-dest-meta").first().textContent(), /concept/);
   await englishPage.getByText("Scope: entire project ent-cheio").waitFor();
+  await englishPage.getByRole("button", { name: "Choose theme" }).click();
   await englishPage.getByLabel("Language").selectOption("pt-BR");
   await englishPage.getByText("1 resultado para “gateway”").waitFor();
   assert.match(englishPage.url(), /ent-cheio\/search\?q=gateway/);
+  await englishPage.getByRole("button", { name: "Escolher tema" }).click();
   await englishPage.getByLabel("Idioma").selectOption("en-US");
   await englishPage.getByText("1 result for “gateway”").waitFor();
   await englishPage.goto(`${origin}/#/admin`);

@@ -2,10 +2,29 @@
 .baak-setup-frame { display: block; width: 100%; flex: 1; min-height: 100dvh; border: 0; background: var(--sup-0, #111826); }
 .baak-setup-message { margin: 0; padding: 1rem; text-align: center; }
 .baak-setup-loading { padding: 2rem; }
-.baak-login-shell { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
-.baak-login-card { width: min(100%, 20rem); display: grid; gap: 1rem; padding: 2rem; border: 1px solid var(--line, #39445a); border-radius: 1rem; background: var(--sup-0, #111826); }
-.baak-login-card h1 { margin: 0; }
-.baak-login-card label { display: grid; gap: .35rem; }
-.baak-login-card input { min-height: 2.5rem; padding: .5rem; }
-.baak-login-card button, .baak-auth-logout { min-height: 2.5rem; padding: .5rem 1rem; cursor: pointer; }
-.baak-login-card p { color: #e77; margin: 0; }
+.baak-login-shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: calc(1rem + env(safe-area-inset-top, 0px)) 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+.baak-login-card {
+  width: min(100%, 23rem);
+  display: grid;
+  gap: 1.1rem;
+  padding: 2rem;
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  background: var(--sup-1);
+}
+.baak-login-marca { display: flex; align-items: center; gap: .6rem; margin: 0; color: var(--texto-2); font-weight: 600; }
+.baak-login-marca .logo { width: 32px; height: 32px; stroke: var(--cyan); }
+.baak-login-card h1 { margin: 0; font-size: 1.6rem; }
+.baak-login-card label { display: grid; gap: .4rem; color: var(--texto-2); font-size: 14px; }
+.baak-login-card input { width: 100%; min-height: 44px; padding: .5rem .75rem; color: var(--texto); font-size: 16px; }
+.baak-login-card button { min-height: 46px; margin-top: .25rem; font-size: 16px; }
+.baak-login-card [role="alert"] { margin: 0; padding: .6rem .75rem; border-radius: var(--raio-p); background: var(--perigo-fundo); color: var(--perigo); font-size: 14px; }
+@media (max-width: 767px) {
+  /* no celular o formulário é a tela: sem moldura */
+  .baak-login-card { padding: 1rem .5rem; border: 0; background: transparent; }
+}

@@ -2,6 +2,7 @@
 // (components/Shell.tsx). Sem projeto na URL mostra a lista de projetos; links antigos do viewer (`#sel=…`) abrem o
 // grafo do último projeto usado.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Icon } from "./components/Icon";
 import { Shell } from "./components/Shell";
 import { Empty } from "./components/ui";
 import { clearSnapshots, refreshSnapshot, reopenOffline, setAccount } from "./snapshots";
@@ -160,11 +161,12 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
   return (
     <main className="baak-login-shell">
       <form className="baak-login-card" onSubmit={submit}>
+        <p className="baak-login-marca"><Icon name="logo" className="ico logo" />{T.app.brand}</p>
         <h1>{english ? "Sign in" : "Entrar"}</h1>
-        <label>{english ? "Username" : "Usuário"}<input autoFocus value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
+        <label>{english ? "Username" : "Usuário"}<input type="text" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
         <label>{english ? "Password" : "Senha"}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={busy || !user || !password}>{busy ? (english ? "Signing in…" : "Entrando…") : (english ? "Sign in" : "Entrar")}</button>
+        <button type="submit" className="primario" disabled={busy || !user || !password}>{busy ? (english ? "Signing in…" : "Entrando…") : (english ? "Sign in" : "Entrar")}</button>
       </form>
     </main>
   );

@@ -57,7 +57,7 @@ export function ThemeDialog({
   onClose: () => void;
   title?: string;
   reset?: { label: string; onClick: () => void };
-  /** also offers the interface language (the header hides its own picker on narrow screens) */
+  /** also offers the interface language (its only place in the app shell) */
   language?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
