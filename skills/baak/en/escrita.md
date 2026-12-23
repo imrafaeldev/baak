@@ -35,11 +35,11 @@ Node title: "Skill installation by baak install".
 
 Before:
 
-> Skill installation by baak install: this node describes `install_skill` → copies the skill to Claude Code, Codex and Cursor, not to OpenCode; user's folder → kept, unless `--force`.
+> Skill installation by baak install: this node describes `install_skill` → copies the skill to Claude Code, Codex, Cursor and OpenCode; user's folder → kept, unless `--force`.
 
 After:
 
-> `baak install` copies the skill to Claude Code, Codex and Cursor, but not to OpenCode. If the skill folder belongs to the user, it is kept, except with `--force`. `install_skill` does the copy.
+> `baak install` copies the skill to Claude Code, Codex, Cursor and OpenCode. If the skill folder belongs to the user, it is kept, except with `--force`. `install_skill` does the copy.
 
 Both carry the same facts. The second drops the title and the arrows.
 

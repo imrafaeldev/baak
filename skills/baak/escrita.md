@@ -35,11 +35,11 @@ Título do nó: "Instalação da skill pelo baak install".
 
 Antes:
 
-> Instalação da skill pelo baak install: este nó descreve `install_skill` → copia a skill para Claude Code, Codex e Cursor, não para o OpenCode; pasta do usuário → mantida, salvo com `--force`.
+> Instalação da skill pelo baak install: este nó descreve `install_skill` → copia a skill para Claude Code, Codex, Cursor e OpenCode; pasta do usuário → mantida, salvo com `--force`.
 
 Depois:
 
-> O `baak install` copia a skill para Claude Code, Codex e Cursor, mas não para o OpenCode. Se a pasta da skill for do usuário, ela é mantida, a não ser com `--force`. Quem copia é `install_skill`.
+> O `baak install` copia a skill para Claude Code, Codex, Cursor e OpenCode. Se a pasta da skill for do usuário, ela é mantida, a não ser com `--force`. Quem copia é `install_skill`.
 
 Os dois trazem os mesmos fatos. O segundo dispensa o título e as setas.
 
