@@ -2,6 +2,7 @@
 // (components/Shell.tsx). Sem projeto na URL mostra a lista de projetos; links antigos do viewer (`#sel=…`) abrem o
 // grafo do último projeto usado.
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CodeHost } from "./components/CodePanel";
 import { Icon } from "./components/Icon";
 import { Shell } from "./components/Shell";
 import { Empty } from "./components/ui";
@@ -199,7 +200,7 @@ function Application({ onLogout }: { onLogout?: () => void }) {
       ) : !route.project ? (
         <ProjectsView />
       ) : screen ? (
-        screen.render({ project: route.project, arg: route.arg, route })
+        <CodeHost project={route.project}>{screen.render({ project: route.project, arg: route.arg, route })}</CodeHost>
       ) : (
         <div className="pagina">
           <Empty action={<a href={href(route.project)}>{T.app.backHome}</a>}>{T.app.unknownScreen(route.view)}</Empty>

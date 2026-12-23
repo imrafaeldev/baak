@@ -16,6 +16,7 @@ import { href, navigate, nodeHref, setParams, useRoute } from "../router";
 import { effectiveStatus } from "../views/graph/model";
 import { AgentHandoff, EvidenceList, PathBetween } from "./AgentHandoff";
 import { WhatIfPanel } from "./WhatIf";
+import { CodeText } from "./CodeText";
 import { ContextPanel } from "./ContextPanel";
 import { Icon, typeIcon } from "./Icon";
 import { RecordedBadge, ValidityBadge, validityState } from "./Confidence";
@@ -220,7 +221,7 @@ function PreviewCard({
   return (
     <article className="po-cartao" data-objeto={id} aria-label={P.label(n.title)}>
       {header(n.title, n.type, status)}
-      {n.summary && <p className="po-resumo">{n.summary}</p>}
+      {n.summary && <p className="po-resumo"><CodeText text={n.summary} /></p>}
       {/* grafo-conhecimento/confianca#validade: "período não registrado" também é dito, não presumido */}
       <p className="po-periodo">
         <ValidityBadge item={n} />

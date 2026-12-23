@@ -29,6 +29,25 @@ Ao enxugar um texto, preserve:
 - Negrito decorativo.
 - Sobras da conversa, como "conforme pedido" ou "ótima pergunta".
 
+## O que o visualizador reconhece
+
+O texto continua corrido. Escrito assim, ele também vira link, bloco ou aviso na tela:
+
+- Comece a frase pelo rótulo, com dois-pontos, quando ela tiver esse papel: `Causa:`, `Correção:`, `Descartado:`,
+  `Limites aceitos:`, `Evidência:`. Um assunto por rótulo.
+- Diga o que não está confirmado com as palavras certas: "Suposição registrada", "a confirmar", "não foi testado".
+  Essas frases aparecem reunidas no topo. Não as use para o que já foi conferido.
+- Escreva uma obrigação por frase, com uma só palavra de força no projeto inteiro: `DEVE` em português, `MUST` em
+  inglês.
+- Três itens ou mais vão em lista, não num parágrafo com ponto e vírgula.
+- Dê ao cenário um nome que diga o caso dele, diferente do nome do requisito. O que vale para todos os cenários vai no
+  enunciado.
+- Escreva o repositório ao lado do PR ("Commons #158"), a rota com o verbo (`GET /api/v1/pedidos/{id}`) e a referência
+  inteira do requisito (`capacidade#requisito`).
+- Date o que foi observado, com o ano: "observado em 21/12/2026".
+- Sigla do negócio merece um nó próprio, com a sigla no começo do título: "GMV (valor bruto vendido)". Daí em
+  diante, ela se explica em qualquer texto.
+
 ## Exemplo: resumo de um nó
 
 Título do nó: "Instalação da skill pelo baak install".

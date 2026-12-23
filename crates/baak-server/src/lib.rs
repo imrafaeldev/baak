@@ -186,3 +186,46 @@ pub async fn serve(
     )
     .await
 }
+
+#[cfg(test)]
+mod code_place_tests {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    /// The text of the code follows the source preview rule; where it is and the graph's knowledge do not.
+    #[tokio::test]
+    async fn code_text_needs_source_access() {
+        let root = std::env::temp_dir().join(format!("baak-code-route-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.rs"), "fn some_function() {}\n// some_function is RN-05: the total never drops\n").unwrap();
+        for args in [&["init", "-q"][..], &["add", "a.rs"]] {
+            assert!(std::process::Command::new("git").arg("-C").arg(&root).args(args).status().unwrap().success());
+        }
+        let baak = Baak::new(baak_store::open("sqlite::memory:", Default::default()).await.unwrap());
+        baak.create_project("p", Some(&root.display().to_string()), None).await.unwrap();
+        for access in [false, true] {
+            let app = router_with_source_access(baak.clone(), None, None, Policy::default(), access, None);
+            let get = |uri: &str| app.clone().oneshot(Request::builder().uri(uri).header("host", "127.0.0.1").body(Body::empty()).unwrap());
+            let refs = get("/api/projects/p/code?names=some_function").await.unwrap();
+            assert_eq!(refs.status(), 200);
+            let body = String::from_utf8(to_bytes(refs.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+            assert!(body.contains("a.rs") && !body.contains("fn some_function"), "{body}");
+            let place = get("/api/projects/p/code/place?repo=&path=a.rs&line=1").await.unwrap();
+            assert_eq!(place.status(), 200);
+            let body = String::from_utf8(to_bytes(place.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+            assert_eq!(body.contains("fn some_function"), access, "{body}");
+            assert_eq!(body.contains("\"editor\""), access, "{body}");
+            let missing = get("/api/projects/p/code/place?repo=&path=../secret").await.unwrap();
+            assert_eq!(missing.status(), 404);
+            // the line that explains a rule is code too
+            let rule = get("/api/projects/p/refs?keys=id:RN-05%0Aterm:NADA").await.unwrap();
+            assert_eq!(rule.status(), 200);
+            let body = String::from_utf8(to_bytes(rule.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap();
+            assert!(body.contains("\"rule\"") && body.contains("a.rs") && !body.contains("NADA"), "{body}");
+            assert_eq!(body.contains("the total never drops"), access, "{body}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

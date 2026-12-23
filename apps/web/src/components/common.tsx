@@ -7,8 +7,12 @@ import type { Source, Status, SuspectBy } from "../api";
 import { SemanticsContext, type SemanticTerm } from "../canvas/context";
 import { NormativeContext, normativeHtml } from "../canvas/normative";
 import { prepareTerms, findTerms } from "../canvas/semantics";
+import { useLookup } from "../canvas/codeStore";
+import { RepeatContext } from "../canvas/repeats";
+import { structureHtml } from "../canvas/structureHtml";
 import { ROLE_LABEL, sourceKindLabel, statusLabel, T, typeLabel, when } from "../i18n";
 import { nodeHref } from "../router";
+import { codeHtml, htmlWants } from "./CodeText";
 import { STATUS_VAR, typeColor } from "../theme";
 
 marked.setOptions({ gfm: true, breaks: false });
@@ -63,10 +67,14 @@ export function highlightTerms(html: string, terms: SemanticTerm[]): string {
 export function Markdown({ text, inline = false }: { text: string; inline?: boolean }) {
   const terms = useContext(SemanticsContext);
   const normative = useContext(NormativeContext);
-  const html = useMemo(() => {
-    const body = renderMarkdown(text, inline);
-    return highlightTerms(normative ? normativeHtml(body) : body, terms);
-  }, [text, inline, terms, normative]);
+  const body = useMemo(() => {
+    const plain = renderMarkdown(text, inline);
+    const raw = inline ? plain : structureHtml(plain, normative);
+    return normative ? normativeHtml(raw) : raw;
+  }, [text, inline, normative]);
+  const repeats = useContext(RepeatContext);
+  const find = useLookup(useMemo(() => htmlWants(body, repeats), [body, repeats]));
+  const html = useMemo(() => highlightTerms(codeHtml(body, find, repeats, normative && inline), terms), [body, find, repeats, terms, normative, inline]);
   return inline ? <span className="md" dangerouslySetInnerHTML={{ __html: html }} /> : <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

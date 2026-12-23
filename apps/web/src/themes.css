@@ -2,7 +2,7 @@
  * só os tokens que o visualizador não tem (--acento, --ok, --info, --atencao, --perigo, --papel-*, --proc-*, --cod-*, --gap).
  * Cada tema é um bloco [data-tema="<id>"], na ordem de theme.ts (THEMES); grafite é o padrão (:root).
  * O seletor duplo cobre a raiz (tema ativo) e qualquer elemento com [data-tema] (cartões do seletor de temas).
- * Regra: cores só aqui. O resto do app referencia var(--…). Para ajustar uma paleta, edite só o bloco do tema. */
+ * As fontes ficam em fonts.css. Regra: cores só aqui. O resto do app referencia var(--…). Para ajustar uma paleta, edite só o bloco do tema. */
 
 :root, :root [data-tema="grafite"] {
   color-scheme: dark;
@@ -73,8 +73,6 @@
   --sombra: #000000b3;
   --fundo-brilho: #13213b;
   --veu: #05080dcc;
-  --fonte-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --fonte-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
   --raio: 8px;
   --raio-p: 6px;
   --dur: 180ms;

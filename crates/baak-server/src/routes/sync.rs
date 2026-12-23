@@ -753,7 +753,16 @@ mod tests {
         assert_eq!((next["action"].as_str(), next["allowed"].as_bool()), (Some("archive"), Some(true)));
         assert!(next["blockers"].as_array().unwrap().is_empty());
         let notes = next["notes"].as_array().unwrap();
-        assert!(notes.iter().any(|n| n["code"] == "CENARIO_SEM_EVIDENCIA"));
+        let no_proof = notes.iter().find(|n| n["code"] == "CENARIO_SEM_EVIDENCIA").unwrap();
+        // each cited scenario and its requirement come with a name, and the note with the total of required ones
+        let items = no_proof["items"].as_array().unwrap();
+        assert!(no_proof["total"].as_u64().unwrap() >= items.len() as u64);
+        for item in items {
+            let scenario = item.as_str().unwrap();
+            let requirement = scenario.rsplit_once('#').unwrap().0;
+            assert!(next["names"][scenario].is_string(), "{next}");
+            assert!(next["names"][requirement].is_string(), "{next}");
+        }
         assert!(notes.iter().any(|n| n["code"] == "VERIFICACAO_AUSENTE"));
         assert!(!notes.iter().any(|n| n["code"] == "APROVACAO_AUSENTE"));
     }

@@ -3,6 +3,7 @@
 // no DOM, fora do React: o React só redesenha quando a seleção, o filtro ou os dados mudam.
 import { Fragment, memo, type MutableRefObject, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { changeStateLabel, T } from "../../i18n";
+import { useFont } from "../../fonts";
 import { useTheme } from "../../theme";
 import { isNoPhase, phaseName, phaseTag, plainTitle, type RmChange, shortId, showsWaiting, tasksPct, tasksText } from "./model";
 
@@ -92,6 +93,7 @@ export function Timeline(props: TimelineProps) {
   const live = useRef(props);
   live.current = props;
   const { theme } = useTheme();
+  const { fontVersion } = useFont();
   const [arcs, setArcs] = useState<Arcs | null>(null);
   const prevItems = useRef<RmChange[] | null>(null);
   const gesture = useRef(false);
@@ -153,7 +155,7 @@ export function Timeline(props: TimelineProps) {
 
   useLayoutEffect(() => {
     measure();
-  }, [measure, items, selectedId, mobile, theme]);
+  }, [measure, items, selectedId, mobile, theme, fontVersion]);
   useEffect(() => {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);

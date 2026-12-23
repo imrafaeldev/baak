@@ -77,8 +77,35 @@ export function SourceItem({ project, item, index, source }: { project: string; 
   );
 }
 
-/** As fontes de um item, cada uma com o trecho sob demanda. */
+/** A partir daqui a lista de fontes é agrupada por repositório. */
+const GROUPED = 8;
+
+/** As fontes de um item, cada uma com o trecho sob demanda; muitas ficam recolhidas por repositório. */
 export function SourceList({ project, item, sources }: { project: string; item: string; sources: Source[] }) {
+  if (sources.length >= GROUPED) {
+    const groups = new Map<string, number[]>();
+    sources.forEach((s, i) => {
+      const name = s.repo?.split("/").pop() || (s.url ? T.marks.links : T.marks.otherSources);
+      groups.set(name, [...(groups.get(name) ?? []), i]);
+    });
+    if (groups.size < sources.length)
+      return (
+        <div className="fontes-grupos">
+          {[...groups].map(([name, indexes]) => (
+            <details key={name} open={groups.size === 1}>
+              <summary>
+                {name} <span className="muted">· {T.marks.sourceCount(indexes.length)}</span>
+              </summary>
+              <ul className="sources">
+                {indexes.map((i) => (
+                  <SourceItem key={i} project={project} item={item} index={i} source={sources[i]} />
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+      );
+  }
   return (
     <ul className="sources">
       {sources.map((s, i) => (

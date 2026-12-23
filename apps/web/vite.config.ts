@@ -15,7 +15,12 @@ export default defineConfig({
       filename: "sw.ts",
       registerType: "autoUpdate",
       injectRegister: "auto",
-      injectManifest: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"], rollupFormat: "iife" },
+      injectManifest: {
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // offline vale o latin normal de cada fonte; itálico e latin-ext vêm do servidor quando o texto pede
+        globIgnores: ["**/*-latin-ext-*.woff2", "**/*-italic-*.woff2"],
+        rollupFormat: "iife",
+      },
       manifest: {
         // one static manifest serves both interface languages: the name is the product name and the description
         // is bilingual; every screen of the installed app follows the chosen locale

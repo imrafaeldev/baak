@@ -1,0 +1,148 @@
+/* Marcas do texto corrido (components/CodeText e canvas/structureHtml): o que é link, o que é dado e o que é ressalva se
+ * distinguem pela forma, e a cor só reforça. */
+
+/* ---------------------------------------------------------------- referências: card, PR, commit, rota, requisito, sigla */
+a.ref-marca,
+.md :is(p, li, td, blockquote) a.ref-marca {
+  color: var(--azul-forte);
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+a.ref-marca:hover { text-decoration-style: solid; }
+a:is(.ref-card, .ref-pull, .ref-commit),
+.md :is(p, li, td, blockquote) a:is(.ref-card, .ref-pull, .ref-commit) {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--sup-2);
+  color: var(--texto);
+  font-size: .9em;
+  line-height: 1.5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a:is(.ref-card, .ref-pull, .ref-commit):hover { border-color: var(--azul-forte); background: var(--sup-3); }
+.ref-commit { font-family: var(--fonte-mono); }
+:is(.ref-card, .ref-pull, .ref-commit)::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 4px;
+  vertical-align: -.14em;
+  background: var(--azul-forte);
+  -webkit-mask: var(--ref-icone) center / contain no-repeat;
+  mask: var(--ref-icone) center / contain no-repeat;
+}
+.ref-card::before { --ref-icone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='3' rx='3'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E"); }
+.ref-pull::before { --ref-icone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Ccircle cx='6' cy='6' r='3'/%3E%3Cpath d='M13 6h3a2 2 0 0 1 2 2v7M6 9v12'/%3E%3C/svg%3E"); }
+.ref-commit::before { --ref-icone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M2 12h6M16 12h6'/%3E%3C/svg%3E"); }
+/* o texto diz só "#158": o repositório entra ao lado do número */
+.ref-pull[data-repo]::after { content: " · " attr(data-repo); color: var(--texto-2); }
+.ref-tabela::before {
+  content: "";
+  display: inline-block;
+  width: .9em;
+  height: .9em;
+  margin-right: 3px;
+  vertical-align: -.1em;
+  background: currentColor;
+  -webkit-mask: var(--ref-icone) center / contain no-repeat;
+  mask: var(--ref-icone) center / contain no-repeat;
+  --ref-icone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'%3E%3Crect width='18' height='18' x='3' y='3' rx='2'/%3E%3Cpath d='M3 9h18M3 15h18M12 9v12'/%3E%3C/svg%3E");
+}
+a.ref-term, .md :is(p, li, td, blockquote) a.ref-term { color: inherit; text-decoration-color: var(--texto-3); }
+
+.ref-route { font-family: var(--fonte-mono); font-size: .92em; overflow-wrap: anywhere; }
+.ref-verbo { padding: 1px 5px; border-radius: 4px; background: var(--c-fundo); color: var(--texto); box-shadow: inset 0 0 0 1px var(--c); font-size: .82em; font-weight: 700; letter-spacing: .03em;
+  --c: var(--borda-forte); --c-fundo: var(--sup-2); }
+.ref-verbo[data-verbo="GET"] { --c: var(--info); --c-fundo: var(--info-fundo); }
+.ref-verbo[data-verbo="POST"] { --c: var(--ok); --c-fundo: var(--ok-fundo); }
+.ref-verbo:is([data-verbo="PUT"], [data-verbo="PATCH"]) { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
+.ref-verbo[data-verbo="DELETE"] { --c: var(--perigo); --c-fundo: var(--perigo-fundo); }
+.ref-param { padding: 0 2px; border-radius: 3px; background: var(--acento-fundo); color: var(--texto); font-style: italic; }
+
+/* estado ou constante do sistema: caixa, em vez do nome solto de uma função */
+.ref-estado, a.ref-estado, code.ref-cod.ref-estado, .md code.ref-cod.ref-estado {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--sup-2);
+  box-shadow: inset 0 0 0 1px var(--borda-forte);
+  font-size: .84em;
+  letter-spacing: .02em;
+}
+
+/* ---------------------------------------------------------------- dados: medida, transição, data, ambiente */
+.medida { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.par-antes { color: var(--texto-2); }
+.par-depois { font-weight: 600; }
+.seta { color: var(--texto-3); }
+.variacao-par::after { content: attr(data-variacao); margin-left: 5px; padding: 0 5px; border-radius: 999px; background: var(--sup-2); box-shadow: inset 0 0 0 1px var(--borda-forte); color: var(--texto-2);
+  font-size: .8em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+time[data-idade] { white-space: nowrap; }
+time[data-idade]::after { content: " (" attr(data-idade) ")"; color: var(--texto-2); font-size: .9em; }
+time[data-velha] { padding: 0 4px; border-radius: 4px; background: var(--atencao-fundo); box-shadow: inset 0 -2px 0 var(--atencao); }
+time[data-velha]::after { color: var(--texto); }
+.ambiente { padding: 0 6px; border-radius: 999px; background: var(--c-fundo); box-shadow: inset 0 0 0 1px var(--c); color: var(--texto); font-size: .86em; font-weight: 600; white-space: nowrap;
+  --c: var(--borda-forte); --c-fundo: var(--sup-2); }
+.ambiente[data-ambiente="prod"] { --c: var(--perigo); --c-fundo: var(--perigo-fundo); }
+.ambiente[data-ambiente="dev"] { --c: var(--info); --c-fundo: var(--info-fundo); }
+.ambiente[data-ambiente="teste"] { --c: var(--atencao); --c-fundo: var(--atencao-fundo); }
+
+/* ---------------------------------------------------------------- ressalvas */
+.duvida { background: var(--atencao-fundo); box-shadow: inset 0 -2px 0 var(--atencao); border-radius: 3px; padding: 0 2px; color: var(--texto); }
+.duvida:focus { outline: 2px solid var(--atencao); outline-offset: 2px; }
+.pulados { padding: 0 5px; border-radius: 4px; background: var(--atencao-fundo); box-shadow: inset 0 0 0 1px var(--atencao); color: var(--texto); font-weight: 600; white-space: nowrap; }
+.duvidas { margin: 0 0 16px; padding: 4px 14px; border: 1px solid var(--atencao); border-radius: var(--raio); background: var(--atencao-fundo); color: var(--texto); }
+.duvidas summary { min-height: 32px; padding: 4px 0; font-weight: 600; cursor: pointer; }
+.duvidas summary svg { width: 16px; height: 16px; vertical-align: -3px; }
+.duvidas ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.duvidas li button { justify-content: flex-start; width: 100%; min-height: 32px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
+.duvidas li button:hover { text-decoration-style: solid; }
+
+/* ---------------------------------------------------------------- estrutura do parágrafo */
+.rotulado { margin: .7em 0; padding: 6px 12px; border-left: 3px solid var(--c); border-radius: 0 var(--raio-p) var(--raio-p) 0; background: var(--sup-2); --c: var(--borda-forte); }
+.rotulado[data-grupo="causa"] { --c: var(--perigo); }
+.rotulado[data-grupo="correcao"] { --c: var(--ok); }
+.rotulado[data-grupo="limite"] { --c: var(--atencao); }
+.rotulado[data-grupo="prova"] { --c: var(--info); }
+.rotulado[data-grupo="regra"] { --c: var(--acento); }
+.rotulo-frase { font-weight: 700; }
+summary.rotulo-frase { min-height: 24px; color: var(--texto-2); cursor: pointer; }
+.rotulado > p { margin: 6px 0 2px; }
+.obrigacoes, .itens-do-texto { margin: .5em 0; padding-left: 1.6em; }
+:is(.obrigacoes, .itens-do-texto) > li { margin: .3em 0; }
+:is(.obrigacoes, .itens-do-texto) > li::marker { color: var(--texto-2); font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- trechos repetidos entre cenários */
+.repetidos { margin: 0 0 14px; padding: 10px 14px; border: 1px dashed var(--borda-forte); border-radius: var(--raio); color: var(--texto-2); font-size: 14px; }
+.repetidos p { margin: 0; }
+.repetidos ul { margin: 6px 0; padding-left: 1.3em; color: var(--texto); }
+.repetidos button { min-height: 32px; }
+.com-repetidos:not([data-inteiro]) .repetido { font-size: 0; }
+.com-repetidos:not([data-inteiro]) .repetido::before { content: "…"; font-size: 1rem; color: var(--texto-2); }
+.com-repetidos[data-inteiro] .repetido { color: var(--texto-2); }
+
+/* ---------------------------------------------------------------- fontes por repositório */
+.fontes-grupos details { border-bottom: 1px solid var(--borda); }
+.fontes-grupos summary { min-height: 32px; padding: 5px 0; font-weight: 600; cursor: pointer; }
+.ch-req-fonte { display: inline-block; max-width: 100%; margin: 2px 0 2px 8px; overflow-wrap: anywhere; }
+
+@media (max-width: 767px) {
+  .duvidas summary, .duvidas li button, .repetidos button, .fontes-grupos summary, summary.rotulo-frase { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  :is(.ref-card, .ref-pull, .ref-commit, .ref-tabela)::before { background: LinkText; }
+  :is(.ambiente, .pulados, .duvida, .ref-estado, .ref-verbo, time[data-velha]) { outline: 1px solid CanvasText; }
+}
+@media print {
+  .com-repetidos .repetido { font-size: inherit !important; }
+  .com-repetidos .repetido::before { content: none !important; }
+}
+
+/* o título de uma saída de teste traz o comando inteiro, às vezes sem nenhum espaço */
+.sanfona > summary { overflow-wrap: anywhere; }

@@ -33,6 +33,9 @@ pub(crate) fn router() -> Router<Baak> {
         .route("/api/projects/{p}/specs/{*cap}", get(spec))
         .route("/api/projects/{p}/canvas/{id}", get(canvas_markdown))
         .route("/api/projects/{p}/source", get(source))
+        .route("/api/projects/{p}/code", get(code_refs))
+        .route("/api/projects/{p}/code/place", get(code_place))
+        .route("/api/projects/{p}/refs", get(text_refs))
         .route("/projetos.json", get(live_projects))
         .route("/live/projetos.json", get(live_projects))
 }
@@ -364,6 +367,44 @@ async fn source(
         }
     };
     no_store_response(response)
+}
+
+/// Where the code names of a text live (`names`, separated by commas).
+async fn code_refs(State(baak): State<Baak>, Path(project): Path<String>, Query(query): Query<QueryMap>) -> Response {
+    let names: Vec<String> = query.get("names").map(|n| n.split(',').map(str::to_string).collect()).unwrap_or_default();
+    match baak.code_refs(&project, &names).await {
+        Ok(value) => no_store_json(value),
+        Err(error) => no_store_response(ApiError(error).into_response()),
+    }
+}
+
+/// What the references of a text point to (`keys`, one per line). Only a line quoted from the code follows the rule of
+/// the source preview; the rest comes from the graph, the specs and the history of the repositories.
+async fn text_refs(State(baak): State<Baak>, Path(project): Path<String>, Query(query): Query<QueryMap>, Extension(allowed): Extension<bool>) -> Response {
+    let keys: Vec<String> = query.get("keys").map(|n| n.lines().map(str::to_string).collect()).unwrap_or_default();
+    match baak.text_refs(&project, &keys, allowed).await {
+        Ok(value) => no_store_json(value),
+        Err(error) => no_store_response(ApiError(error).into_response()),
+    }
+}
+
+/// One place of the code. The text follows the rule of the source preview (loopback only); the location, the remote
+/// link and the knowledge do not carry code and are always answered.
+async fn code_place(
+    State(baak): State<Baak>,
+    Path(project): Path<String>,
+    Query(query): Query<QueryMap>,
+    Extension(allowed): Extension<bool>,
+) -> Response {
+    let line = match positive_number(&query, &["line"]) {
+        Ok(line) => line.and_then(|line| u32::try_from(line).ok()),
+        Err(error) => return no_store_response(error.into_response()),
+    };
+    let field = |name: &str| query.get(name).map(String::as_str).unwrap_or_default();
+    match baak.code_place(&project, field("repo"), field("path"), line, allowed).await {
+        Ok(value) => no_store_json(value),
+        Err(error) => no_store_response(ApiError(error).into_response()),
+    }
 }
 
 async fn home_data(baak: &Baak, project: &str, days: u16) -> Result<Value, BaakError> {

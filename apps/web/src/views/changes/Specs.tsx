@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { idMap as loadIdMap, type Spec, type SpecIndex, type SpecRequirement, type SpecScenario } from "../../api";
 import { NormativeContext, parseStep } from "../../canvas/normative";
 import { Markdown } from "../../components/common";
+import { CodeText } from "../../components/CodeText";
+import { Repeats } from "../../components/Repeats";
 import { Icon } from "../../components/Icon";
 import { ContextPanel } from "../../components/ContextPanel";
 import { WorkFocusNotice } from "../../components/WorkBar";
@@ -23,6 +25,7 @@ import { type IndexItem, ReadingIndex, scrollToHeading, useScrollOnce, useScroll
 import "../../styles/changes.css";
 
 const K = T.specs;
+const M = T.marks;
 const TYPING_MS = 150;
 const NO_IDS: Record<string, string> = {};
 
@@ -198,6 +201,12 @@ function useNodeEnv(project: string) {
 function SpecBody({ project, spec: s }: { project: string; spec: Spec }) {
   const [reqParam] = useUrlParam("req");
   const env = useNodeEnv(project);
+  const steps = useMemo(() => s.requirements.flatMap((r) => r.scenarios.flatMap((c) => c.steps.map((p) => parseStep(p)?.rest ?? p))), [s.requirements]);
+  // fontes que todos os requisitos citam aparecem uma vez só
+  const common = useMemo(() => {
+    const [first, ...others] = s.requirements;
+    return others.length ? first.sources.filter((f) => others.every((r) => r.sources.includes(f))) : [];
+  }, [s.requirements]);
   const domain = domainOf(s.capability);
   const scenarios = s.requirements.reduce((n, r) => n + r.scenarios.length, 0);
   const mandatory = s.requirements.reduce((n, r) => n + r.scenarios.filter((c) => c.mandatory).length, 0);
@@ -244,9 +253,17 @@ function SpecBody({ project, spec: s }: { project: string; spec: Spec }) {
         {s.requirements.length > 0 && <ReadingIndex title={K.indexTitle} label={K.indexLabel} items={items} current={current} onGo={go} />}
         <div className="ch-conteudo">
           {s.requirements.length === 0 && <p className="vazio">{K.noRequirements}</p>}
-          {s.requirements.map((r, i) => (
-            <Requirement key={r.id} project={project} capability={s.capability} req={r} index={i} env={env} />
-          ))}
+          {common.length > 0 && (
+            <details className="ch-auditoria">
+              <summary>{M.commonSources(common.length)}</summary>
+              <Sources list={common} />
+            </details>
+          )}
+          <Repeats steps={steps}>
+            {s.requirements.map((r, i) => (
+              <Requirement key={r.id} project={project} capability={s.capability} req={r} index={i} env={env} common={common} />
+            ))}
+          </Repeats>
           {/* requisito escolhido (?req=) ou, sem ele, a capacidade */}
           <ContextPanel key={reqParam || s.capability} project={project}
             id={reqParam && s.requirements.some((r) => r.id === reqParam) ? `${s.capability}#${reqParam}` : s.capability}
@@ -332,7 +349,7 @@ function dependencyHref(project: string, capability: string, dep: string) {
   return href(project, "specs", cap, { req });
 }
 
-function Requirement({ project, capability, req: r, index, env }: { project: string; capability: string; req: SpecRequirement; index: number; env: ReturnType<typeof useNodeEnv> }) {
+function Requirement({ project, capability, req: r, index, env, common }: { common: string[]; project: string; capability: string; req: SpecRequirement; index: number; env: ReturnType<typeof useNodeEnv> }) {
   return (
     <article className="secao ch-requisito" id={reqBox(r.id)} aria-labelledby={reqAnchor(r.id)}>
       <header className="ch-req-cab">
@@ -377,21 +394,13 @@ function Requirement({ project, capability, req: r, index, env }: { project: str
           ))}
         </p>
       )}
-      {r.sources.length > 0 && (
-        <ul className="ch-req-fontes" aria-label={K.sources}>
-          {r.sources.map((f, i) => (
-            <li key={i}>
-              <code>{f}</code>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Sources list={r.sources.filter((f) => !common.includes(f))} />
       {r.scenarios.length > 0 ? (
         <>
           <h3 className="ch-cenarios-titulo">{K.scenarios(r.scenarios.length)}</h3>
           <div className="ch-cenarios">
             {r.scenarios.map((c) => (
-              <Scenario key={c.id} scenario={c} />
+              <Scenario key={c.id} scenario={c} requirement={r.name} />
             ))}
           </div>
         </>
@@ -402,14 +411,38 @@ function Requirement({ project, capability, req: r, index, env }: { project: str
   );
 }
 
-function Scenario({ scenario: c }: { scenario: SpecScenario }) {
+/** Fontes `codigo:repo:caminho` de um requisito, juntas por repositório. */
+function Sources({ list }: { list: string[] }) {
+  if (!list.length) return null;
+  const groups = new Map<string, string[]>();
+  for (const source of list) {
+    const [, repo, path] = /^[\w-]+:([^:/]+):(.+)$/.exec(source) ?? [undefined, "", source];
+    groups.set(repo!, [...(groups.get(repo!) ?? []), path!]);
+  }
+  return (
+    <ul className="ch-req-fontes" aria-label={K.sources}>
+      {[...groups].map(([repo, paths]) => (
+        <li key={repo}>
+          {repo && <strong>{repo} · {M.fileCount(paths.length)}</strong>}
+          {paths.map((path, i) => (
+            <span key={i} className="ch-req-fonte"><CodeText text={path} /></span>
+          ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Scenario({ scenario: c, requirement }: { scenario: SpecScenario; requirement: string }) {
+  // muitos cenários levam o nome do requisito: repeti-lo não diz nada
+  const same = c.name.trim().toLowerCase() === requirement.trim().toLowerCase();
   return (
     <article className="ch-cenario" aria-label={K.scenario(c.name)}>
       <h4>
         <span className="ch-ico" aria-hidden="true">
           <Icon name="confere" />
         </span>
-        <span>{K.scenario(c.name)}</span>
+        <span>{same ? M.kinds.scenario : K.scenario(c.name)}</span>
       </h4>
       <p className="ch-cenario-meta">
         <code>{c.id}</code>

@@ -20,6 +20,8 @@ use sha2::{Digest, Sha256};
 
 mod about;
 mod briefing;
+mod code_refs;
+mod text_refs;
 mod context_delivery;
 mod discovery;
 mod insights;

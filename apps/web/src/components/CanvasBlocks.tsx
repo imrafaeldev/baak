@@ -11,6 +11,7 @@ import { prefRead, prefWrite } from "../canvas/storage";
 import { RELATION_LABEL, T, statusLabel, typeLabel } from "../i18n";
 import { effectiveStatus } from "../views/graph/model";
 import { CodeBlock } from "./CodeBlock";
+import { CodeSpan, CodeText } from "./CodeText";
 import { type DEdge, type DNode, Diagram } from "./Diagram";
 import { BlockExport } from "./ExportMenu";
 import { Hl } from "./Highlight";
@@ -170,8 +171,8 @@ function Cell({ value }: { value: unknown }) {
   let k = 0;
   for (const m of text.matchAll(INLINE)) {
     const at = m.index ?? 0;
-    if (at > last) out.push(<span key={k++}>{breakable(text.slice(last, at))}</span>);
-    if (m[4] != null) out.push(<code key={k++}>{m[4]}</code>);
+    if (at > last) out.push(<span key={k++}><CodeText text={text.slice(last, at)} rest={breakable} /></span>);
+    if (m[4] != null) out.push(<CodeSpan key={k++} text={m[4]} />);
     else {
       const href = m[2] || m[3];
       out.push(
@@ -182,11 +183,12 @@ function Cell({ value }: { value: unknown }) {
     }
     last = at + m[0].length;
   }
-  if (last < text.length) out.push(<span key={k++}>{breakable(text.slice(last))}</span>);
+  if (last < text.length) out.push(<span key={k++}><CodeText text={text.slice(last)} rest={breakable} /></span>);
   return <>{out}</>;
 }
 
-const isNum = (v: unknown) => typeof v === "number" || /^-?\d+(?:[.,]\d+)?%?$/.test(String(v));
+/** Número, com ou sem unidade ou moeda: alinhado à direita para comparar de cima a baixo. */
+const isNum = (v: unknown) => typeof v === "number" || /^[-−+]?(?:R\$|US\$|€)? ?\d[\d.,]*(?: ?(?:%|ms|s|min|h|[KMGT]i?B|px|×|x|dias|days))?$/.test(String(v).trim());
 
 /** Célula de estado (Change e spec): o valor vira selo com o tom do estado. */
 function StateCell({ column, value }: { column: string; value: unknown }) {
@@ -539,7 +541,7 @@ function BlockBody({ b }: { b: Block }): ReactNode {
         <L className="lista">
           {(b.itens ?? []).map((t: unknown, i: number) => (
             <li key={i}>
-              <Hl text={asText(t)} />
+              <CodeText text={asText(t)} />
             </li>
           ))}
         </L>
@@ -613,7 +615,7 @@ function BlockBody({ b }: { b: Block }): ReactNode {
                 <ul>
                   {c.itens.map((t: unknown, j: number) => (
                     <li key={j}>
-                      <Hl text={asText(t)} />
+                      <CodeText text={asText(t)} />
                     </li>
                   ))}
                 </ul>
@@ -630,7 +632,7 @@ function BlockBody({ b }: { b: Block }): ReactNode {
           {(b.itens ?? []).map((it: Block, i: number) => (
             <details className="sanfona" key={it.id ?? i}>
               <summary>
-                <Hl text={it.titulo} />
+                <CodeText text={asText(it.titulo)} />
               </summary>
               <BlockStack blocks={it.blocos} />
             </details>

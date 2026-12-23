@@ -132,6 +132,45 @@ anterior dos valores JSON nem o envio pela rede. Na rota do grafo,
 `graph_value_us` mede também a conversão do grafo em valor JSON.
 Os logs não incluem os parâmetros das consultas.
 
+## Nomes de código nos textos
+
+Arquivos, pastas, funções, tabelas e constantes citados nos textos do projeto
+ganham grafia de código e, quando o baak os acha, um link para a definição. A
+busca usa `git grep` nos arquivos versionados dos repositórios até três níveis
+abaixo da raiz do projeto; não há índice para atualizar, e arquivos fora do Git
+não aparecem.
+
+Um caminho localizado vira uma etiqueta só com o nome do arquivo ou da pasta
+(`main.go` e outros nomes comuns levam também a pasta de cima). O caminho
+completo continua no texto copiado, na dica do link e no painel. Caminhos que o
+baak não acha aparecem por inteiro.
+
+O painel mostra o lugar, o link do GitHub ou GitLab e o que o grafo sabe do
+arquivo. O trecho do código segue a regra da prévia de fontes: só sai quando o
+servidor escuta em loopback. `BAAK_FONTES_REMOTAS=1` o libera nos demais casos;
+use só se todos que alcançam o servidor puderem ler o código.
+
+## Referências e estrutura nos textos
+
+Cards, PRs, commits, rotas, tabelas, requisitos, regras (`RN-05`) e siglas
+citados nos textos abrem um painel com o que o baak sabe deles. Não há nada a
+configurar:
+
+- o endereço dos cards vem dos links do Jira ou do Linear já gravados como fonte;
+- o repositório de um PR vem das fontes e do `origin` dos repositórios locais. Um
+  número sem repositório só vira link quando um único repositório serve;
+- a explicação de uma sigla vem do nó cujo título começa por ela, como
+  "GMV (valor bruto vendido)", ou que a tem como apelido. Sem nó, vale um
+  glossário geral de siglas técnicas;
+- a explicação de uma regra vem da linha do código que a define, e segue a mesma
+  regra do trecho: só sai em loopback ou com `BAAK_FONTES_REMOTAS=1`.
+
+A tela também organiza o que já está escrito, sem trocar o texto gravado:
+rótulos como "Causa:" viram blocos, enumerações viram listas, ressalvas aparecem
+reunidas no topo e trechos iguais em vários cenários aparecem uma vez. `SHALL`,
+`MUST` e `DEVE` aparecem numa palavra só, no idioma da tela; a original fica na
+dica. O guia `escrita.md` da skill diz aos agentes como escrever para isso.
+
 ## Cache de leitura e uso offline
 
 Para usar o editor, abra um projeto no PWA e selecione **Editar → Baixar para

@@ -444,6 +444,14 @@ try {
     const notes = next.locator(".ch-proximo-avisos");
     await notes.getByText(/Tarefas obrigatórias não concluídas/).waitFor();
     await notes.getByText(/Cenários obrigatórios sem evidência aprovada/).waitFor();
+    // poucos itens abrem sozinhos; o cenário aparece pelo nome, dentro do requisito, com o comando que o comprova
+    const noProof = notes.locator("li[data-codigo='CENARIO_SEM_EVIDENCIA']");
+    await noProof.getByText("1 de 1").waitFor();
+    await noProof.getByText("Requisito de teste", { exact: true }).waitFor();
+    await noProof.getByRole("group", { name: "Copiar o comando de evidência de c1" }).getByRole("button").waitFor();
+    await notes.locator("li[data-codigo='TAREFA_PENDENTE']").getByText("Tarefa de teste").waitFor();
+    await noProof.getByRole("button", { name: "Ver a conformidade" }).click();
+    await page.waitForURL(/secao=conformidade/);
     await notes.getByText("Sem verificação registrada para esta revisão").waitFor();
     await next.getByRole("button", { name: /Abrir no editor/ }).waitFor();
     assert.match(await next.locator(".ch-proximo-cli code").innerText(), /^baak change archive 'gov-base' --revision 1 /);
@@ -1372,14 +1380,14 @@ try {
 
         const next = pg.locator(".ch-proximo-avisos");
         const open = next.locator("li[data-codigo='DECISAO_ABERTA']");
-        assert.match(await txt(open), en ? /Decisions with an open question: duvida/ : /Decisões com dúvida em aberto: duvida/, where);
-        assert.deepEqual(await open.locator("code").allTextContents(), [
+        assert.match(await txt(open), en ? /Decisions with an open question.*duvida/ : /Decisões com dúvida em aberto.*duvida/, where);
+        assert.deepEqual(await open.locator("pre code").allTextContents(), [
           "baak change show 'dec-um' --toon --project 'decisoes' > change.toon",
           `baak change revise 'dec-um' --revision 1 --project 'decisoes' --by "$USER" --from change.toon`,
         ], where);
         const outside = next.locator("li[data-codigo='EFEITO_FORA_DO_CONTRATO']");
-        assert.match(await txt(outside), en ? /Open effects outside the contract: ef-1/ : /Efeitos fora do contrato em aberto: ef-1/, where);
-        assert.match(await outside.locator("code").textContent(), /"id":"ef-1","situacao":"aceito".*\| baak change verify 'dec-um' --revision 1 .* --effects -$/, where);
+        assert.match(await txt(outside), en ? /Open effects outside the contract.*ef-1/ : /Efeitos fora do contrato em aberto.*ef-1/, where);
+        assert.match(await outside.locator("pre code").textContent(), /"id":"ef-1","situacao":"aceito".*\| baak change verify 'dec-um' --revision 1 .* --effects -$/, where);
         await fits();
         await shot("change");
 
@@ -1387,7 +1395,7 @@ try {
         await pg.goto(`${origin}/#/p/decisoes/changes/dec-fim`);
         const done_ = pg.locator(".ch-proximo-avisos li[data-codigo='EFEITO_FORA_DO_CONTRATO']");
         await done_.waitFor();
-        assert.match(await done_.locator("code").textContent(), /baak change verify 'dec-fim' --revision 1 /, where);
+        assert.match(await done_.locator("pre code").textContent(), /baak change verify 'dec-fim' --revision 1 /, where);
         await fits();
 
         await pg.goto(`${origin}/#/p/decisoes/home`);
@@ -1406,7 +1414,7 @@ try {
     pg.on("pageerror", (e) => failures.push(e.message));
     pg.setDefaultTimeout(10000);
     await pg.goto(`${origin}/#/p/decisoes/changes/dec-fim`);
-    const command = (await pg.locator("li[data-codigo='EFEITO_FORA_DO_CONTRATO'] code").textContent())
+    const command = (await pg.locator("li[data-codigo='EFEITO_FORA_DO_CONTRATO'] pre code").textContent())
       .replace("<nome da pessoa>", "Ana").replace("<resposta da pessoa>", "pode ficar")
       .replace("baak change verify", `"${join(process.cwd(), baak)}" change verify`);
     execFileSync("bash", ["-c", `${command} ${db[0]} '${db[1]}'`], { env: { ...process.env, USER: "test" }, stdio: "ignore" });

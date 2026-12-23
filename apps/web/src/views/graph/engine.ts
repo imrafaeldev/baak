@@ -11,6 +11,7 @@
 import cytoscape, { type Core, type EdgeSingular, type NodeSingular } from "cytoscape";
 import { iconPaths, typeIcon } from "../../components/Icon";
 import { relationLabel } from "../../i18n";
+import { graphFont } from "../../fonts";
 import { cssToken, TYPE_SHAPE } from "../../theme";
 import { compass } from "./compass";
 import { type ForceInput, settle, start } from "./forces";
@@ -157,8 +158,7 @@ function readTokens(): Tokens {
       canvas: get("--est-canvas"),
     },
     aggregated: get("--cat-agregada"),
-    // o cytoscape não aceita aspas nem system-ui em font-family
-    font: "Helvetica Neue, Helvetica, Arial, sans-serif",
+    font: graphFont(),
     get,
   };
 }
@@ -533,7 +533,7 @@ export class GraphEngine {
     }
   }
 
-  /** Troca de tema: relê os tokens e regrava as cores dos elementos. */
+  /** Troca de tema ou de fonte: relê os tokens e regrava o estilo dos elementos. */
   retheme() {
     this.tokens = readTokens();
     this.epoch++;

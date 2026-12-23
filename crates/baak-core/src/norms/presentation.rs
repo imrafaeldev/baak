@@ -6,10 +6,11 @@
 //! The narrative (ordinary blocks) is free to explain but creates no requirement.
 
 use crate::locale::{english, l};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
+use super::conformance::test_counts;
 use super::model::{
     DECISION_OPEN, Specs, applicable_scenarios, arr, decision_origin, has_normative_word,
     normative_items, requirement_of, s, strs,
@@ -430,6 +431,17 @@ fn table(bid: &str, columns: &[&str], rows: Vec<Vec<Value>>, none: &str) -> Vec<
         .collect()
 }
 
+/// "Scenario: name", without the name when it only repeats the requirement's.
+fn scenario_title(scenario: &Value, requirement: &str) -> String {
+    let word = l("Cenário", "Scenario");
+    let name = s(scenario, "nome");
+    if name.is_empty() || name.trim() == requirement.trim() {
+        word.to_string()
+    } else {
+        format!("{word}: {name}")
+    }
+}
+
 fn requirement_md(name: &str, content: &Value) -> String {
     let mut parts = vec![format!("**{name}**"), s(content, "enunciado").to_string()];
     for sc in arr(content, "cenarios") {
@@ -438,9 +450,8 @@ fn requirement_md(name: &str, content: &Value) -> String {
             .map(|p| format!("- {p}"))
             .collect();
         parts.push(format!(
-            "*{}: {}*\n{}",
-            l("Cenário", "Scenario"),
-            s(sc, "nome"),
+            "*{}*\n{}",
+            scenario_title(sc, name),
             steps.join("\n")
         ));
     }
@@ -707,6 +718,69 @@ fn v_comparison(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
     }
 }
 
+/// `N file(s)` by repository, each with its paths.
+fn sources_md(cited: &[String]) -> String {
+    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+    for source in cited {
+        let (group, item) = match source.strip_prefix("codigo:").and_then(|rest| rest.split_once(':')) {
+            Some((repo, path)) => (repo.to_string(), format!("`{path}`")),
+            None => (l("Outras fontes", "Other sources").to_string(), source.clone()),
+        };
+        match groups.iter_mut().find(|(name, _)| *name == group) {
+            Some((_, items)) => items.push(item),
+            None => groups.push((group, vec![item])),
+        }
+    }
+    groups
+        .iter()
+        .map(|(name, items)| {
+            format!(
+                "**{name}** ({})\n\n{}",
+                items.len(),
+                items.iter().map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Sources of the requirements: the ones every requirement cites appear once, and equal lists share an entry.
+fn v_sources(bid: &str, mut cited: Vec<(String, Vec<String>)>) -> Vec<Value> {
+    let common: Vec<String> = match cited.as_slice() {
+        [(_, first), rest @ ..] if !rest.is_empty() => {
+            first.iter().filter(|x| rest.iter().all(|(_, other)| other.contains(x))).cloned().collect()
+        }
+        _ => Vec::new(),
+    };
+    for (_, list) in &mut cited {
+        list.retain(|x| !common.contains(x));
+    }
+    let mut entries: Vec<(Vec<String>, Vec<String>)> = Vec::new();
+    for (name, list) in cited.into_iter().filter(|(_, list)| !list.is_empty()) {
+        match entries.iter_mut().find(|(_, other)| *other == list) {
+            Some((names, _)) => names.push(name),
+            None => entries.push((vec![name], list)),
+        }
+    }
+    let mut items = Vec::new();
+    if !common.is_empty() {
+        items.push((format!("{} ({})", l("Fontes de todos os requisitos", "Sources of every requirement"), common.len()), common));
+    }
+    for (names, list) in entries {
+        items.push((clip(&json!(format!("{} ({}): {}", l("Fontes", "Sources"), list.len(), names.join("; "))), 200), list));
+    }
+    items
+        .chunks(24)
+        .enumerate()
+        .map(|(i, chunk)| {
+            let id = if i > 0 { format!("{bid}-{i}") } else { bid.to_string() };
+            json!({"id": id, "tipo": "sanfona", "itens": chunk.iter().enumerate().map(|(n, (title, list))| {
+                json!({"id": format!("f{n}"), "titulo": title, "blocos": md(&format!("{id}-f{n}"), &truncate(&sources_md(list), 19000))})
+            }).collect::<Vec<_>>()})
+        })
+        .collect()
+}
+
 fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
     let scen = applicable_scenarios(ctx.contract);
     let mut reqs: Vec<(String, Vec<Value>)> = Vec::new();
@@ -726,6 +800,7 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         }
     }
     let mut out = Vec::new();
+    let mut sources: Vec<(String, Vec<String>)> = Vec::new();
     for (n, (r, scenarios)) in reqs.iter().enumerate() {
         let (cap, rid) = r.split_once('#').unwrap_or((r, ""));
         let deltas: Vec<&Value> = arr(ctx.contract, "deltas")
@@ -764,15 +839,19 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
                 .map(|p| format!("- {p}"))
                 .collect();
             parts.push(format!(
-                "**{}: {}** (`{}`)\n{}",
-                l("Cenário", "Scenario"),
-                s(sc, "nome"),
+                "**{}** (`{}`)\n{}",
+                scenario_title(sc, name),
                 s(sc, "id"),
                 steps.join("\n")
             ));
         }
         out.extend(md(&format!("{bid}-r{n}"), &parts.join("\n\n")));
+        let cited = content.or(current).map(|c| strs(c, "fontes")).unwrap_or_default();
+        if !cited.is_empty() {
+            sources.push((name.to_string(), cited));
+        }
     }
+    out.extend(v_sources(&format!("{bid}-fontes"), sources));
     if out.is_empty() {
         empty(bid, l("Nenhum requisito.", "No requirement."))
     } else {
@@ -1290,7 +1369,81 @@ fn v_effects(bid: &str, ctx: &Context) -> Vec<Value> {
 
 fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
     let mut out = v_matrix(bid, ctx);
+    out.extend(v_runs(&format!("{bid}-saidas"), ctx));
     out.extend(v_effects(bid, ctx));
+    out
+}
+
+/// "4 passed · 132 skipped · 1.58 s", read from what the test runner printed.
+fn counts_text(output: &str) -> Option<String> {
+    let counts = test_counts(output)?;
+    let mut parts = Vec::new();
+    let mut push = |n: u64, one: &str, many: &str| {
+        if n > 0 {
+            parts.push(format!("{n} {}", if n == 1 { one } else { many }));
+        }
+    };
+    push(counts.passed, l("passou", "passed"), l("passaram", "passed"));
+    push(counts.failed, l("falhou", "failed"), l("falharam", "failed"));
+    push(counts.skipped, l("pulado", "skipped"), l("pulados", "skipped"));
+    if counts.passed + counts.failed + counts.skipped == 0 {
+        push(counts.packages, l("pacote sem contagem de testes", "package without a test count"), l("pacotes sem contagem de testes", "packages without a test count"));
+    }
+    if parts.is_empty() {
+        parts.push(l("nenhum teste contado", "no test counted").to_string());
+    }
+    if let Some(seconds) = counts.seconds {
+        let shown = if seconds < 10.0 { format!("{seconds:.2}") } else { format!("{seconds:.1}") };
+        parts.push(format!("{} s", if english() { shown } else { shown.replace('.', ",") }));
+    }
+    Some(parts.join(" · "))
+}
+
+const MAX_RUNS: usize = 24;
+const RUN_OUTPUT: usize = 2000;
+
+/// The recorded outputs, newest first: what ran in one line, and the original folded under it.
+fn v_runs(bid: &str, ctx: &Context) -> Vec<Value> {
+    let mut runs: Vec<(&Value, Vec<&str>)> = Vec::new();
+    for e in arr(ctx.state, "evidencias").iter().rev().filter(|e| !s(e, "saida").trim().is_empty()) {
+        match runs.iter_mut().find(|(run, _)| s(run, "saida") == s(e, "saida") && s(run, "comando") == s(e, "comando")) {
+            Some((_, scenarios)) => scenarios.push(s(e, "cenario")),
+            None => runs.push((e, vec![s(e, "cenario")])),
+        }
+    }
+    if runs.is_empty() {
+        return Vec::new();
+    }
+    let hidden = runs.len().saturating_sub(MAX_RUNS);
+    let items: Vec<Value> = runs
+        .iter()
+        .take(MAX_RUNS)
+        .enumerate()
+        .map(|(n, (e, scenarios))| {
+            let output = s(e, "saida").trim();
+            let command = s(e, "comando");
+            let what = counts_text(output).unwrap_or_else(|| label(s(e, "resultado")));
+            let title = if command.is_empty() { what } else { format!("{what} · {command}") };
+            let mut cited: Vec<&str> = scenarios.iter().copied().filter(|r| !r.is_empty()).collect();
+            cited.dedup();
+            let mut blocks = Vec::new();
+            if !cited.is_empty() {
+                blocks.extend(md(&format!("{bid}-c{n}"), &format!("{}:\n\n{}", l("Comprova", "Proves"), cited.iter().take(20).map(|r| format!("- `{r}`")).collect::<Vec<_>>().join("\n"))));
+            }
+            let size = output.chars().count();
+            let tail: String = output.chars().skip(size.saturating_sub(RUN_OUTPUT)).collect();
+            let shown = if command.is_empty() { tail } else { format!("$ {}\n\n{tail}", truncate(command, 2000)) };
+            blocks.push(json!({"id": format!("{bid}-o{n}"), "tipo": "codigo", "linguagem": "text", "codigo": shown}));
+            json!({"id": format!("e{n}"), "titulo": clip(&json!(title), 200), "blocos": blocks})
+        })
+        .collect();
+    let mut out = vec![
+        json!({"id": format!("{bid}-t"), "tipo": "cabecalho", "texto": l("Saídas gravadas", "Recorded outputs"), "nivel": 3}),
+        json!({"id": bid, "tipo": "sanfona", "itens": items}),
+    ];
+    if hidden > 0 {
+        out.extend(empty(&format!("{bid}-mais"), &crate::lf!("Mais {} saída(s) antiga(s) fora desta lista.", "{} older output(s) not shown.", hidden)));
+    }
     out
 }
 
@@ -1311,6 +1464,10 @@ fn v_matrix(bid: &str, ctx: &Context) -> Vec<Value> {
             l("Nenhum cenário aplicável.", "No applicable scenario."),
         );
     }
+    let outputs: HashMap<&str, String> = arr(ctx.state, "evidencias")
+        .iter()
+        .filter_map(|e| Some((s(e, "id"), counts_text(s(e, "saida"))?)))
+        .collect();
     let proof = |e: &Value| {
         if s(e, "tipo") == "excecao" {
             format!(
@@ -1330,8 +1487,9 @@ fn v_matrix(bid: &str, ctx: &Context) -> Vec<Value> {
             } else {
                 "inspeção"
             };
+            let counts = outputs.get(s(e, "id")).map(|text| format!(": {text}")).unwrap_or_default();
             format!(
-                "{kind} {} {} {} ({})",
+                "{kind} {} {} {} ({}){counts}",
                 label(s(e, "resultado")),
                 l("por", "by"),
                 s(e, "por"),
@@ -1797,5 +1955,36 @@ mod tests {
             );
             assert!(!doc.to_string().contains("frase reservada"));
         }
+    }
+
+    #[test]
+    fn repeated_names_and_sources_are_shown_once_and_outputs_become_counts() {
+        let mut k = contract();
+        let source = |path: &str| json!(format!("codigo:api:{path}"));
+        let requirement = |id: &str, name: &str, scenario: &str, sources: Value| json!({"id": id, "capacidade": "a/b", "operacao": "adicionar", "requisito": id, "nome": name,
+            "conteudo": {"enunciado": "O sistema DEVE exibir.", "cenarios": [{"id": "c", "nome": scenario, "passos": ["WHEN a", "THEN b"]}], "fontes": sources}});
+        k["deltas"] = json!([
+            requirement("r1", "Depósitos", "Depósitos", json!([source("x.go"), source("y.go")])),
+            requirement("r2", "Saques", "Saque negado", json!([source("x.go"), source("z.go")])),
+        ]);
+        let refs = ["requisito:a/b#r1", "requisito:a/b#r2", "cenario:a/b#r1#c", "cenario:a/b#r2#c"];
+        let ctx_state = state();
+        let doc = resolved(&k, &ctx_state, "requisitos", &refs, Locale::Portuguese);
+        let text = doc.to_string();
+        assert!(text.contains("**Cenário** (`c`)") && text.contains("**Cenário: Saque negado** (`c`)"), "{text}");
+        assert_eq!(text.matches("x.go").count(), 1, "{text}");
+        assert!(text.contains("Fontes de todos os requisitos (1)") && text.contains("Fontes (1): Saques"), "{text}");
+
+        let mut st = state();
+        let run = " Test Files  2 passed (2)\n      Tests  4 passed | 132 skipped (136)\n   Duration  1.58s";
+        st["evidencias"] = json!([
+            {"id": "e1", "cenario": "a/b#r#um", "tipo": "teste", "resultado": "aprovado", "por": "x", "em": "2026-12-23T10:00:00Z", "revisao": 1, "hash": "h", "origem": "executado", "comando": "npx vitest run a", "saida": run, "fontes": []},
+            {"id": "e2", "cenario": "a/b#r#dois", "tipo": "teste", "resultado": "aprovado", "por": "x", "em": "2026-12-23T10:00:00Z", "revisao": 1, "hash": "h", "origem": "executado", "comando": "npx vitest run a", "saida": run, "fontes": []},
+        ]);
+        let doc = resolved(&contract(), &st, "conformidade", &[], Locale::Portuguese);
+        let folds: Vec<&Value> = arr(&doc, "blocos").iter().filter(|b| b["tipo"] == "sanfona").collect();
+        assert_eq!(arr(folds[0], "itens").len(), 1, "one run, two scenarios");
+        assert_eq!(folds[0]["itens"][0]["titulo"], "4 passaram · 132 pulados · 1,58 s · npx vitest run a");
+        assert!(doc.to_string().contains("(executado pelo baak): 4 passaram · 132 pulados · 1,58 s"));
     }
 }

@@ -1104,6 +1104,62 @@ pub(crate) fn restore_revision(state: &mut Value, manifest: &mut Value) {
     }
 }
 
+/// Adds what a screen needs to present the notes of `next`: `names` (title of each cited task, decision and scenario,
+/// and of the requirement of each scenario) and the `total` of required tasks and scenarios. Kept out of `next_step`,
+/// whose result also goes to the agents' context.
+fn name_items(next: &mut Value, contract: &Value) {
+    let required = |v: &Value| v["obrigatorio"].as_bool().unwrap_or(true);
+    let scenarios = model::applicable_scenarios(contract);
+    let mut names = Map::new();
+    for note in next["notes"].as_array_mut().into_iter().flatten() {
+        let items = strs(note, "items");
+        let cited = |id: &str| items.iter().any(|i| i == id);
+        match s(note, "code") {
+            "TAREFA_PENDENTE" => {
+                let tasks = arr(contract, "tarefas");
+                for t in tasks.iter().filter(|t| cited(s(t, "id"))) {
+                    names.insert(s(t, "id").into(), t["titulo"].clone());
+                }
+                note["total"] = tasks
+                    .iter()
+                    .filter(|t| t["obrigatoria"].as_bool().unwrap_or(true))
+                    .count()
+                    .into();
+            }
+            "DECISAO_ABERTA" => {
+                for d in arr(contract, "decisoes")
+                    .iter()
+                    .filter(|d| cited(s(d, "id")))
+                {
+                    names.insert(s(d, "id").into(), d["titulo"].clone());
+                }
+            }
+            "CENARIO_SEM_EVIDENCIA" => {
+                for x in scenarios.iter().filter(|x| cited(s(x, "ref"))) {
+                    names.insert(s(x, "ref").into(), x["cenario"]["nome"].clone());
+                    if let Some(d) = arr(contract, "deltas")
+                        .iter()
+                        .find(|d| d["id"] == x["delta"])
+                    {
+                        let name = [&d["nome"], &d["conteudo"]["nome"]]
+                            .into_iter()
+                            .find(|n| n.is_string());
+                        names.insert(s(x, "requisito").into(), json!(name));
+                    }
+                }
+                note["total"] = scenarios
+                    .iter()
+                    .filter(|x| required(&x["cenario"]))
+                    .count()
+                    .into();
+            }
+            _ => {}
+        }
+    }
+    names.retain(|_, n| n.as_str().is_some_and(|n| !n.is_empty()));
+    next["names"] = names.into();
+}
+
 fn open_effects(state: &Value) -> Vec<&Value> {
     arr(state, "efeitos")
         .iter()
@@ -3410,7 +3466,12 @@ impl Tx {
 impl Baak {
     /// Next authorized step of a Change and its blockers (read-only; see `Tx::next_step`).
     pub async fn change_next(&self, project: &str, cid: &str) -> Result<Value> {
-        self.changes_read(project, |tx| tx.next_step(cid)).await
+        self.changes_read(project, |tx| {
+            let mut next = tx.next_step(cid)?;
+            name_items(&mut next, &tx.read_change(cid)?["contrato"]);
+            Ok(next)
+        })
+        .await
     }
 
     /// Roadmap grouped by phase; this is read-only and never infers phases.

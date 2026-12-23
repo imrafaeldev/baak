@@ -472,9 +472,38 @@
 .ch-proximo-acao[data-liberada="0"] { border-left-color: var(--atencao); background: var(--atencao-fundo); }
 .ch-proximo-acao .selo { justify-self: start; }
 .ch-proximo-estado { font-weight: 600; }
-.ch-proximo-bloqueios ul, .ch-proximo-avisos ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
-.ch-proximo-bloqueios li, .ch-proximo-avisos li { overflow-wrap: anywhere; }
-.ch-proximo-avisos { color: var(--texto-2); }
+.ch-proximo-bloqueios ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 18px; }
+.ch-proximo-bloqueios li { overflow-wrap: anywhere; }
+/* avisos: uma linha por aviso, com a contagem; os itens ficam recolhidos quando são muitos */
+.ch-proximo-avisos ul { margin: 0; padding: 0; list-style: none; }
+.ch-proximo-avisos summary { cursor: pointer; list-style: none; }
+.ch-proximo-avisos summary::-webkit-details-marker { display: none; }
+.ch-proximo-avisos summary .ico { flex: none; width: 16px; height: 16px; color: var(--texto-3); transition: transform var(--dur); }
+.ch-proximo-avisos .ch-avisos-lista { margin-top: 8px; border: 1px solid var(--borda); border-radius: var(--raio-p); }
+.ch-avisos-lista > li + li { border-top: 1px solid var(--borda); }
+.ch-aviso-linha { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; }
+.ch-proximo .ch-aviso-linha { max-width: none; }
+.ch-aviso-linha > span:first-child { flex: 1; min-width: 0; }
+.ch-avisos-lista > li > details[open] > summary .ico { transform: rotate(180deg); }
+.ch-aviso-n { flex: none; color: var(--texto-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ch-aviso-corpo { display: grid; gap: 10px; padding: 2px 12px 12px; }
+.ch-aviso-corpo > * { min-width: 0; }
+.ch-aviso-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ch-aviso-nome code, code.ch-aviso-nome, .ch-aviso-ref { color: var(--texto-3); font-size: 12px; overflow-wrap: anywhere; }
+.ch-aviso-itens > li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.ch-aviso-grupos summary { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.ch-aviso-grupos summary .ico { transform: rotate(-90deg); }
+.ch-aviso-grupos details[open] > summary .ico { transform: none; }
+.ch-aviso-grupos details > :not(summary) { margin-left: 24px; }
+.ch-aviso-ref { display: block; }
+.ch-aviso-grupos details[open] { padding-bottom: 8px; }
+.ch-aviso-itens .copiar { border-color: transparent; background: transparent; color: var(--texto-2); font-size: 13px; }
+.ch-aviso-itens .copiar:hover { border-color: var(--borda-controle); color: var(--texto); }
+.ch-aviso-ver { justify-self: start; }
+@media (max-width: 767px) { .ch-aviso-grupos summary, .ch-aviso-ver, .ch-aviso-itens .copiar { min-height: 44px; }
+  /* só o ícone: o nome do cenário fica com a largura; o rótulo segue para leitores de tela */
+  .ch-aviso-itens .copiar { position: relative; min-width: 44px; justify-content: center; }
+  .ch-aviso-itens .copiar > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .ch-proximo-canais { display: grid; gap: 4px; justify-items: start; }
 .ch-proximo-canais button { min-height: 44px; }
 .ch-proximo-cli { display: grid; gap: 6px; }

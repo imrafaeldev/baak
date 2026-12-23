@@ -220,7 +220,7 @@ mod tests {
     }
 }
 
-fn canonicalize_or_missing(path: &Path) -> std::io::Result<PathBuf> {
+pub(crate) fn canonicalize_or_missing(path: &Path) -> std::io::Result<PathBuf> {
     if let Ok(path) = path.canonicalize() {
         return Ok(path);
     }
@@ -253,7 +253,7 @@ fn state_name(state: &SourceState) -> &'static str {
     }
 }
 
-fn add_excerpt(
+pub(crate) fn add_excerpt(
     result: &mut Value,
     safe_path: Option<&Path>,
     current_lines: Option<[u32; 2]>,
@@ -374,7 +374,8 @@ fn encode_path(path: &str) -> String {
         .collect()
 }
 
-fn remote_url(directory: &Path, source: &Source) -> Option<String> {
+/// Host and `owner/repository` of `origin`, when it is a public forge the baak knows how to link to.
+pub(crate) fn remote_base(directory: &Path) -> Option<(&'static str, String)> {
     if !directory.join(".git").exists() {
         return None;
     }
@@ -388,23 +389,22 @@ fn remote_url(directory: &Path, source: &Source) -> Option<String> {
         return None;
     }
     let remote = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let (host, path) = ["github.com", "gitlab.com"]
-        .into_iter()
-        .find_map(|host| {
-            remote
-                .strip_prefix(&format!("git@{host}:"))
-                .or_else(|| remote.strip_prefix(&format!("https://{host}/")))
-                .map(|path| (host, path))
-        })?;
+    let (host, path) = ["github.com", "gitlab.com"].into_iter().find_map(|host| {
+        remote
+            .strip_prefix(&format!("git@{host}:"))
+            .or_else(|| remote.strip_prefix(&format!("https://{host}/")))
+            .map(|path| (host, path))
+    })?;
     let path = path.strip_suffix(".git").unwrap_or(path);
-    if path.split('/').count() != 2
-        || path.is_empty()
-        || !path
+    let valid = path.split('/').count() == 2
+        && path
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.'))
-    {
-        return None;
-    }
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.'));
+    valid.then(|| (host, path.to_string()))
+}
+
+pub(crate) fn remote_url(directory: &Path, source: &Source) -> Option<String> {
+    let (host, path) = remote_base(directory)?;
     let commit = source.commit.clone().or_else(|| sources::git_head(directory))?;
     let route = if host == "gitlab.com" { "/-/blob/" } else { "/blob/" };
     let anchor = source

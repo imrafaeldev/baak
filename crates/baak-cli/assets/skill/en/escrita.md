@@ -29,6 +29,25 @@ When you tighten a text, keep:
 - Decorative bold.
 - Leftovers from the conversation, such as "as requested" or "great question".
 
+## What the viewer recognizes
+
+The text stays plain prose. Written this way, it also becomes a link, a block or a warning on screen:
+
+- Start the sentence with its label and a colon when it has that role: `Cause:`, `Fix:`, `Discarded:`,
+  `Known limits:`, `Evidence:`. One subject per label.
+- Say what is not confirmed in the right words: "Assumption", "to be confirmed", "not tested". Those sentences are
+  gathered at the top. Do not use them for what has been checked.
+- Write one obligation per sentence, with a single force word across the project: `MUST` in English, `DEVE` in
+  Portuguese.
+- Three or more items go in a list, not in a paragraph full of semicolons.
+- Give the scenario a name that says its case, different from the requirement's name. What holds for every scenario
+  goes in the statement.
+- Write the repository next to the pull request ("Commons #158"), the route with its method
+  (`GET /api/v1/orders/{id}`) and the whole requirement reference (`capability#requirement`).
+- Date what was observed, with the year: "observed on 2026-12-21".
+- A business acronym deserves its own node, with the acronym first in the title: "GMV (gross merchandise value)". From
+  then on it explains itself in any text.
+
 ## Example: a node summary
 
 Node title: "Skill installation by baak install".

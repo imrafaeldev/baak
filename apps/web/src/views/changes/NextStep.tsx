@@ -5,11 +5,13 @@
 // para trás (outra revisão chegou) não oferece nada até recarregar: nenhuma confirmação passa de uma revisão a outra.
 import { useState } from "react";
 import { ApiError, api, changeState, type ChangeNext, type ChangeView } from "../../api";
+import { Icon } from "../../components/Icon";
 import { CopyButton } from "../../components/ui";
 import { useQuery } from "../../data";
 import { requestEdit } from "../../edit";
 import { T } from "../../i18n";
 import { setParams } from "../../router";
+import { scrollToHeading } from "./Reading";
 
 const N = T.changeNext;
 const q = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
@@ -27,13 +29,17 @@ function transitionCommand(project: string, n: ChangeNext): string | null {
   }
 }
 
+/** Comando que roda o teste de um cenário e registra o resultado como evidência. */
+const evidenceCommand = (project: string, n: ChangeNext, ref: string) =>
+  `baak change evidence ${q(n.id)} --revision ${n.revision} --project ${q(project)} --by "$USER" --scenario ${q(ref)} --run -- '${N.testCommand}'`;
+
 /** Comandos que resolvem um bloqueio (nunca a transição bloqueada). */
 function resolveCommands(project: string, n: ChangeNext): string[] {
   const tail = `--revision ${n.revision} --project ${q(project)} --by "$USER"`;
   const out: string[] = [];
   for (const b of n.blockers) {
     if (b.code === "CENARIO_SEM_EVIDENCIA")
-      for (const ref of b.items) out.push(`baak change evidence ${q(n.id)} ${tail} --scenario ${q(ref)} --run -- '${T.changeNext.testCommand}'`);
+      for (const ref of b.items) out.push(evidenceCommand(project, n, ref));
     if (b.code === "TAREFA_PENDENTE") for (const t of b.items) out.push(`baak change task ${q(n.id)} ${q(t)} concluida ${tail}`);
     if (b.code === "CHANGE_INCOMPLETA" || b.code === "TAREFA_SEM_CLASSIFICACAO") out.push(`baak change validate ${q(n.id)} --project ${q(project)}`);
     if (b.code === "CONFLITO_BLOQUEANTE") out.push(`baak change conflicts ${q(n.id)} --project ${q(project)}`);
@@ -69,30 +75,134 @@ function Commands({ commands }: { commands: string[] }) {
   ));
 }
 
-function Notes({ project, next: n }: { project: string; next: ChangeNext }) {
+type Note = NonNullable<ChangeNext["notes"]>[number];
+
+/** Seção da Change que detalha os itens de um aviso. */
+const NOTE_SECTION: Record<string, string> = {
+  TAREFA_PENDENTE: "tarefas",
+  DECISAO_ABERTA: "decisoes",
+  CENARIO_SEM_EVIDENCIA: "conformidade",
+  EFEITO_FORA_DO_CONTRATO: "conformidade",
+};
+/** Até aqui a lista abre sozinha; acima disso, só o título e a contagem. */
+const OPEN_UP_TO = 3;
+
+function Notes({ project, view, next: n }: { project: string; view: ChangeView; next: ChangeNext }) {
   const notes = n.notes ?? [];
   if (!notes.length) return null;
   return (
     <div className="ch-proximo-avisos">
       <h3>{N.notes}</h3>
-      <ul>
-        {notes.map((b, i) => {
-          const help = noteHelp(project, n, b);
-          return (
-            <li key={`${b.code}-${i}`} data-codigo={b.code}>
-              {N.blockers[b.code] ?? b.code}
-              {b.items.filter(Boolean).length > 0 && <span>: {b.items.join(", ")}</span>}
-              {help && (
-                <div className="ch-proximo-cli">
-                  <p className="meta">{help.hint}</p>
-                  <Commands commands={help.commands} />
-                </div>
-              )}
-            </li>
-          );
-        })}
+      <ul className="ch-avisos-lista">
+        {notes.map((b, i) => (
+          <li key={`${b.code}-${i}`} data-codigo={b.code}>
+            <NoteRow project={project} view={view} next={n} note={b} />
+          </li>
+        ))}
       </ul>
     </div>
+  );
+}
+
+function NoteRow({ project, view, next: n, note }: { project: string; view: ChangeView; next: ChangeNext; note: Note }) {
+  const title = N.blockers[note.code] ?? note.code;
+  const items = note.items.filter(Boolean);
+  if (!items.length) return <p className="ch-aviso-linha">{title}</p>;
+  const help = noteHelp(project, n, note);
+  const section = NOTE_SECTION[note.code];
+  const hasSection = (view.canvas.secoes ?? []).some((s) => s.id === section);
+  return (
+    <details open={items.length <= OPEN_UP_TO}>
+      <summary className="ch-aviso-linha">
+        <span>{title}</span>
+        <span className="ch-aviso-n">{N.noteCount(items.length, note.total)}</span>
+        <Icon name="seta" />
+      </summary>
+      <div className="ch-aviso-corpo">
+        {note.code === "CENARIO_SEM_EVIDENCIA" ? (
+          <Scenarios project={project} next={n} refs={items} />
+        ) : (
+          <ul className="ch-aviso-itens">
+            {items.map((id) => (
+              <li key={id}>
+                <Named id={id} name={n.names?.[id]} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {help && (
+          <div className="ch-proximo-cli">
+            <p className="meta">{help.hint}</p>
+            <Commands commands={help.commands} />
+          </div>
+        )}
+        {hasSection && (
+          <button
+            type="button"
+            className="ch-aviso-ver"
+            onClick={() => {
+              scrollToHeading(`t-secao-${section}`);
+              setParams({ secao: section });
+            }}
+          >
+            {N.seeSection[note.code]}
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** Nome legível com o ID ao lado; sem nome (servidor antigo), só o ID. */
+function Named({ id, name }: { id: string; name?: string }) {
+  return name && name !== id ? (
+    <span className="ch-aviso-nome">
+      {name} <code>{id}</code>
+    </span>
+  ) : (
+    <code className="ch-aviso-nome">{id}</code>
+  );
+}
+
+/** Cenários `capacidade#requisito#cenário` agrupados pelo requisito, para o prefixo aparecer uma vez só. */
+function Scenarios({ project, next: n, refs }: { project: string; next: ChangeNext; refs: string[] }) {
+  const groups = new Map<string, string[]>();
+  for (const ref of refs) {
+    const requirement = ref.slice(0, Math.max(0, ref.lastIndexOf("#")));
+    groups.set(requirement, [...(groups.get(requirement) ?? []), ref]);
+  }
+  return (
+    <>
+      <p className="meta">{N.evidenceHint}</p>
+      <ul className="ch-aviso-grupos">
+        {[...groups].map(([requirement, list]) => (
+          <li key={requirement}>
+            <details open={groups.size === 1}>
+              <summary>
+                <Icon name="seta" />
+                <span className="ch-aviso-nome">{n.names?.[requirement] ?? (requirement.split("#")[1] || requirement)}</span>
+                <span className="ch-aviso-n">{N.scenarioCount(list.length)}</span>
+              </summary>
+              <code className="ch-aviso-ref">{requirement}</code>
+              <ul className="ch-aviso-itens">
+                {list.map((ref) => {
+                  const id = ref.slice(ref.lastIndexOf("#") + 1);
+                  const name = n.names?.[ref];
+                  return (
+                    <li key={ref}>
+                      <Named id={id} name={name} />
+                      <span role="group" aria-label={N.copyEvidenceOf(name ?? id)}>
+                        <CopyButton text={evidenceCommand(project, n, ref)} label={N.copyEvidence} />
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -135,7 +245,7 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
       <>
         {contract}
         <p>{N.none}</p>
-        <Notes project={project} next={n} />
+        <Notes project={project} view={v} next={n} />
       </>
     );
   if (stale || changed)
@@ -174,7 +284,10 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
   return (
     <>
       {contract}
-      <p className="ch-proximo-aprovacao">{n.approval ? N.approvalOf(n.approval.by, n.approval.revision, n.approval.valid) : N.noApproval}</p>
+      {/* sem aprovação, o aviso da lista já diz isso */}
+      {(n.approval || !n.notes?.some((b) => b.code === "APROVACAO_AUSENTE")) && (
+        <p className="ch-proximo-aprovacao">{n.approval ? N.approvalOf(n.approval.by, n.approval.revision, n.approval.valid) : N.noApproval}</p>
+      )}
       <div className="ch-proximo-acao" data-liberada={n.allowed ? "1" : "0"}>
         <h3>{N.actions[n.action]}</h3>
         <p>{N.explain[n.action]}</p>
@@ -197,7 +310,7 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
           </ul>
         </div>
       )}
-      <Notes project={project} next={n} />
+      <Notes project={project} view={v} next={n} />
       {n.allowed && (
         <div className="ch-proximo-canais">
           <button type="button" className="primario" onClick={openEditor}>

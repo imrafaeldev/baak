@@ -8,8 +8,9 @@ import { api, inverseOf, type Edge, type Node } from "../../api";
 import { BarsChart, LinesChart, PieChart } from "../../components/Charts";
 import { Markdown, StatusChip, SuspicionReasons, TypeChip, suspicionOf } from "../../components/common";
 import { Icon } from "../../components/Icon";
+import { CodeText } from "../../components/CodeText";
 import { ContextPanel } from "../../components/ContextPanel";
-import { SourceItem } from "../../components/SourceList";
+import { SourceList } from "../../components/SourceList";
 import { ReviewHandoff } from "../../components/ReviewHandoff";
 import { RecordedBadge, SuggestionChip, TimelinePanel, useSuggestion, ValidityBadge, validityState } from "../../components/Confidence";
 import { Async, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
@@ -582,7 +583,7 @@ function GeneralTab({ node }: { node: Node }) {
   const main = [...(idx.edgesOf.get(node.id) ?? [])].sort((a, b) => b.proximity - a.proximity).slice(0, 5);
   return (
     <>
-      {node.summary && <p className="summary">{node.summary}</p>}
+      {node.summary && <p className="summary"><CodeText text={node.summary} /></p>}
       <ReviewFacts item={node} sourcesId={`fontes-${node.id}`} />
       {(st === "expired" || st === "suspect") && <ReviewBlock item={node} nature="node" />}
       {node.details && (
@@ -647,11 +648,7 @@ function GeneralTab({ node }: { node: Node }) {
       {node.sources.length > 0 && (
         <section id={`fontes-${node.id}`} tabIndex={-1}>
           <h3>{T.graph.sources}</h3>
-          <ul className="sources">
-            {node.sources.map((s, i) => (
-              <SourceItem key={i} project={project} item={node.id} index={i} source={s} />
-            ))}
-          </ul>
+          <SourceList project={project} item={node.id} sources={node.sources} />
         </section>
       )}
       <Lifecycle item={node} />
@@ -872,11 +869,7 @@ function EdgeDetails({ edge }: { edge: Edge }) {
       {edge.sources.length > 0 && (
         <section id={`fontes-${edge.id}`} tabIndex={-1}>
           <h3>{T.graph.edgeSources}</h3>
-          <ul className="sources">
-            {edge.sources.map((s, i) => (
-              <SourceItem key={i} project={project} item={edge.id} index={i} source={s} />
-            ))}
-          </ul>
+          <SourceList project={project} item={edge.id} sources={edge.sources} />
         </section>
       )}
       <Lifecycle item={edge} />

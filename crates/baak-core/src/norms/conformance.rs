@@ -285,6 +285,98 @@ pub fn run_command(
     }))
 }
 
+// ------------------------------------------------------------------ what a recorded output says
+
+/// Counts a test runner printed. What it did not say stays out: `go test` without `-v` only has packages.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TestCounts {
+    pub passed: u64,
+    pub failed: u64,
+    pub skipped: u64,
+    pub packages: u64,
+    pub seconds: Option<f64>,
+}
+
+static COUNTED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(\d+) (passed|failed|skipped|ignored|deselected|todo|flaky|errors?)\b"));
+static SUMMARY: LazyLock<Regex> = LazyLock::new(|| {
+    // vitest, jest, cargo, pytest and playwright, in this order
+    pattern(r"^\s*(?:Tests\s+.*\(\d+\)|Tests:\s+.*\d total|test result: .*|=*\s*(?:\d+ (?:passed|failed|skipped|deselected|xfailed|xpassed|warnings?|errors?|rerun)(?:, )?)+ in \d[\d.]*s.*|\d+ (?:passed|failed|flaky|skipped)(?: \([^)]*\))?)$")
+});
+static TIMED: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"^\s*(?:Duration\s+|Time:\s+|test result: .*finished in |=*\s*\d+ .* in |\d+ passed \(|Ran \d+ tests? in |(?:ℹ|#) duration_ms )(\d+(?:\.\d+)?)\s*(ms|s|m|min)?\b")
+});
+static GO_PACKAGE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(ok|FAIL)\s+\S+\s+(?:(\d+(?:\.\d+)?)s|\(cached\)|\[)"));
+static GO_TEST: LazyLock<Regex> = LazyLock::new(|| pattern(r"^--- (PASS|FAIL|SKIP): "));
+
+/// The counts in `output`, or `None` when no known runner reported there.
+pub fn test_counts(output: &str) -> Option<TestCounts> {
+    let plain = ANSI.replace_all(output, "");
+    let mut out = TestCounts::default();
+    let mut found = false;
+    let mut seconds: Option<f64> = None;
+    let mut go = [0u64; 3];
+    for line in plain.lines().map(str::trim_end) {
+        if SUMMARY.is_match(line) {
+            found = true;
+            for counted in COUNTED.captures_iter(line) {
+                let n = number(&counted[1]);
+                match &counted[2] {
+                    "passed" | "flaky" => out.passed += n,
+                    "skipped" | "ignored" | "deselected" | "todo" => out.skipped += n,
+                    _ => out.failed += n,
+                }
+            }
+        }
+        if let Some(counted) = NODE_COUNT.captures(line) {
+            let n = number(&counted[2]);
+            match &counted[1] {
+                "pass" => (found, out.passed) = (true, out.passed + n),
+                "fail" | "cancelled" => out.failed += n,
+                "skipped" | "todo" => out.skipped += n,
+                _ => {}
+            }
+        }
+        if let Some(ran) = UNITTEST_RAN.captures(line) {
+            (found, out.passed) = (true, out.passed + number(&ran[1]));
+        }
+        if let Some(status) = UNITTEST_STATUS.captures(line) {
+            let skipped = UNITTEST_SKIPPED.captures(line).map_or(0, |c| number(&c[1]));
+            let failed: u64 = UNITTEST_FAILED.captures_iter(&status[0]).map(|c| number(&c[1])).sum();
+            out.skipped += skipped;
+            out.failed += failed;
+            out.passed = out.passed.saturating_sub(skipped + failed);
+        }
+        if let Some(package) = GO_PACKAGE.captures(line) {
+            found = true;
+            out.packages += 1;
+            if let Some(time) = package.get(2) {
+                *seconds.get_or_insert(0.0) += time.as_str().parse::<f64>().unwrap_or(0.0);
+            }
+        }
+        if let Some(test) = GO_TEST.captures(line) {
+            go[match &test[1] {
+                "PASS" => 0,
+                "FAIL" => 1,
+                _ => 2,
+            }] += 1;
+        }
+        if let Some(time) = TIMED.captures(line) {
+            let value = time[1].parse::<f64>().unwrap_or(0.0);
+            let unit = if line.contains("duration_ms") { "ms" } else { time.get(2).map_or("s", |u| u.as_str()) };
+            *seconds.get_or_insert(0.0) += match unit {
+                "ms" => value / 1000.0,
+                "m" | "min" => value * 60.0,
+                _ => value,
+            };
+        }
+    }
+    out.passed += go[0];
+    out.failed += go[1];
+    out.skipped += go[2];
+    out.seconds = seconds;
+    (found || go.iter().any(|n| *n > 0)).then_some(out)
+}
+
 // ------------------------------------------------------------------ did any test run?
 
 /// Test runners whose report the baak reads; any other command is judged by its exit code alone.
@@ -514,6 +606,8 @@ static CARGO_RESULT: LazyLock<Regex> = LazyLock::new(|| {
 });
 static UNITTEST_RAN: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^Ran (\d+) tests? in \d+\.\d+s$"));
+static UNITTEST_STATUS: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?:OK|FAILED) \(.*\)$"));
+static UNITTEST_FAILED: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b(?:failures|errors)=(\d+)"));
 static UNITTEST_SKIPPED: LazyLock<Regex> = LazyLock::new(|| pattern(r"\bskipped=(\d+)"));
 static NODE_COUNT: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
@@ -2152,5 +2246,25 @@ Running 1 test using 1 worker
         assert!(proofs[0].get("semSaida").is_none());
         assert_eq!(proofs[1]["origem"], "declarado");
         assert_eq!(proofs[1]["semSaida"], true);
+    }
+
+    #[test]
+    fn a_recorded_output_becomes_counts() {
+        let counts = |passed, failed, skipped, packages, seconds| Some(TestCounts { passed, failed, skipped, packages, seconds });
+        for (output, expected) in [
+            (" Test Files  2 passed (2)\n      Tests  4 passed | 132 skipped (136)\n   Start at  08:58:40\n   Duration  1.58s (transform 894ms, tests 573ms)", counts(4, 0, 132, 0, Some(1.58))),
+            ("Tests:       1 failed, 2 passed, 3 total\nTime:        0.9 s", counts(2, 1, 0, 0, Some(0.9))),
+            ("test result: ok. 13 passed; 0 failed; 2 ignored; 0 measured; 5 filtered out; finished in 0.50s", counts(13, 0, 2, 0, Some(0.5))),
+            ("===== 3 passed, 1 skipped, 2 warnings in 0.12s =====", counts(3, 0, 1, 0, Some(0.12))),
+            ("Ran 8 tests in 0.010s\n\nFAILED (failures=1, skipped=2)", counts(5, 1, 2, 0, Some(0.01))),
+            ("--- PASS: TestA (0.00s)\n--- SKIP: TestB (0.00s)\nPASS\nok  \tgithub.com/a/b\t0.250s", counts(1, 0, 1, 1, Some(0.25))),
+            ("ok  \tgithub.com/a/b\t8.395s\nok  \tgithub.com/a/c\t(cached)", counts(0, 0, 0, 2, Some(8.395))),
+            ("ℹ tests 3\nℹ pass 2\nℹ fail 1\nℹ duration_ms 1500.5", counts(2, 1, 0, 0, Some(1.5005))),
+            ("  4 passed (2.5s)", counts(4, 0, 0, 0, Some(2.5))),
+            ("Coorte 30/100 = 30%; 4825 aprovados", None),
+            ("", None),
+        ] {
+            assert_eq!(test_counts(output), expected, "{output}");
+        }
     }
 }

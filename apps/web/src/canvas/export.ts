@@ -9,6 +9,7 @@
 // (opacidade, visibilidade) copiado dos valores computados.
 import type { CanvasDoc } from "../api";
 import { api } from "../api";
+import { embeddedFontCss } from "../fonts";
 import { T } from "../i18n";
 
 export type ExportFormat = "html" | "svg" | "png" | "md";
@@ -151,7 +152,8 @@ function collectCss(doc: Document): string {
     } catch {
       continue; // folha de outra origem
     }
-    parts.push(Array.from(rules, (r) => r.cssText).join("\n"));
+    // os @font-face apontam para arquivos do servidor: embeddedFontCss os embute no lugar
+    parts.push(Array.from(rules, (r) => (r instanceof CSSFontFaceRule ? "" : r.cssText)).filter(Boolean).join("\n"));
   }
   return parts.join("\n");
 }
@@ -249,13 +251,13 @@ function buildContent(env: ExportEnv, format: ExportFormat, t: ExportTarget): HT
 const targetWidth = (env: ExportEnv, t: ExportTarget) => svgWidth(liveElement(env, t).getBoundingClientRect().width, t.scope === "documento" ? MIN_WIDTH : MIN_PART_WIDTH);
 
 /** HTML autocontido do escopo (string). */
-export function buildHtml(env: ExportEnv, format: ExportFormat, t: ExportTarget): string {
+export async function buildHtml(env: ExportEnv, format: ExportFormat, t: ExportTarget): Promise<string> {
   const main = buildContent(env, format, t);
-  const css = collectCss(document) + CSS_EXTRA + (isStatic(format) ? CSS_EXTRA_SVG : "");
+  const css = (await embeddedFontCss()) + "\n" + collectCss(document) + CSS_EXTRA + (isStatic(format) ? CSS_EXTRA_SVG : "");
   const title = env.doc.titulo + (t.part ? ` — ${t.part}` : "");
   return (
     "<!doctype html>\n" +
-    `<html lang="${document.documentElement.lang || "pt-BR"}" data-tema="${esc(env.theme)}">\n<head>\n<meta charset="utf-8">\n` +
+    `<html lang="${document.documentElement.lang || "pt-BR"}" data-tema="${esc(env.theme)}" data-fonte="${esc(document.documentElement.dataset.fonte)}">\n<head>\n<meta charset="utf-8">\n` +
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="generator" content="baak">\n' +
     `<title>${esc(title)}</title>\n<style>\n${css.replace(/<\/style/gi, "<\\/style")}\n</style>\n</head>\n` +
     `<body${env.noHighlights ? ' class="sem-destaques"' : ""}>\n${main.outerHTML}\n</body>\n</html>\n`
@@ -265,7 +267,7 @@ export function buildHtml(env: ExportEnv, format: ExportFormat, t: ExportTarget)
 /** SVG do escopo: o HTML exportado medido num quadro fora da tela e embrulhado num foreignObject. */
 async function buildSvg(env: ExportEnv, t: ExportTarget): Promise<{ text: string; width: number; height: number }> {
   const width = targetWidth(env, t);
-  const html = buildHtml(env, "svg", t);
+  const html = await buildHtml(env, "svg", t);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
@@ -277,6 +279,8 @@ async function buildSvg(env: ExportEnv, t: ExportTarget): Promise<{ text: string
     await loaded;
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
     const d = frame.contentDocument!;
+    void d.body.offsetHeight; // o layout pede as fontes; a altura só vale com elas prontas
+    await d.fonts.ready;
     const height = Math.ceil(Math.max(d.documentElement.scrollHeight, d.body.scrollHeight));
     const csBody = d.defaultView!.getComputedStyle(d.body);
     const bg = d.defaultView!.getComputedStyle(d.documentElement).backgroundColor;
@@ -286,6 +290,7 @@ async function buildSvg(env: ExportEnv, t: ExportTarget): Promise<{ text: string
     if (d.body.className) w.className = d.body.className;
     w.style.cssText =
       ["font-family", "font-size", "line-height", "color", "-webkit-font-smoothing"].map((p) => `${p}:${csBody.getPropertyValue(p)}`).join(";") +
+      ["--fonte-ui", "--fonte-mono"].map((p) => `;${p}:${csBody.getPropertyValue(p)}`).join("") +
       `;background:${bg};width:${width}px;min-height:${height}px;margin:0`;
     const style = d.createElement("style");
     style.textContent = Array.from(d.querySelectorAll("style"), (s) => s.textContent).join("\n");
@@ -344,7 +349,7 @@ export async function exportCanvas(env: ExportEnv, format: ExportFormat, opts: {
   let blob: Blob;
   if (format === "png") blob = await buildPng(env, t);
   else if (format === "md") blob = new Blob([await buildMarkdown(env, t)], { type: FORMATS.md.mime });
-  else blob = new Blob([format === "svg" ? (await buildSvg(env, t)).text : buildHtml(env, "html", t)], { type: FORMATS[format].mime });
+  else blob = new Blob([format === "svg" ? (await buildSvg(env, t)).text : await buildHtml(env, "html", t)], { type: FORMATS[format].mime });
   const name = fileName(env.doc.titulo || env.doc.id || "canvas", format, t.part, env.doc.revisao);
   download(blob, name);
   return name;
@@ -477,7 +482,7 @@ export async function recordVideo(drv: VideoDriver, ctl: VideoControl, mime: str
   canvas.width = VIDEO_WIDTH;
   canvas.height = VIDEO_HEIGHT;
   const c2d = canvas.getContext("2d")!;
-  const css = diagramCss(collectRules(), (n) => getComputedStyle(wrap).getPropertyValue(n).trim());
+  const css = (await embeddedFontCss("ui")) + "\n" + diagramCss(collectRules(), (n) => getComputedStyle(wrap).getPropertyValue(n).trim());
   const background = getComputedStyle(wrap).getPropertyValue("--sup-0").trim() || getComputedStyle(document.body).backgroundColor || "#fff";
   const stream = canvas.captureStream(0);
   const track = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };

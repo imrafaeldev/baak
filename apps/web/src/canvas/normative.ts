@@ -3,6 +3,7 @@
 // o título dos deltas ("Novo requisito · nome · capacidade"). Trabalha sobre HTML já sanitizado (texto → HTML) e sobre
 // texto puro, nunca sobre o DOM vivo do React. Só vale dentro de `NormativeContext` (Change e spec).
 import { createContext } from "react";
+import { T } from "../i18n";
 
 export const NormativeContext = createContext(false);
 
@@ -27,6 +28,18 @@ export function parseStep(line: string): { word: string; role: string; rest: str
   const m = RE_STEP.exec(line);
   if (!m) return undefined;
   return { word: m[1], role: STEP[m[1].toUpperCase()] ?? "e", rest: line.slice(m[0].length).replace(/^[\s:,]+/, "") };
+}
+
+const PLURAL = /(?:^|[.!?;:]\s+)(?:os|as|todos|todas|ambos|ambas|estes|estas|esses|essas)\s[^.!?;:]*$/i;
+
+/** A palavra de força no idioma da tela: `SHALL`, `MUST` e `DEVE` dizem a mesma coisa. `before` decide o plural. */
+export function normWord(word: string, before: string): string {
+  // os adjetivos ("campo OPCIONAL") têm outra gramática
+  if (/^(?:REQUIRED|RECOMMENDED|OPTIONAL|OBRIGATÓRIO|OPCIONAL)$/.test(word)) return word;
+  const own = T.marks.norm;
+  if (own.obrigatorio[0] === "DEVE" && /^(?:NÃO |DEVE|PODE)/.test(word)) return word;
+  const [one, many] = own[forceOf(word)];
+  return PLURAL.test(before) ? many : one;
 }
 
 /** Partes de um texto com as palavras normativas separadas: `[texto, força?]`. */
@@ -72,7 +85,7 @@ export function normativeHtml(html: string): string {
     const box = doc.createElement("div");
     box.className = "ch-cenario-md";
     list.replaceWith(box);
-    if (prev && prev.tagName === "P" && /^\s*Cenário:/.test(prev.textContent ?? "")) {
+    if (prev && prev.tagName === "P" && /^\s*(?:Cenário|Scenario)\b/.test(prev.textContent ?? "")) {
       prev.classList.add("ch-cenario-nome");
       box.append(prev);
     }
@@ -88,7 +101,10 @@ export function normativeHtml(html: string): string {
   }
   for (const node of targets) {
     const frag = doc.createDocumentFragment();
+    let before = "";
     for (const part of splitNorms(node.data)) {
+      const here = before;
+      before += part.text;
       if (!part.force) {
         frag.append(part.text);
         continue;
@@ -96,7 +112,8 @@ export function normativeHtml(html: string): string {
       const strong = doc.createElement("strong");
       strong.className = "ch-rfc";
       strong.dataset.forca = part.force;
-      strong.textContent = part.text;
+      strong.textContent = normWord(part.text, here);
+      if (strong.textContent !== part.text) strong.title = T.marks.original(part.text);
       frag.append(strong);
     }
     node.replaceWith(frag);

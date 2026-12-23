@@ -1,7 +1,7 @@
 /* Telas Início (views/home/HomeView.tsx) e Projetos (views/home/ProjectsView.tsx). Só tokens de tema (themes.css). */
 
 /* ---- projetos */
-.cartoes {
+.cartoes:not(.tabela) {
   list-style: none;
   margin: 0;
   padding: 0;

@@ -950,7 +950,9 @@ export interface ChangeNext {
   allowed: boolean;
   blockers: { code: string; message: string; items: string[] }[];
   /** avisos que não bloqueiam: sem aprovação ou verificação registrada, tarefas pendentes, cenários sem evidência */
-  notes?: { code: string; message: string; items: string[] }[];
+  notes?: { code: string; message: string; items: string[]; total?: number }[];
+  /** título de cada item citado nos avisos (e do requisito de cada cenário), por ID; ausente em servidor antigo */
+  names?: Record<string, string>;
 }
 
 export type ChangeDiffKind = "adicionado" | "removido" | "alterado";
@@ -1491,6 +1493,66 @@ export interface SourcePreview {
   remote?: string;
 }
 
+// ------------------------------------------------------------------ nomes de código citados em textos (`/code`)
+
+/** Um lugar do código: arquivo, pasta ou linha em que um símbolo aparece. */
+export interface CodeAt {
+  kind: "file" | "dir" | "symbol";
+  /** pasta do repositório em relação à raiz do projeto; vazia quando é a própria raiz */
+  repo: string;
+  path: string;
+  line?: number;
+  /** a linha define o nome (falso: só o usa) */
+  definition: boolean;
+  /** definição por palavra-chave (`func`, `class`, `create table`…) */
+  declared: boolean;
+}
+
+export interface CodeRef {
+  name: string;
+  at: CodeAt;
+  others: CodeAt[];
+  uses: number;
+}
+
+/** O que uma referência escrita em prosa aponta (rota `/refs`). */
+export interface TextRef {
+  key: string;
+  kind: "card" | "pull" | "commit" | "route" | "table" | "requirement" | "term" | "rule";
+  title: string;
+  text?: string;
+  /** endereço de fora: card, PR ou commit */
+  url?: string | null;
+  task?: string | null;
+  repo?: string | null;
+  /** PR: o texto diz o repositório */
+  named?: boolean;
+  author?: string;
+  at?: string;
+  capability?: string;
+  requirement?: string;
+  requirementTitle?: string;
+  change?: string | null;
+  steps?: string[];
+  place?: { repo: string; path: string; line: number };
+  node?: { id: string; type: string; title: string };
+  relations?: { relation: string; outgoing: boolean; node: { id: string; type: string; title: string } }[];
+  related?: { id: string; type: string; title: string }[];
+}
+
+export interface CodePlaceView {
+  kind: "file" | "dir";
+  remote?: string;
+  editor?: string;
+  /** o servidor mostra trechos (loopback ou BAAK_FONTES_REMOTAS=1) */
+  excerptAllowed: boolean;
+  excerpt?: { n: number; text: string }[];
+  lines?: [number, number];
+  entries?: string[];
+  more?: number;
+  knowledge: { id: string; nature: "node" | "canvas"; title: string; status: string; type?: string; summary?: string }[];
+}
+
 // ------------------------------------------------------------------ painel de configuração (`baak config panel`)
 
 export interface PanelRole {
@@ -1950,6 +2012,18 @@ export const api = {
       editor: r.editor as string | undefined,
       remote: (r.remote ?? r.remoto) as string | undefined,
     } satisfies SourcePreview;
+  },
+
+  codeRefs: async (project: string, names: string[]) => {
+    const { refs } = await json<{ refs: CodeRef[] }>(`${p(project)}/code`, { names: names.join(",") });
+    const at = (a: CodeAt): CodeAt => ({ ...a, line: a.line ?? undefined });
+    return refs.map((r) => ({ ...r, at: at(r.at), others: r.others.map(at) }));
+  },
+  textRefs: async (project: string, keys: string[]) => (await json<{ refs: TextRef[] }>(`${p(project)}/refs`, { keys: keys.join("\n") })).refs,
+  codePlace: async (project: string, place: { repo: string; path: string; line?: number }) => {
+    const r = await json<Omit<CodePlaceView, "excerpt" | "lines"> & { excerpt?: { line: number; text: string }[]; lines?: [number, number] | null }>(
+      `${p(project)}/code/place`, { repo: place.repo, path: place.path, line: place.line });
+    return { ...r, lines: r.lines ?? undefined, excerpt: r.excerpt?.map((l) => ({ n: l.line, text: l.text })) } satisfies CodePlaceView;
   },
 
   // canvases e diário (rotas /live, que leem o mesmo banco)

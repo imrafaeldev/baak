@@ -6,6 +6,7 @@ import { Fragment, useContext, useEffect, useId, useLayoutEffect, useMemo, useRe
 import { CanvasCtx } from "../canvas/context";
 import { type LabelSize, type LayoutResult, type Pt, layout, placeLabels } from "../canvas/layout";
 import type { StepState } from "../canvas/script";
+import { useFont } from "../fonts";
 import { T } from "../i18n";
 import { useMobile } from "../layers";
 import { nodeHref } from "../router";
@@ -294,8 +295,9 @@ export function Diagram({ data, blockId }: { data: DiagramData; blockId?: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // os dados mudaram (revisão nova ao vivo): refaz o layout
-  const sig = useMemo(() => JSON.stringify([data.nos, data.arestas, data.direcao, data.distribuicao]), [data]);
+  // os dados mudaram (revisão nova ao vivo) ou a fonte, que muda a largura dos rótulos: refaz o layout
+  const { fontVersion } = useFont();
+  const sig = useMemo(() => JSON.stringify([data.nos, data.arestas, data.direcao, data.distribuicao, fontVersion]), [data, fontVersion]);
   const firstSig = useRef(sig);
   useEffect(() => {
     if (firstSig.current === sig) return;

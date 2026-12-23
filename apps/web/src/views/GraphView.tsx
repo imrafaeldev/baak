@@ -15,6 +15,7 @@ import { statusLabel, T, typeLabel } from "../i18n";
 import { closeSheet, isMobile, openSheet, useMedia, useMobile } from "../layers";
 import { watchCamera, savedCamera } from "../canvas/return";
 import { currentRoute, href, navigate, setParams, useRoute } from "../router";
+import { useFont } from "../fonts";
 import { useTheme } from "../theme";
 import { useWorkFocus } from "../workScope";
 import { buildCommands, type CommandContext, isEditable } from "./graph/commands";
@@ -222,6 +223,7 @@ function GraphScreen({
   const route = useRoute();
   const mobile = useMobile();
   const { theme } = useTheme();
+  const { fontVersion } = useFont();
 
   // ---------------------------------------------------------------- dados derivados (memorizados)
 
@@ -545,7 +547,8 @@ function GraphScreen({
 
   const [relayoutToken, setRelayoutToken] = useState(0);
   const lastRelayout = useRef(0);
-  const lastTheme = useRef(theme);
+  const look = `${theme}|${fontVersion}`;
+  const lastLook = useRef(look);
   const [densest, setDensest] = useState(false);
   // celular: o aviso "região mais conectada" é efêmero (como o aviso-movel do viewer): some em 6 s ou ao tocar no grafo
   useEffect(() => {
@@ -561,8 +564,8 @@ function GraphScreen({
   }, [densest, mobile]);
   useEffect(() => {
     if (!engine) return;
-    if (lastTheme.current !== theme) {
-      lastTheme.current = theme;
+    if (lastLook.current !== look) {
+      lastLook.current = look;
       engine.retheme();
     }
     const force = relayoutToken !== lastRelayout.current;
@@ -570,7 +573,7 @@ function GraphScreen({
     const r = engine.render(idx, view, { ...state, group }, { force, complete: graph.nextOffset === null, paint: colors.paint });
     if (r.densest) setDensest(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, idx, view, theme, relayoutToken, state.layout, state.rep, state.repInter, state.color, state.filters.lens, group, colors.paint, mobile]);
+  }, [engine, idx, view, look, relayoutToken, state.layout, state.rep, state.repInter, state.color, state.filters.lens, group, colors.paint, mobile]);
 
   // classes de estado (seleção, vizinhança, modo, busca, canvas, mudanças)
   const canvasIds = useMemo(() => new Set(openCanvasEntry ? canvasNodes(openCanvasEntry) : []), [openCanvasEntry, canvasNodes]);

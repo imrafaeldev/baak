@@ -23,6 +23,7 @@ diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:ap
    - deltas: `{id, capacidade, operacao: adicionar|modificar|remover|renomear, requisito, nome?, novoNome?, motivo?,
      conteudo: {enunciado com SHALL/MUST/DEVE, cenarios: [{id, nome, passos: ["WHEN ...", "THEN ..."]}], nos, fontes,
      depende}}`. `modificar` leva o requisito completo; cenário vigente que sai vai em `cenariosRemovidos`.
+     Uma obrigação por frase; o nome do cenário diz o caso e não repete o do requisito.
    - tarefas: `{id, titulo, depende, escopo: [caminhos que a tarefa edita], cenarios: [capacidade#requisito#cenario],
      criterios}`. Escopo preciso permite executar em paralelo; sem escopo a tarefa roda sozinha. A descoberta é
      feita agora: nada de tarefa genérica do tipo "explorar o código" ou "planejar". O que ficar em aberto vira tarefa

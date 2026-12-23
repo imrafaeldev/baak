@@ -579,3 +579,5 @@ Cite <capability>#<requirement> of a delta of this revision; an open Change can 
 {} effect(s) outside the contract still open	{} efeito(s) fora do contrato em aberto	{} effect(s) outside the contract still open
 a concluded Change takes no new effect	uma Change concluída não aceita efeito novo	a concluded Change takes no new effect
 Send only resolutions {id, situacao, ...} of its recorded effects; report something new in an open Change	Envie só resoluções {id, situacao, ...} dos efeitos registrados; informe o que for novo numa Change aberta	Send only resolutions {id, situacao, ...} of its recorded effects; report something new in an open Change
+informe as referências a localizar	informe as referências a localizar	give the references to look up
+informe os nomes a localizar	informe os nomes a localizar	give the names to look up

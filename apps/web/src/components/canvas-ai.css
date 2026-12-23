@@ -104,7 +104,7 @@
   margin-inline-start: 0;
 }
 .baak-ai .baak-ai-scope {
-  font: 0.88rem/1.5 monospace;
+  font: 0.88rem/1.5 var(--fonte-mono);
 }
 @media print {
   .canvas-ai-open {

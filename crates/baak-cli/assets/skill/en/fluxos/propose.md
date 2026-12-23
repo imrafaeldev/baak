@@ -25,6 +25,7 @@ request says "implement" or "fix": that does not apply here. Implementing is `ba
      conteudo: {enunciado with SHALL/MUST/DEVE, cenarios: [{id, nome, passos: ["WHEN ...", "THEN ..."]}], nos, fontes,
      depende}}`. `modificar` carries the complete requirement; a current scenario that leaves goes in
      `cenariosRemovidos`.
+     One obligation per sentence; the scenario name says its case and does not repeat the requirement's.
    - tarefas: `{id, titulo, depende, escopo: [paths the task edits], cenarios: [capability#requirement#scenario],
      criterios}`. A precise scope allows running in parallel; without a scope the task runs alone. Discovery happens
      now: no generic task such as "explore the code" or "plan". Whatever stays open becomes a task with the specific

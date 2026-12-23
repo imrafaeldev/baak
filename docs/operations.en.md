@@ -130,6 +130,48 @@ JSON values before it nor the network transfer. On the graph route,
 `graph_value_us` also measures turning the graph into a JSON value. Logs do not
 include query parameters.
 
+## Code names in texts
+
+Files, folders, functions, tables and constants mentioned in the project's texts
+are set in code type and, when baak finds them, link to their definition. The
+search runs `git grep` over the tracked files of the repositories up to three
+levels below the project root; there is no index to refresh, and files outside
+Git do not show up.
+
+A located path becomes a label with just the file or folder name (`main.go` and
+other common names keep their parent folder). The full path is still there in
+copied text, in the link tooltip and in the panel. Paths baak cannot find are
+shown in full.
+
+The panel shows the place, the GitHub or GitLab link and what the graph knows
+about the file. The code excerpt follows the source preview rule: it is only
+sent when the server listens on loopback. `BAAK_FONTES_REMOTAS=1` allows it
+otherwise; use it only if everyone who can reach the server may read the code.
+
+## References and structure in texts
+
+Cards, pull requests, commits, routes, tables, requirements, rules (`RN-05`) and
+acronyms mentioned in texts open a panel with what baak knows about them. There is
+nothing to configure:
+
+- the address of the cards comes from the Jira or Linear links already recorded
+  as sources;
+- the repository of a pull request comes from the sources and from the `origin` of
+  the local repositories. A number without a repository only becomes a link when a
+  single repository fits;
+- the explanation of an acronym comes from the node whose title starts with it,
+  such as "GMV (gross merchandise value)", or that has it as an alias. Without a
+  node, a general glossary of technical acronyms applies;
+- the explanation of a rule comes from the line of code that defines it, and
+  follows the excerpt rule: only on loopback or with `BAAK_FONTES_REMOTAS=1`.
+
+The screen also organizes what is already written, without changing the recorded
+text: labels such as "Cause:" become blocks, enumerations become lists, caveats
+are gathered at the top and fragments repeated across scenarios show once.
+`SHALL`, `MUST` and `DEVE` show as one word, in the screen language; the original
+stays in the tooltip. The skill guide `escrita.md` tells agents how to write for
+this.
+
 ## Read cache and offline use
 
 To use the editor, open a project in the PWA and select **Edit → Download to

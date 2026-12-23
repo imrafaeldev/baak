@@ -8,7 +8,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ChangeDiff, type ChangeView, idMap as loadIdMap } from "../../api";
 import { NormativeContext } from "../../canvas/normative";
 import { SemanticsContext } from "../../canvas/context";
+import { stepsOf } from "../../canvas/repeats";
 import { type Block, Blocks } from "../../components/CanvasBlocks";
+import { Doubts } from "../../components/Doubts";
+import { Repeats } from "../../components/Repeats";
 import { Markdown, renderMarkdown } from "../../components/common";
 import { Icon, type IconName } from "../../components/Icon";
 import { NodeRef } from "../../components/NodeRef";
@@ -43,6 +46,11 @@ const SECTION_ICON: Record<string, IconName> = {
 };
 
 const NO_IDS: Record<string, string> = {};
+const NONE: string[] = [];
+
+/** Todos os textos de um bloco, em qualquer profundidade. */
+const textsOf = (value: unknown): string[] =>
+  typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(textsOf) : [];
 const sectionAnchor = (id: string) => `t-secao-${id}`;
 const sectionBox = (id: string) => `secao-${id}`;
 
@@ -94,6 +102,8 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
   }, []);
   useScrollOnce(section || undefined, sectionAnchor, sections.length > 0);
   const pair = parseCompare(compare);
+  const reading = useRef<HTMLDivElement>(null);
+  const steps = useMemo(() => stepsOf(textsOf(sections.find((s) => s.id === "requisitos")?.blocos).join("\n")), [sections]);
   // o Início retoma a última Change vigente vista neste navegador; leitura histórica não substitui a retomada
   const latest = v.revision === v.currentRevision;
   useEffect(() => {
@@ -123,7 +133,8 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
         <ReadingIndex title={K.indexTitle} label={K.indexLabel} items={items} current={current} onGo={go} />
         <NormativeContext.Provider value={true}>
           <SemanticsContext.Provider value={terms}>
-            <div className="ch-conteudo">
+            <div className="ch-conteudo" ref={reading}>
+              <Doubts of={reading} />
               {sections.map((s, i) => {
                 const sid = s.id ?? String(i);
                 return (
@@ -139,7 +150,9 @@ function Page({ project, view: v }: { project: string; view: ChangeView }) {
                         {sectionTitle(s)}
                       </h2>
                     </header>
-                    <Blocks blocks={(s.blocos ?? []) as Block[]} ctx={ctx} />
+                    <Repeats steps={sid === "requisitos" || sid === "mudancas" ? steps : NONE}>
+                      <Blocks blocks={(s.blocos ?? []) as Block[]} ctx={ctx} />
+                    </Repeats>
                   </section>
                 );
               })}

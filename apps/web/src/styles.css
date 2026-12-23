@@ -877,6 +877,23 @@ main {
   border-radius: var(--raio-p);
   background: var(--sup-1);
 }
+.fonte-grade {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.fonte-cartao {
+  align-content: space-between;
+}
+.fonte-amostra {
+  display: grid;
+  gap: 2px;
+  color: var(--texto);
+  font-size: 22px;
+  line-height: 1.2;
+}
+.fonte-amostra span + span {
+  color: var(--texto-2);
+  font-size: 13px;
+}
 .tema-linhas {
   display: grid;
   gap: 4px;
@@ -1502,6 +1519,89 @@ section.warn {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* nome de código no meio do texto (components/CodeText): a grafia separa o nome da frase; o sublinhado pontilhado diz
+ * que o baak sabe onde ele está */
+.ref-cod {
+  font-family: var(--fonte-mono);
+  font-size: .92em;
+  overflow-wrap: anywhere;
+  color: var(--texto);
+}
+code.ref-cod,
+.leitor .md code.ref-cod,
+.md code.ref-cod {
+  padding: 0;
+  background: none;
+  font-size: .92em;
+}
+a.ref-cod,
+.md :is(p, li, td, blockquote) a.ref-cod {
+  color: var(--azul-forte);
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+a.ref-cod:hover {
+  text-decoration-style: solid;
+}
+code a.ref-cod {
+  font-size: 1em;
+}
+.ref-pasta {
+  color: var(--texto-2);
+}
+/* caminho localizado: etiqueta com ícone e só o fim do caminho; as pastas continuam no texto, sem ocupar lugar */
+a.ref-caminho,
+.md :is(p, li, td, blockquote) a.ref-caminho {
+  /* desce inteira para a linha seguinte; só parte se não couber nem sozinha */
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 1px 7px 1px 5px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio-p);
+  background: var(--sup-2);
+  line-height: 1.45;
+  color: var(--texto);
+  font-size: .86em;
+  text-decoration: none;
+}
+a.ref-caminho:hover {
+  border-color: var(--azul-forte);
+  background: var(--sup-3);
+}
+.ref-caminho .ref-pasta {
+  font-size: 0;
+}
+.ref-caminho::before {
+  content: "";
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 4px;
+  vertical-align: -.18em;
+  background: var(--azul-forte);
+  -webkit-mask: var(--ref-icone) center / contain no-repeat;
+  mask: var(--ref-icone) center / contain no-repeat;
+  --ref-icone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E");
+}
+.ref-caminho[data-tipo="dir"]::before {
+  --ref-icone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/%3E%3C/svg%3E");
+}
+@media (forced-colors: active) {
+  .ref-caminho::before { background: LinkText; }
+}
+.pc-endereco { margin: 4px 0 8px; color: var(--texto-2); overflow-wrap: anywhere; }
+.pc-trecho { max-height: 46vh; margin: 8px 0; padding: 8px; overflow: auto; font-size: 12px; line-height: 1.55; background: var(--sup-2); border-radius: var(--raio-p); }
+.pc-trecho code { display: block; width: max-content; min-width: 100%; white-space: pre; font-size: inherit; }
+.pc-trecho code.citada { background: color-mix(in srgb, var(--azul) 12%, transparent); }
+.pc-trecho .n { display: inline-block; min-width: 4ch; color: var(--texto-3); text-align: right; user-select: none; }
+.pc-lugares { margin: 0; padding: 0; list-style: none; }
+.pc-lugares li { padding: 5px 0; overflow-wrap: anywhere; }
+.pc-lugares a[data-codigo] { font-family: var(--fonte-mono); font-size: 12px; }
+.pc-lugares svg { width: 14px; height: 14px; vertical-align: -2px; }
+.painel-codigo { z-index: 27; }
+.painel-codigo:not(.folha) { width: min(560px, calc(100vw - 24px)); }
 .md code,
 .md pre {
   background: var(--sup-2);
@@ -2030,3 +2130,7 @@ section.warn {
 .po-simulacao-resultado ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
 .po-rascunho { display: grid; gap: 0.5rem; }
 .po-rascunho-json { max-height: 16rem; overflow: auto; font-size: 0.8rem; background: var(--sup-1); padding: 0.5rem; border-radius: 6px; }
+.pc-trecho .tk-chave { color: var(--cod-chave); }
+.pc-trecho .tk-texto { color: var(--cod-texto); }
+.pc-trecho .tk-numero { color: var(--cod-numero); }
+.pc-trecho .tk-comentario { color: var(--cod-comentario); font-style: italic; }

@@ -8,6 +8,8 @@ import { ROLES } from "../../canvas/semantics";
 import { CanvasCtx, SemanticsContext } from "../../canvas/context";
 import { type ExportFormat, type ExportScope, exportCanvas } from "../../canvas/export";
 import { type Block, Blocks } from "../../components/CanvasBlocks";
+import { CodeText } from "../../components/CodeText";
+import { Doubts } from "../../components/Doubts";
 import { ExportMenu } from "../../components/ExportMenu";
 import { CanvasAI, RecoverCanvas } from "../../components/CanvasAI";
 import { PassageAsk } from "../../components/PassageAsk";
@@ -131,6 +133,7 @@ function Reader({
 }) {
   const id = doc.id ?? "";
   const root = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const reading = useReading(doc, root);
   const mobile = useMobile();
   const appTheme = useTheme();
@@ -339,7 +342,8 @@ function Reader({
         {doc.documentacao != null && <DeepPanel doc={doc} ctx={ctx} />}
         {!mobile && legend}
         {reading.hasSections && <ReadingBar reading={reading} />}
-        <div className="leitura" id="conteudo-canvas" data-foco={reading.focus ? "1" : "0"}>
+        <Doubts of={body} />
+        <div className="leitura" id="conteudo-canvas" ref={body} data-foco={reading.focus ? "1" : "0"}>
           {(doc.blocos ?? []).length > 0 && (
             <div className="abertura" hidden={reading.focus && reading.position.n !== 1}>
               <Blocks blocks={doc.blocos as Block[]} ctx={ctx} />
@@ -367,7 +371,7 @@ function Reader({
                   </h2>
                   {s.lead && (
                     <p className="lead">
-                      <Hl text={s.lead} />
+                      <CodeText text={s.lead} />
                     </p>
                   )}
                 </header>

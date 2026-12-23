@@ -54,3 +54,11 @@ jobs:
         working-directory: .
       - run: node apps/web/tests/governanca.mjs
         working-directory: .
+      - run: node apps/web/tests/fontes.mjs
+        working-directory: .
+      - run: npx --no-install vitest run src/canvas/codeNames.test.ts
+      - run: node apps/web/tests/codigo.mjs
+        working-directory: .
+      - run: npx --no-install vitest run src/canvas/marks.test.ts
+      - run: node apps/web/tests/semantica.mjs
+        working-directory: .
