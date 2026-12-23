@@ -199,9 +199,11 @@ Reads the details from a file ('-' = stdin)	Lê os detalhes de um arquivo ('-' =
 Recomputes sources and nodes and returns the state to current	Recalcula fontes e nós e devolve o estado a vigente
 Records a measurement on a node	Registra uma medição num nó
 Records a review of a node or edge	Registra uma revisão de um nó ou aresta
+Records that a PERSON confirmed an assumption (a decision of origin suposicao); keeps the revision and the evidence	Registra que uma PESSOA confirmou uma suposição (decisão de origem suposicao); mantém a revisão e as provas
 Records the HUMAN approval of the revision (only after a clear yes from the person); a record, not a gate	Registra a aprovação HUMANA da revisão (só depois de um sim claro da pessoa); um registro, não um portão
 Records the Muse report (aprovado, reprovado or bloqueado)	Registra o relatório do Muse (aprovado, reprovado ou bloqueado)
 Records the conformance verification (approved only with every task done and every scenario proved); a record, not a gate	Registra a verificação de conformidade (aprovada só com toda tarefa feita e todo cenário comprovado); um registro, não um portão
+JSON list ('-' = stdin) of effects outside the contract: new ones {descricao, fontes} and resolutions {id, situacao: aceito (aceitoPor, confirmacao) | removido (justificativa) | no-contrato (requisito)}. A concluded Change takes only resolutions (nothing is verified again); a cancelled one takes none	Lista JSON ('-' = stdin) de efeitos fora do contrato: novos {descricao, fontes} e resoluções {id, situacao: aceito (aceitoPor, confirmacao) | removido (justificativa) | no-contrato (requisito)}. Uma Change concluída aceita só resoluções (nada é verificado de novo); uma cancelada não aceita nenhuma
 Records the evidence of a scenario; --run executes the test and records its result	Registra a evidência de um cenário; --run executa o teste e registra o resultado
 Registers the MCP server, skill, session hooks and opencode plugin in the agent hosts (with backups)	Registra o servidor MCP, a skill, os hooks de sessão e o plugin do opencode nos hosts de agentes (com backups)
 Relation type	Tipo de relação
@@ -304,7 +306,7 @@ Why, up to 280 characters	Por quê, até 280 caracteres
 With --infer-phases: writes (the default is to simulate)	Com --infer-phases: grava (o padrão é simular)
 Writes the agents and commands of the harness (with backup)	Grava os agentes e comandos do harness (com backup)
 active, expired, suspect or obsolete	active, expired, suspect ou obsolete
-aprovado, falhou...	aprovado, falhou...
+aprovado, falhou or nao-executado	aprovado, falhou ou nao-executado
 codex, claude or opencode	codex, claude ou opencode
 complexidade, configuracao, teste, ambiente or outro	complexidade, configuracao, teste, ambiente ou outro
 concluida or refazer	concluida ou refazer

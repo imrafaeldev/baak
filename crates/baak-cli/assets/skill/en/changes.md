@@ -27,8 +27,8 @@ objetivo: Refuse withdrawals above the daily limit.
 escopo[1]: withdrawal service
 naoObjetivos[1]: monthly limit
 design: Validate before the debit.
-decisoes[1]{id,titulo,texto}:
-  dec1,Validate in the service,The rule stays in the domain.
+decisoes[1]{id,titulo,texto,origem}:
+  dec1,Validate in the service,The rule stays in the domain.,suposicao
 deltas[1]:
   - id: d1
     capacidade: withdrawal/limit
@@ -57,6 +57,10 @@ It can be sent as JSON with the same fields. Rules:
 - baak fills in the base of each delta. If the current spec moves on, only `baak_change_rebase` solves it (`resolutions`: one
   decision per delta).
 - A source that does not exist yet is accepted in a proposal; it does not make the requirement a verified fact.
+- A decision says who decided it in `origem` (`pessoa`, `delegada`, `spec`, `suposicao`) and, while undecided, carries
+  `situacao: aberta` and `pergunta`; the fields of each case are in `fluxos/propose.md`. `baak_change_confirm` records that
+  a person confirmed an assumption: it creates no revision and discards no proof, and a revision that changes the
+  decision discards the confirmation.
 
 ## Lifecycle
 
@@ -76,6 +80,8 @@ names (rascunho, aprovada, verificada, arquivada) are read in the matching new s
   the specs. Pending tasks, scenarios without evidence and missing approval or verification become warnings (`notes` in
   `baak_change_next`), not blocks; it needs concluded dependencies, no blocking conflict and a consolidation that applies to
   the current specs. Repeating it is safe; an interruption leaves the old version or the new one, never a mix.
+  In the same transaction, decisions of `pessoa`, `delegada` or a confirmed assumption become `decision` nodes; the
+  response says in `decisions` what was created, what already existed and what stayed out of the graph.
 
 ## Change canvas
 
@@ -93,7 +99,12 @@ until it is regenerated.
   `justification`: who goes first).
 - `baak_change_evidence`: `teste` (command, environment, source or commit), `inspecao` (sources and justification) or
   `excecao` (human approval; still "without proof"). Prefer `baak change evidence ... --run -- <command>`.
-  A source that changes makes the evidence outdated.
+  A source that changes makes the evidence outdated. A run in which no test ran is `nao-executado` and proves nothing;
+  declaring `aprovado` with such an output is refused (`EVIDENCIA_SEM_TESTE`). baak recognizes cargo test, pytest,
+  unittest, go test, node --test, vitest, jest and playwright; other commands are judged by the exit code.
+- An effect outside the contract (`effects` of `baak_change_verify`; CLI `--effects`) is what the code does and the
+  contract does not ask for. It stays open, without blocking, until resolved by its `id` with `situacao`: `aceito` (by a
+  person: `aceitoPor`, `confirmacao`), `removido` (`justificativa`) or `no-contrato` (`requisito`).
 - `baak_drift`: current spec × sources. Never rewrite the spec to match the code.
 
 ## Orchestration

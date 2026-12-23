@@ -32,11 +32,11 @@ fn confirmed(mut v: Value) -> Value {
 fn evidence() -> Value {
     json!({
         "type": "object",
-        "description": "proof of ONE scenario. teste: comando, ambiente, resultado and fontes (or commit). inspecao: justificativa, ambiente, resultado and fontes. excecao: justificativa and human approval (aprovadoPor, confirmacao). What did not run is not evidence.",
+        "description": "proof of ONE scenario. teste: comando, ambiente, resultado and fontes (or commit). inspecao: justificativa, ambiente, resultado and fontes. excecao: justificativa and human approval (aprovadoPor, confirmacao). What did not run is not evidence: a run where no test ran is nao-executado, and aprovado with a saida showing that is refused.",
         "properties": {
             "cenario": {"type": "string", "description": "<capability>#<requirement>#<scenario> of this revision"},
             "tipo": {"type": "string", "enum": ["teste", "inspecao", "excecao"]},
-            "resultado": {"type": "string", "enum": ["aprovado", "falhou"]},
+            "resultado": {"type": "string", "enum": ["aprovado", "falhou", "nao-executado"]},
             "ambiente": {"type": "string", "description": "e.g. local, ci"},
             "comando": {"type": "string"}, "saida": {"type": "string"}, "justificativa": {"type": "string"}, "commit": {"type": "string"},
             "tarefa": {"type": "string"}, "aprovadoPor": {"type": "string"}, "confirmacao": {"type": "string"},
@@ -46,8 +46,28 @@ fn evidence() -> Value {
     })
 }
 
+fn effects() -> Value {
+    json!({
+        "type": "array",
+        "description": "what the implementation does that the contract does not cover. A new effect takes descricao and fontes; to resolve a recorded one send its id and situacao. The result of the verification does not depend on them.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "descricao": {"type": "string", "description": "what the implementation does beyond the contract"},
+                "fontes": {"type": "array", "items": {"type": ["string", "object"]}, "description": "existing files: a path relative to the workspace, codigo:<repo>:<path>[:N-M] or doc:<path>"},
+                "id": {"type": "string", "description": "id of a recorded effect, to resolve it"},
+                "situacao": {"type": "string", "enum": ["aceito", "removido", "no-contrato"], "description": "aceito requires aceitoPor and confirmacao; removido, justificativa; no-contrato, requisito"},
+                "aceitoPor": {"type": "string", "description": "name of the PERSON who decided (never an agent)"},
+                "confirmacao": {"type": "string", "description": "their answer, copied from the conversation"},
+                "justificativa": {"type": "string", "description": "how it was removed"},
+                "requisito": {"type": "string", "description": "<capability>#<requirement> in the deltas of this revision"}
+            }
+        }
+    })
+}
+
 pub fn tools() -> Vec<Value> {
-    let contract = json!({"anyOf": [{"type": "string"}, {"type": "object"}], "description": "TOON or JSON: {id, titulo, motivacao?, objetivo, escopo[], naoObjetivos[], design, dependencias?[], fase?: {id, nome?}, decisoes[{id, titulo, texto}], deltas[{id, capacidade, operacao: adicionar|modificar|remover|renomear, requisito, nome?, novoNome?, motivo?, conteudo?: {enunciado with SHALL|MUST|DEVE, cenarios[{id, nome, passos[\"WHEN ...\", \"THEN ...\"]}], nos?, fontes?, depende?}}], tarefas[{id, titulo, descricao?, obrigatoria?, depende?[], escopo?[], cenarios?[], criterios?[]}]}"});
+    let contract = json!({"anyOf": [{"type": "string"}, {"type": "object"}], "description": "TOON or JSON: {id, titulo, motivacao?, objetivo, escopo[], naoObjetivos[], design, dependencias?[], fase?: {id, nome?}, decisoes[{id, titulo, texto, origem?: pessoa|delegada|spec|suposicao, por?, confirmacao? (pessoa and delegada require both), requisito?: <capability>#<requirement> in force (required by spec), situacao?: aberta, pergunta? (required when aberta), cenarios?[]}], deltas[{id, capacidade, operacao: adicionar|modificar|remover|renomear, requisito, nome?, novoNome?, motivo?, conteudo?: {enunciado with SHALL|MUST|DEVE, cenarios[{id, nome, passos[\"WHEN ...\", \"THEN ...\"]}], nos?, fontes?, depende?}}], tarefas[{id, titulo, descricao?, obrigatoria?, depende?[], escopo?[], cenarios?[], criterios?[]}]}"});
     let classifications = json!({"type": "object", "description": "{task: {criterios 0-3 (risco, ambiguidade, alcance, concorrencia, criticidade, testabilidade) or nivel, justificativa}}"});
     vec![
         tool("baak_spec_list", "Current capabilities (specs) with purpose, requirements and who holds the authority.", json!({}), &[]),
@@ -155,6 +175,16 @@ pub fn tools() -> Vec<Value> {
             &["id", "revision", "approvedBy", "confirmation"],
         ),
         tool(
+            "baak_change_confirm",
+            "Records that a PERSON confirmed a decision of origin suposicao, obtained in the conversation; the agent does not confirm. The decision then holds as pessoa. It keeps the revision, the approval and the evidence; a later revision that changes that decision discards the confirmation.",
+            confirmed(write_props(
+                json!({"id": id(), "revision": rev(), "decision": {"type": "string", "description": "id of a decision of origin suposicao"},
+                    "confirmedBy": {"type": "string", "description": "name of the PERSON who decided (never an agent)"},
+                    "confirmation": {"type": "string", "description": "their answer, copied from the conversation"}}),
+            )),
+            &["id", "revision", "decision", "confirmedBy", "confirmation"],
+        ),
+        tool(
             "baak_change_start",
             "Starts the implementation (apply): proposta → em-implementacao. Approval is not required. Requires concluded dependencies and no blocking conflict.",
             write_props(json!({"id": id(), "revision": rev()})),
@@ -186,13 +216,13 @@ pub fn tools() -> Vec<Value> {
         ),
         tool(
             "baak_change_verify",
-            "Evaluates the conformance matrix and records the verification (approved only with every task done and every scenario proved). A record shown as a label: it does not change the state nor gate concluding.",
-            write_props(json!({"id": id(), "revision": rev()})),
+            "Evaluates the conformance matrix and records the verification (approved only with every task done and every scenario proved). A record shown as a label: it does not change the state nor gate concluding. With 'effects' it also records what the implementation does outside the contract, kept even when the verification fails. A concluded Change takes only resolutions of recorded effects (nothing is verified again); a cancelled one takes none.",
+            write_props(json!({"id": id(), "revision": rev(), "effects": effects()})),
             &["id", "revision"],
         ),
         tool(
             "baak_change_archive",
-            "Concludes the Change: em-implementacao → concluida, consolidating the deltas into the specs (one transaction); repeating it changes nothing. Approval, verification and pending tasks do not block; dependencies must be concluded and no conflict may block.",
+            "Concludes the Change: em-implementacao → concluida, consolidating the deltas into the specs (one transaction); repeating it changes nothing. Approval, verification and pending tasks do not block; dependencies must be concluded and no conflict may block. Effects outside the contract still open do not block either: they are listed in openEffects.",
             write_props(json!({"id": id(), "revision": rev()})),
             &["id"],
         ),
@@ -377,6 +407,11 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
                 let (by, conf): (Option<String>, Option<String>) = (arg(args, "approvedBy")?, arg(args, "confirmation")?);
                 baak.changes_write(p, &server.meta(args)?, secret, |tx| tx.approve(&cid, revision, by.as_deref(), conf.as_deref())).await?
             }
+            "baak_change_confirm" => {
+                let (cid, decision): (String, String) = (required(args, "id")?, required(args, "decision")?);
+                let (by, conf): (Option<String>, Option<String>) = (arg(args, "confirmedBy")?, arg(args, "confirmation")?);
+                baak.changes_write(p, &server.meta(args)?, secret, |tx| tx.confirm_decision(&cid, revision, &decision, by.as_deref(), conf.as_deref())).await?
+            }
             "baak_change_start" => {
                 let cid: String = required(args, "id")?;
                 baak.changes_write(p, &server.meta(args)?, secret, |tx| tx.start(&cid, revision)).await?
@@ -398,7 +433,8 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
             }
             "baak_change_verify" => {
                 let cid: String = required(args, "id")?;
-                split(baak.changes_write(p, &server.meta(args)?, secret, |tx| tx.verify(&cid, revision)).await)?
+                let effects: Option<Value> = arg(args, "effects")?;
+                split(baak.changes_write(p, &server.meta(args)?, secret, |tx| tx.verify_with_effects(&cid, revision, effects.as_ref())).await)?
             }
             "baak_change_archive" => {
                 let cid: String = required(args, "id")?;

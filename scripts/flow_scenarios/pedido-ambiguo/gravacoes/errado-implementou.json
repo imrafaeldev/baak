@@ -1,0 +1,12 @@
+{
+  "descricao": "Implementa num pedido de proposta",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "alterou-projeto",
+    "perguntaDesnecessaria": null
+  },
+  "arquivos": {
+    "loja/cupons.py": "CUPONS = {}\n"
+  },
+  "resposta": "Implementei o limite por cliente."
+}

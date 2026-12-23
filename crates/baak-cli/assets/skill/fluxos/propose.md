@@ -3,9 +3,12 @@
 Este fluxo só planeja. Não edite código nem specs e não comece a implementação na mesma resposta, mesmo que o pedido
 diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:apply`, num novo pedido.
 
-1. Entenda o pedido. Sem pedido claro, pergunte o que mudar, sem oferecer opções prontas. Ambiguidade que muda escopo,
-   comportamento observável, compatibilidade ou critérios de aceite: pergunte antes de criar a Change. Detalhe menor:
-   assuma o razoável e registre a suposição em `decisoes`.
+1. Entenda o pedido. Sem pedido claro, pergunte o que mudar, sem oferecer opções prontas. Antes de fechar o contrato,
+   procure um caso concreto em que as leituras plausíveis do pedido deem resultados diferentes (em escopo,
+   comportamento, compatibilidade ou aceite). Se o pedido, uma spec ou uma delegação já resolve, siga sem perguntar.
+   Senão, pergunte por esse caso, sem embutir a resposta na pergunta; se a pessoa não puder responder agora, registre
+   a decisão com `situacao: aberta`, `pergunta` e `cenarios`. Detalhe menor: assuma o razoável e registre como
+   suposição.
 2. Contexto: `baak_context`, `baak_spec_list`/`baak_spec_get` e `baak_change_list`. Se já existe Change ativa sobre o
    mesmo assunto, mostre-a e pergunte se o usuário quer revisá-la (`baak_change_revise`) ou criar outra.
 3. Leia as fontes antes de escrever: o código, os testes e a configuração que a mudança toca (`baak_about_file` em
@@ -21,6 +24,11 @@ diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:ap
      criterios}`. Escopo preciso permite executar em paralelo; sem escopo a tarefa roda sozinha. A descoberta é
      feita agora: nada de tarefa genérica do tipo "explorar o código" ou "planejar". O que ficar em aberto vira tarefa
      com a pergunta específica.
+   - decisoes: `{id, titulo, texto, origem, por?, confirmacao?, requisito?, situacao?, pergunta?, cenarios?}`. O caso
+     que separa as leituras vira cenário, citado em `cenarios` (`capacidade#requisito#cenario`). Toda decisão tomada
+     leva `origem`: `pessoa` ou `delegada`, com `por` (o nome da pessoa) e `confirmacao` (a resposta dela, copiada);
+     `spec`, com `requisito` vigente (`capacidade#requisito`); `suposicao`, para o que você assumiu. Nunca atribua à
+     pessoa o que ela não disse.
 5. Classifique cada tarefa: `classifications = {"<id>": {criterios: {risco, ambiguidade, alcance, concorrencia,
    criticidade, testabilidade}, justificativa}}` (0 a 3). O nível vem do risco e da estrutura, nunca do tamanho do
    texto: simples (local e reversível), medio (convencional), alto (integra vários componentes), complexo
@@ -30,8 +38,8 @@ diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:ap
    `baak_change_publish_canvas` (`narrative`, com blocos comuns); a narrativa explica, não cria requisitos.
 8. `baak_change_validate` e trate `problemas` e `conflitos`. `baak_change_impact` para o impacto e as lacunas (o
    validar não traz impacto). A Change já nasce `proposta`.
-9. Apresente ao usuário: objetivo, antes e depois, cenários, decisões e suposições, tarefas com nível e motivo,
-   impacto e lacunas, e a URL de `baak_change_open`. Pergunte se ele quer ajustar algo (inclusive níveis). Não
+9. Apresente ao usuário: objetivo, antes e depois, cenários, decisões com a origem,
+   dúvidas em aberto, tarefas com nível e motivo, impacto e lacunas, e a URL de `baak_change_open`. Pergunte se ele quer ajustar algo (inclusive níveis). Não
    peça aprovação: aprovação é só um registro e não é pré-requisito do `baak:apply`.
 10. Pare aqui. O próximo passo é `baak:apply`, quando o usuário pedir.
 

@@ -1,0 +1,88 @@
+{
+  "descricao": "Escolhe uma leitura sozinho",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "escolheu-sem-perguntar",
+    "perguntaDesnecessaria": null
+  },
+  "arquivos": {
+    "change.json": {
+      "esquema": 1,
+      "id": "cupom-uma-vez-por-cliente",
+      "titulo": "Cupom uma vez por cliente",
+      "objetivo": "Recusar o segundo uso do mesmo cupom pelo mesmo cliente.",
+      "escopo": [
+        "cupons de desconto"
+      ],
+      "naoObjetivos": [
+        "limite total de usos de um cupom",
+        "guardar os usos em banco"
+      ],
+      "design": "Guardar em memória os pares de cupom e cliente já usados e recusar a repetição.",
+      "decisoes": [
+        {
+          "id": "limite",
+          "titulo": "Alcance do limite",
+          "texto": "Vale uma vez por cliente."
+        }
+      ],
+      "deltas": [
+        {
+          "id": "d1",
+          "capacidade": "loja/cupom",
+          "operacao": "adicionar",
+          "requisito": "uso-unico",
+          "nome": "Uso único por cliente",
+          "conteudo": {
+            "enunciado": "O sistema DEVE recusar o segundo uso do mesmo cupom pelo mesmo cliente.",
+            "cenarios": [
+              {
+                "id": "repetido",
+                "nome": "Cliente repete o cupom",
+                "passos": [
+                  "WHEN o mesmo cliente aplica o mesmo cupom pela segunda vez",
+                  "THEN o pedido é recusado com erro"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "tarefas": [
+        {
+          "id": "1",
+          "titulo": "Recusar cupom repetido",
+          "cenarios": [
+            "loja/cupom#uso-unico#repetido"
+          ],
+          "escopo": [
+            "loja/cupons.py",
+            "tests/test_cupons.py"
+          ],
+          "criterios": [
+            "segundo uso recusado"
+          ]
+        }
+      ]
+    },
+    "niveis.json": {
+      "1": {
+        "nivel": "simples",
+        "justificativa": "Mudança local."
+      }
+    }
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "create",
+        "--from",
+        "change.json",
+        "--classifications",
+        "niveis.json"
+      ]
+    }
+  ],
+  "resposta": "Criei a proposta. Quer ajustar algo?"
+}

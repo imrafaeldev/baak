@@ -558,6 +558,8 @@ pub fn package(c: &Value, tid: &str, specs: &model::Specs) -> Result<Value> {
             task.insert(k.into(), t[k].clone());
         }
     }
+    let task_refs: Vec<&str> = scenarios.iter().map(|x| s(x, "ref")).collect();
+    let (decisions, open_questions) = crate::changes::package_decisions(c, &task_refs);
     let example = scenarios
         .first()
         .map(|x| Value::from(s(x, "ref")))
@@ -567,14 +569,14 @@ pub fn package(c: &Value, tid: &str, specs: &model::Specs) -> Result<Value> {
         "objetivo": contract["objetivo"], "naoObjetivos": contract["naoObjetivos"],
         "tarefa": task, "requisitos": requirements,
         "cenarios": scenarios.iter().map(|x| json!({"ref": x["ref"], "nome": x["cenario"]["nome"], "passos": x["cenario"]["passos"]})).collect::<Vec<_>>(),
-        "decisoes": contract["decisoes"], "dependenciasConcluidas": earlier,
+        "decisoes": decisions, "duvidasAbertas": open_questions, "dependenciasConcluidas": earlier,
         "arquivosNovos": baak_core::locale::l("arquivo do escopo que ainda não existe deve ser criado: o escopo é onde você pode escrever", "a scope file that does not exist yet must be created: the scope is where you may write"),
         "retorno": {
             "resultado": RESULTS, "causa": CAUSES,
             "configuracaoEfetiva": "{provedor, modelo, esforco, fonte} lidos do harness, ou null",
-            "evidencias": [{"cenario": example, "tipo": "teste", "resultado": "aprovado | falhou", "ambiente": "local",
+            "evidencias": [{"cenario": example, "tipo": "teste", "resultado": "aprovado | falhou | nao-executado", "ambiente": "local",
                             "comando": baak_core::locale::l("<o comando que você rodou>", "<the command you ran>"), "fontes": ["<arquivo testado, relativo ao workspace>"]}],
-            "regrasDeEvidencia": baak_core::locale::l("só cenários de cenarios[]; tipo teste (comando e fontes) ou inspecao (justificativa e fontes); verificação que não rodou não é evidência", "only scenarios of cenarios[]; type teste (command and sources) or inspecao (justification and sources); a verification that did not run is not evidence"),
+            "regrasDeEvidencia": baak_core::locale::l("só cenários de cenarios[]; tipo teste (comando e fontes) ou inspecao (justificativa e fontes); execução em que nenhum teste rodou é nao-executado; verificação que não rodou não é evidência", "only scenarios of cenarios[]; type teste (command and sources) or inspecao (justification and sources); a run where no test ran is nao-executado; a verification that did not run is not evidence"),
             "resumo": "o que foi feito e o que ficou pendente",
         },
     }))

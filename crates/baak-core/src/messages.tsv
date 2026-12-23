@@ -88,6 +88,8 @@ an exception needs a justification	uma exceção precisa de justificativa	an exc
 invalid result: {}	resultado inválido: {}	invalid result: {}
 say which environment was evaluated	diga qual ambiente foi avaliado	say which environment was evaluated
 a test evidence needs the command that ran	uma evidência de teste precisa do comando que rodou	a test evidence needs the command that ran
+the output shows that no test ran: it does not prove the scenario	a saída mostra que nenhum teste rodou: ela não comprova o cenário	the output shows that no test ran: it does not prove the scenario
+Fix the filter or path so that a test runs and send the whole output, or record the result as nao-executado	Corrija o filtro ou o caminho para que um teste rode e envie a saída inteira, ou registre o resultado como nao-executado	Fix the filter or path so that a test runs and send the whole output, or record the result as nao-executado
 cite the tested source (file/lines) or the commit	cite a fonte testada (arquivo/linhas) ou o commit	cite the tested source (file/lines) or the commit
 an inspection needs a justification and at least one source	uma inspeção precisa de justificativa e de pelo menos uma fonte	an inspection needs a justification and at least one source
 evidencias must be a list	evidencias precisa ser uma lista	evidencias must be a list
@@ -545,3 +547,35 @@ validity needs since, until or condition	a validade precisa de since, until ou c
 validity: 'since' must not be after 'until'	validade: 'since' não pode ser depois de 'until'	validity: 'since' must not be after 'until'
 bounding the validity requires a note explaining why	delimitar a validade exige uma nota explicando o motivo	bounding the validity requires a note explaining why
 'since' must be before 'until'	'since' deve ser anterior a 'until'	'since' must be before 'until'
+the cited requirement is not in force: {}	o requisito citado não está vigente: {}	the cited requirement is not in force: {}
+Cite <capability>#<requirement> of a current spec (baak_spec_list, baak_spec_get); a requirement this Change only proposes does not count	Cite <capacidade>#<requisito> de uma spec vigente (baak_spec_list, baak_spec_get); um requisito que esta Change apenas propõe não conta	Cite <capability>#<requirement> of a current spec (baak_spec_list, baak_spec_get); a requirement this Change only proposes does not count
+unknown decision: {}	decisão desconhecida: {}	unknown decision: {}
+Use an id of decisoes[] of the current revision (baak_change_get, section decisoes)	Use um id de decisoes[] da revisão atual (baak_change_get, seção decisoes)	Use an id of decisoes[] of the current revision (baak_change_get, section decisoes)
+the decision {} is still open: there is nothing to confirm	a decisão {} ainda está em aberto: não há o que confirmar	the decision {} is still open: there is nothing to confirm
+Answer it in a new revision (baak_change_revise): remove situacao and record the origin	Responda numa nova revisão (baak_change_revise): remova situacao e registre a origem	Answer it in a new revision (baak_change_revise): remove situacao and record the origin
+the decision {} has origin {}: only a suposicao is confirmed	a decisão {} tem origem {}: só uma suposicao é confirmada	the decision {} has origin {}: only a suposicao is confirmed
+Confirm only decisions with origem suposicao; to change another one, revise the contract	Confirme só decisões com origem suposicao; para mudar outra, revise o contrato	Confirm only decisions with origem suposicao; to change another one, revise the contract
+{} decision(s) still open	{} decisão(ões) em aberto	{} decision(s) still open
+efeitos must be a list	efeitos precisa ser uma lista	efeitos must be a list
+Send a list: new effects {descricao, fontes}, resolutions {id, situacao, ...}	Envie uma lista: efeitos novos {descricao, fontes}, resoluções {id, situacao, ...}	Send a list: new effects {descricao, fontes}, resolutions {id, situacao, ...}
+each effect is an object	cada efeito é um objeto	each effect is an object
+unexpected field: {}	campo não esperado: {}	unexpected field: {}
+A new effect takes descricao and fontes; resolve it afterwards, by its id	Um efeito novo leva descricao e fontes; resolva-o depois, pelo id	A new effect takes descricao and fontes; resolve it afterwards, by its id
+aceito takes aceitoPor and confirmacao; removido, justificativa; no-contrato, requisito	aceito leva aceitoPor e confirmacao; removido, justificativa; no-contrato, requisito	aceito takes aceitoPor and confirmacao; removido, justificativa; no-contrato, requisito
+say what the effect is	diga qual é o efeito	say what the effect is
+Describe in descricao what the implementation does beyond the contract	Descreva em descricao o que a implementação faz além do contrato	Describe in descricao what the implementation does beyond the contract
+Write it without the secret value; nothing was recorded	Escreva sem o valor do segredo; nada foi gravado	Write it without the secret value; nothing was recorded
+an effect needs at least one source	um efeito precisa de pelo menos uma fonte	an effect needs at least one source
+unknown effect: {}	efeito desconhecido: {}	unknown effect: {}
+Use an id of an open effect (next step of the Change); a new effect has no id	Use o id de um efeito em aberto (próximo passo da Change); um efeito novo não tem id	Use an id of an open effect (next step of the Change); a new effect has no id
+unknown situation: {}	situação desconhecida: {}	unknown situation: {}
+Use: aceito, removido, no-contrato	Use: aceito, removido, no-contrato	Use: aceito, removido, no-contrato
+a removed effect needs a justification	um efeito removido precisa de justificativa	a removed effect needs a justification
+Say in justificativa how it was removed	Diga em justificativa como ele foi removido	Say in justificativa how it was removed
+the effect {} is already resolved as {}	o efeito {} já foi resolvido como {}	the effect {} is already resolved as {}
+The recorded resolution stands; for something else that is there, register a new effect with its own description and sources	A resolução registrada vale; se há outra coisa ali, registre um efeito novo com descrição e fontes próprias	The recorded resolution stands; for something else that is there, register a new effect with its own description and sources
+the requirement is not in this revision of the Change: {}	o requisito não está nesta revisão da Change: {}	the requirement is not in this revision of the Change: {}
+Cite <capability>#<requirement> of a delta of this revision; an open Change can be revised to include it	Cite <capacidade>#<requisito> de um delta desta revisão; uma Change aberta pode ser revisada para incluí-lo	Cite <capability>#<requirement> of a delta of this revision; an open Change can be revised to include it
+{} effect(s) outside the contract still open	{} efeito(s) fora do contrato em aberto	{} effect(s) outside the contract still open
+a concluded Change takes no new effect	uma Change concluída não aceita efeito novo	a concluded Change takes no new effect
+Send only resolutions {id, situacao, ...} of its recorded effects; report something new in an open Change	Envie só resoluções {id, situacao, ...} dos efeitos registrados; informe o que for novo numa Change aberta	Send only resolutions {id, situacao, ...} of its recorded effects; report something new in an open Change

@@ -8,18 +8,22 @@
 //! ([`model::canonical_state`]) and written back in it on the next write.
 //! Changing the normative content creates a new revision and clears the approval and verification records of the
 //! previous one; progress, evidence and classification are operational and keep the revision. Every write is one transaction of the project:
-//! the documents are committed together with the project revision, so concurrent writers retry on conflict.
+//! the documents are committed together with the project revision, so concurrent writers retry on conflict. Concluding
+//! also writes, in that same transaction, the graph nodes of the decisions a person made ([`Tx::archive`]).
 //!
 //! Documents keep the legacy layout (`specs/<cap>.toon`, `changes/<id>/{change.toon,estado.json,manifesto.json,
 //! canvas.json}`, `changes/<id>/historico/<rev>/…`, `normativo/<registry>.json`) under kind `legacy/<first dir>`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
 use baak_core::norms::model::{self, Specs, arr, refuse, s, strs, truthy};
 use baak_core::norms::{classification, conformance, impact, presentation};
 use baak_core::time::{self, Timestamp};
-use baak_core::{ChangeSet, DocumentWrite, Graph, JournalEntry, BaakError, secrets, toon};
+use baak_core::{
+    ChangeSet, DocumentWrite, Graph, JournalEntry, BaakError, Schema, Source, SourceKind, Status,
+    messages, ops, secrets, text, toon,
+};
 use baak_store::StoreError;
 use serde_json::{Map, Value, json};
 
@@ -29,7 +33,9 @@ mod read;
 mod review;
 pub use read::{ReadOptions, SECTIONS};
 
-use crate::{Baak, MAX_ATTEMPTS, Result, WriteMeta, store_error};
+use crate::{
+    Batch, BatchOperation, Baak, MAX_ATTEMPTS, Operation, Result, WriteMeta, journal_for, store_error,
+};
 
 pub const STATES: &[&str] = model::CHANGE_STATES;
 pub const FINAL: &[&str] = &["concluida", "cancelada"];
@@ -99,8 +105,11 @@ pub struct Tx {
     journal: Vec<(String, String, Map<String, Value>)>,
     /// Task (work item) the write belongs to: a Change created under it is linked to its record.
     pub task: Option<String>,
-    /// Graph as loaded, kept only once the transaction changes task records.
+    /// Graph as loaded, kept by [`Tx::graph_mut`] once the transaction changes the graph: without it, nothing of
+    /// `graph` is written.
     graph_before: Option<Graph>,
+    /// Schema of the project, loaded only for writes ([`Baak::changes_write`]).
+    schema: Schema,
     /// Loaded for a listing: the graph (and so task records) was not read.
     pub(crate) listing: bool,
 }
@@ -230,6 +239,12 @@ impl Tx {
         }, "phases": lanes, "intersections": intersections}),
         )
     }
+    /// The graph to change: what differs from the loaded one is committed with the documents.
+    fn graph_mut(&mut self) -> &mut Graph {
+        self.graph_before.get_or_insert_with(|| self.graph.clone());
+        &mut self.graph
+    }
+
     // ------------------------------------------------------------------ documents
 
     fn put(&mut self, id: &str, body: String) {
@@ -963,6 +978,288 @@ pub(crate) fn with(mut v: Value, k: &str, x: impl Into<Value>) -> Value {
     v
 }
 
+// ------------------------------------------------------------------ decision origin
+
+/// Origin a decision holds today (see [`effective_origin`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EffectiveOrigin<'a> {
+    /// `pessoa`, `delegada`, `spec`, `suposicao` or `nao-informada`.
+    pub origin: &'a str,
+    /// `{por, confirmacao, em, sessao, registradoPor, revisao, hashDecisao}` of the person who confirmed an
+    /// assumption. When present the decision was born as `suposicao` and now holds as `pessoa`.
+    pub confirmed: Option<&'a Value>,
+}
+
+/// What a confirmation refers to: the whole content of the decision, whatever the order of its fields.
+fn decision_fingerprint(decision: &Value) -> String {
+    let fields: BTreeMap<&String, &Value> = decision.as_object().into_iter().flatten().collect();
+    model::sha(&json!(fields).to_string())
+}
+
+/// The origin of a decision of the contract, given the Change's state (`estado`). The only place that reads
+/// `decisoesConfirmadas`: a confirmation counts for an assumption, and only while the decision is the confirmed one.
+pub fn effective_origin<'a>(decision: &'a Value, state: &'a Value) -> EffectiveOrigin<'a> {
+    let declared = model::decision_origin(decision);
+    let confirmed = state
+        .get("decisoesConfirmadas")
+        .and_then(|all| all.get(s(decision, "id")))
+        .filter(|c| {
+            declared == "suposicao" && s(c, "hashDecisao") == decision_fingerprint(decision)
+        });
+    EffectiveOrigin {
+        origin: if confirmed.is_some() {
+            "pessoa"
+        } else {
+            declared
+        },
+        confirmed,
+    }
+}
+
+/// The decisions of a task package: `(decided, open)`. A decided one carries the origin that holds today; an open one
+/// is a question, marked when it touches one of the task's `scenarios`.
+pub(crate) fn package_decisions(c: &Value, scenarios: &[&str]) -> (Vec<Value>, Vec<Value>) {
+    let (mut decided, mut open) = (Vec::new(), Vec::new());
+    for d in arr(&c["contrato"], "decisoes") {
+        if s(d, "situacao") == model::DECISION_OPEN {
+            let cited = strs(d, "cenarios");
+            let touches = cited.iter().any(|r| scenarios.contains(&r.as_str()));
+            let mut q = json!({"id": d["id"], "titulo": d["titulo"], "texto": d["texto"], "pergunta": d["pergunta"],
+                "cenarios": cited, "afetaEstaTarefa": touches});
+            if touches {
+                q["orientacao"] = baak_core::locale::l(
+                    "esta tarefa depende desta dúvida: não a resolva por conta própria; devolva bloqueada com a pergunta",
+                    "this task depends on this question: do not settle it yourself; return bloqueada with the question",
+                )
+                .into();
+            }
+            open.push(q);
+            continue;
+        }
+        let holds = effective_origin(d, &c["estado"]);
+        let mut item = d.clone();
+        item["origem"] = holds.origin.into();
+        if let Some(confirmation) = holds.confirmed {
+            item["origemDeclarada"] = model::decision_origin(d).into();
+            item["por"] = confirmation["por"].clone();
+            item["confirmacao"] = confirmation["confirmacao"].clone();
+            item["confirmadaEm"] = confirmation["em"].clone();
+        }
+        decided.push(item);
+    }
+    (decided, open)
+}
+
+// ------------------------------------------------------------------ effects outside the contract
+
+const EFFECT_OPEN: &str = "aberto";
+const EFFECT_RESOLUTIONS: &[&str] = &["aceito", "removido", "no-contrato"];
+
+/// What identifies an effect: its description and where it is, whatever the order of the sources and what they held
+/// (hash, commit, instant) when recorded.
+fn effect_key(effect: &Value) -> (&str, BTreeSet<String>) {
+    let places = arr(effect, "fontes").iter().map(|f| {
+        json!([
+            f["tipo"],
+            f["repo"],
+            f["caminho"],
+            f["linhas"],
+            f["url"],
+            f["referencia"]
+        ])
+        .to_string()
+    });
+    (s(effect, "descricao"), places.collect())
+}
+
+/// The number of the current revision. The conclusion keeps its review list in `estado.revisao`, so a concluded
+/// Change holds the number in its consolidation.
+fn normative_revision(state: &Value) -> Option<i64> {
+    state["revisao"]
+        .as_i64()
+        .or_else(|| state["consolidacao"]["revisao"].as_i64())
+}
+
+fn open_effects(state: &Value) -> Vec<&Value> {
+    arr(state, "efeitos")
+        .iter()
+        .filter(|e| s(e, "situacao") == EFFECT_OPEN)
+        .collect()
+}
+
+/// `out` plus the effects still open, when there are any (shown, never blocking).
+fn with_open_effects(mut out: Value, state: &Value) -> Value {
+    let open: Vec<Value> = open_effects(state).into_iter().cloned().collect();
+    if !open.is_empty() {
+        out["openEffects"] = open.into();
+    }
+    out
+}
+
+// ------------------------------------------------------------------ decisions in the graph
+
+/// `out` plus what the conclusion did with the decisions, when the Change has any.
+fn with_decisions(mut out: Value, report: Option<Value>) -> Value {
+    if let Some(report) = report {
+        out["decisions"] = report;
+    }
+    out
+}
+
+/// Only decisions written before the origin existed: their Change is stored as it always was.
+fn only_uninformed(report: &Value) -> bool {
+    arr(report, "criadas").is_empty()
+        && arr(report, "existentes").is_empty()
+        && arr(report, "foraDoGrafo")
+            .iter()
+            .all(|x| s(x, "motivo") == "sem-origem")
+}
+
+/// Why a decision does not go to the graph, `(reason, explanation)`; `None` when the person decided it.
+fn kept_out(decision: &Value, state: &Value) -> Option<(&'static str, String)> {
+    use baak_core::locale::l;
+    if s(decision, "situacao") == model::DECISION_OPEN {
+        let detail = l("a dúvida continua em aberto", "the question is still open");
+        return Some(("duvida-aberta", detail.into()));
+    }
+    match effective_origin(decision, state).origin {
+        "pessoa" | "delegada" => None,
+        "suposicao" => {
+            let detail = l(
+                "ninguém confirmou a suposição",
+                "nobody confirmed the assumption",
+            );
+            Some(("suposicao-nao-confirmada", detail.into()))
+        }
+        "spec" => Some((
+            "origem-spec",
+            baak_core::lf!(
+                "a decisão já está na spec: {}",
+                "the decision is already in the spec: {}",
+                s(decision, "requisito")
+            ),
+        )),
+        _ => {
+            let detail = l(
+                "a decisão não informa quem decidiu",
+                "the decision does not say who decided it",
+            );
+            Some(("sem-origem", detail.into()))
+        }
+    }
+}
+
+/// The Change and the decision as a source: `items: ["decisao:<id>"]` of `baak_change_get` reads it back.
+fn decision_source(cid: &str, decision: &str) -> Source {
+    Source {
+        kind: SourceKind::Conversation,
+        repo: None,
+        path: None,
+        lines: None,
+        url: None,
+        reference: Some(format!("change:{cid}#decisao:{decision}")),
+        hash: None,
+        commit: None,
+        uncommitted: false,
+        at: None,
+    }
+}
+
+/// The node of a decision. A text over the summary limit goes whole to `details`.
+fn decision_node(
+    decision: &Value,
+    graph: &Graph,
+    max_summary: usize,
+    source: Source,
+) -> ops::NewNode {
+    let title = s(decision, "titulo");
+    // The same title may belong to an obsolete node or to another decision. The next free id lets the graph's own
+    // duplicate check compare the contents instead of refusing by the id alone.
+    let base = format!("decision:{}", text::slugify(title));
+    let id = std::iter::once(base.clone())
+        .chain((2..).map(|n| format!("{base}-{n}")))
+        .find(|id| graph.node(id).is_none());
+    let body = s(decision, "texto").trim();
+    let summary = shortened(&text::squash(body), max_summary);
+    ops::NewNode {
+        id,
+        kind: "decision".into(),
+        title: title.into(),
+        details: (summary != body).then(|| body.to_string()),
+        summary,
+        sources: vec![source],
+        ..Default::default()
+    }
+}
+
+/// `line` within `max` characters, cut at a word when it does not fit.
+fn shortened(line: &str, max: usize) -> String {
+    if line.chars().count() <= max {
+        return line.to_string();
+    }
+    let head: String = line.chars().take(max.saturating_sub(1)).collect();
+    let cut = head.rfind(' ').unwrap_or(head.len());
+    format!("{}…", head[..cut].trim_end())
+}
+
+/// Why the graph refused an item, in the current language. A possible secret is not described by the original
+/// message, which carries the id made from the title.
+fn refusal(e: &BaakError) -> String {
+    if e.code == "SEGREDO_DETECTADO" {
+        return baak_core::locale::l(
+            "possível segredo no título ou no texto da decisão",
+            "possible secret in the title or in the text of the decision",
+        )
+        .into();
+    }
+    messages::translate(&e.message, baak_core::locale::current()).unwrap_or(e.message.clone())
+}
+
+fn problem(e: BaakError) -> Value {
+    json!({"code": e.code, "path": e.path, "message": e.message, "hint": e.hint.unwrap_or_default()})
+}
+
+fn trimmed<'a>(fields: &'a Map<String, Value>, name: &str) -> &'a str {
+    fields
+        .get(name)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+}
+
+/// A field the item does not take is refused instead of silently dropped.
+fn unexpected_fields(
+    fields: &Map<String, Value>,
+    allowed: &[&str],
+    path: &str,
+    hint: &str,
+) -> Vec<Value> {
+    fields
+        .iter()
+        .filter(|(name, value)| !value.is_null() && !allowed.contains(&name.as_str()))
+        .map(|(name, _)| {
+            problem(err(
+                "EFEITO_INVALIDO",
+                format!("unexpected field: {name}"),
+                &format!("{path}.{name}"),
+                hint,
+            ))
+        })
+        .collect()
+}
+
+/// Effects take no `secretConfirmed`, like the texts of an evidence.
+fn effect_secret(text: &str, path: &str) -> Option<Value> {
+    secrets::detect(text).map(|kind| {
+        problem(err(
+            "SEGREDO_DETECTADO",
+            format!("effect: possible secret ({kind})"),
+            path,
+            "Write it without the secret value; nothing was recorded",
+        ))
+    })
+}
+
 /// Reads a contract given as TOON, JSON text or an object: `(normalized contract, phase if present)`.
 fn read_contract(input: &Value, strict: bool) -> Result<(Value, Option<Option<Value>>)> {
     let mut raw = match input {
@@ -1012,6 +1309,7 @@ impl Tx {
                 "Use baak_change_revise with the current revision, or another id",
             ));
         }
+        self.check_decisions(&contract)?;
         refuse(&self.check_references(&contract)?)?;
         let specs = self.effective_specs(&contract)?;
         model::fill_bases(&mut contract, &specs, None);
@@ -1050,14 +1348,12 @@ impl Tx {
         let mut out = summary(&c, &warnings);
         if let Some(task) = self.task.clone() {
             let (tid, _) = baak_core::tasks::task_id(&task)?;
-            if self.graph_before.is_none() {
-                self.graph_before = Some(self.graph.clone());
-            }
             let actor = baak_core::Actor {
                 by: Some(self.by.clone()).filter(|b| !b.is_empty()),
                 session: Some(self.session.clone()).filter(|s| !s.is_empty()),
             };
-            baak_core::tasks::link_change(&mut self.graph, &tid, &cid, &actor, self.now_ts)?;
+            let now = self.now_ts;
+            baak_core::tasks::link_change(self.graph_mut(), &tid, &cid, &actor, now)?;
             out["projectTasks"] = json!([tid]);
         }
         Ok(out)
@@ -1086,6 +1382,7 @@ impl Tx {
                 "",
             ));
         }
+        self.check_decisions(&contract)?;
         if let Some(p) = phase {
             self.change_phase(&mut c["estado"], p);
         }
@@ -1097,6 +1394,68 @@ impl Tx {
             input.note.clone(),
             "revisar",
         )
+    }
+
+    /// What only `create` and `revise` check about the decisions: a cited requirement is in force (in the current
+    /// specs, not in this Change's deltas) and the person named is not who writes. Stored Changes are not re-checked.
+    fn check_decisions(&self, contract: &Value) -> Result<()> {
+        let specs = self.read_specs()?;
+        let mut problems = Vec::new();
+        for (i, d) in arr(contract, "decisoes").iter().enumerate() {
+            match s(d, "origem") {
+                "spec" => {
+                    let cited = s(d, "requisito");
+                    let (cap, rid) = cited.split_once('#').unwrap_or_default();
+                    if model::requirement_of(specs.get(cap), rid).is_none() {
+                        problems.push(json!({
+                            "code": "REQUISITO_INEXISTENTE",
+                            "path": format!("decisoes[{i}].requisito"),
+                            "message": format!("the cited requirement is not in force: {cited}"),
+                            "hint": "Cite <capability>#<requirement> of a current spec (baak_spec_list, baak_spec_get); a requirement this Change only proposes does not count",
+                        }));
+                    }
+                }
+                "pessoa" | "delegada" => {
+                    if let Err(e) = conformance::human_approval(
+                        d["por"].as_str(),
+                        d["confirmacao"].as_str(),
+                        &self.by,
+                        &format!("decisoes[{i}].por"),
+                    ) {
+                        problems.push(json!({"code": e.code, "path": e.path, "message": e.message, "hint": e.hint}));
+                    }
+                }
+                _ => {}
+            }
+        }
+        refuse(&problems)
+    }
+
+    /// Drops the confirmations of the decisions that changed or disappeared in `contract`; the others stay.
+    fn discard_confirmations(&self, state: &mut Value, contract: &Value) {
+        let Some(all) = state.get("decisoesConfirmadas").and_then(Value::as_object) else {
+            return;
+        };
+        let stale: Vec<(String, Value)> = all
+            .iter()
+            .filter(|(id, confirmation)| {
+                !arr(contract, "decisoes").iter().any(|d| {
+                    s(d, "id") == id.as_str()
+                        && s(confirmation, "hashDecisao") == decision_fingerprint(d)
+                })
+            })
+            .map(|(id, confirmation)| (id.clone(), confirmation["por"].clone()))
+            .collect();
+        for (id, by) in stale {
+            if let Some(all) = state["decisoesConfirmadas"].as_object_mut() {
+                all.shift_remove(&id);
+            }
+            self.record(
+                state,
+                "descartar-confirmacao",
+                vec![("decisao", id.into()), ("confirmadoPor", by)],
+            );
+        }
     }
 
     fn publish_revision(
@@ -1182,6 +1541,8 @@ impl Tx {
                     ),
                 ],
             );
+            // revise and rebase end here: the only paths that replace the contract
+            self.discard_confirmations(&mut state, &c["contrato"]);
         } else {
             self.record(
                 &mut state,
@@ -1393,7 +1754,7 @@ impl Tx {
         let c = self.read_change(cid)?;
         let st = &c["estado"];
         let state = s(st, "estado");
-        let revision = st["revisao"].as_i64().unwrap_or(0);
+        let revision = normative_revision(st).unwrap_or(0);
         let author = arr(st, "historico")
             .iter()
             .find(|h| s(h, "operacao") == "criar")
@@ -1415,6 +1776,34 @@ impl Tx {
                 "APROVACAO_AUSENTE",
                 format!("revision {revision} has no human approval recorded"),
                 json!([]),
+            ));
+        }
+        // an open decision is shown, never blocking
+        if matches!(state, "proposta" | "em-implementacao") {
+            let open: Vec<&str> = arr(&c["contrato"], "decisoes")
+                .iter()
+                .filter(|d| s(d, "situacao") == model::DECISION_OPEN)
+                .map(|d| s(d, "id"))
+                .collect();
+            if !open.is_empty() {
+                notes.push(blocker(
+                    "DECISAO_ABERTA",
+                    format!("{} decision(s) still open", open.len()),
+                    json!(open),
+                ));
+            }
+        }
+        // shown until a person accepts it, it is removed or the contract covers it; never blocking. A cancelled Change
+        // takes no effects, so it has nothing to warn about
+        let effects: Vec<&str> = open_effects(st).iter().map(|e| s(e, "id")).collect();
+        if !effects.is_empty() && state != "cancelada" {
+            notes.push(blocker(
+                "EFEITO_FORA_DO_CONTRATO",
+                format!(
+                    "{} effect(s) outside the contract still open",
+                    effects.len()
+                ),
+                json!(effects),
             ));
         }
         let (action, human) = match state {
@@ -1589,6 +1978,90 @@ impl Tx {
             "approval",
             c["estado"]["aprovacao"].clone(),
         ))
+    }
+
+    /// Records that a person confirmed an assumption (origin `suposicao`). Like the phase, it is state: the
+    /// revision, the hash, the approval, the verification and the evidence stay as they are.
+    pub fn confirm_decision(
+        &mut self,
+        cid: &str,
+        revision: Option<i64>,
+        decision: &str,
+        confirmed_by: Option<&str>,
+        confirmation: Option<&str>,
+    ) -> Result<Value> {
+        let mut c = self.read_change(cid)?;
+        require_state(&c, &open_states())?;
+        require_revision(&c, revision)?;
+        let Some(d) = arr(&c["contrato"], "decisoes")
+            .iter()
+            .find(|d| s(d, "id") == decision)
+        else {
+            return Err(err(
+                "DECISAO_INEXISTENTE",
+                format!("unknown decision: {decision}"),
+                "decisao",
+                "Use an id of decisoes[] of the current revision (baak_change_get, section decisoes)",
+            ));
+        };
+        if s(d, "situacao") == model::DECISION_OPEN {
+            return Err(err(
+                "DECISAO_ABERTA",
+                format!("the decision {decision} is still open: there is nothing to confirm"),
+                "decisao",
+                "Answer it in a new revision (baak_change_revise): remove situacao and record the origin",
+            ));
+        }
+        let origin = model::decision_origin(d);
+        if origin != "suposicao" {
+            return Err(err(
+                "DECISAO_SEM_SUPOSICAO",
+                format!(
+                    "the decision {decision} has origin {origin}: only a suposicao is confirmed"
+                ),
+                "decisao",
+                "Confirm only decisions with origem suposicao; to change another one, revise the contract",
+            ));
+        }
+        let (name, phrase) =
+            conformance::human_approval(confirmed_by, confirmation, &self.by, "confirmadoPor")?;
+        let answer = |mut out: Value, record: &Value| {
+            out["decision"] = decision.into();
+            out["confirmation"] = record.clone();
+            out
+        };
+        if let Some(record) = effective_origin(d, &c["estado"]).confirmed {
+            return Ok(with(
+                answer(summary(&c, &[]), record),
+                "alreadyConfirmed",
+                true,
+            ));
+        }
+        let record = json!({
+            "por": name, "confirmacao": phrase, "em": self.now, "sessao": self.session, "registradoPor": self.by,
+            "revisao": revision, "hashDecisao": decision_fingerprint(d),
+        });
+        c["estado"]["decisoesConfirmadas"][decision] = record.clone();
+        let mut st = c["estado"].take();
+        self.record(
+            &mut st,
+            "confirmar-decisao",
+            vec![
+                ("decisao", decision.into()),
+                ("confirmadoPor", name.clone().into()),
+            ],
+        );
+        c["estado"] = st;
+        self.write_change(&mut c, false)?;
+        self.journal(
+            "confirm-decision",
+            cid,
+            Map::from_iter([
+                ("decision".to_string(), Value::from(decision)),
+                ("confirmedBy".to_string(), Value::from(name)),
+            ]),
+        );
+        Ok(answer(summary(&c, &[]), &record))
     }
 
     fn require_dependencies(&self, c: &Value) -> Result<()> {
@@ -1859,6 +2332,310 @@ impl Tx {
         Ok(with(summary(&c, &[]), "evidence", ev))
     }
 
+    /// Applies the effects a verification carries to `state`: new findings `{descricao, fontes}` and resolutions of
+    /// recorded ones `{id, situacao, ...}` (only these when `resolutions_only`). Every item is checked and all the
+    /// problems are returned together; with any of them the caller fails, so nothing is written.
+    fn apply_effects(
+        &self,
+        contract: &Value,
+        state: &mut Value,
+        effects: &Value,
+        resolutions_only: bool,
+    ) -> Result<()> {
+        let Some(items) = effects.as_array() else {
+            return Err(err(
+                "EFEITO_INVALIDO",
+                "efeitos must be a list",
+                "efeitos",
+                "Send a list: new effects {descricao, fontes}, resolutions {id, situacao, ...}",
+            ));
+        };
+        let mut problems = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let path = format!("efeitos[{i}]");
+            let Some(fields) = item.as_object() else {
+                problems.push(problem(err(
+                    "EFEITO_INVALIDO",
+                    "each effect is an object",
+                    &path,
+                    "Send a list: new effects {descricao, fontes}, resolutions {id, situacao, ...}",
+                )));
+                continue;
+            };
+            problems.extend(if fields.get("id").is_some_and(|id| !id.is_null()) {
+                self.resolve_effect(contract, state, fields, &path)
+            } else if resolutions_only {
+                vec![problem(err(
+                    "EFEITO_EM_CHANGE_CONCLUIDA",
+                    "a concluded Change takes no new effect",
+                    &path,
+                    "Send only resolutions {id, situacao, ...} of its recorded effects; report something new in an open Change",
+                ))]
+            } else {
+                self.register_effect(state, fields, &path)
+            });
+        }
+        refuse(&problems)
+    }
+
+    /// The only thing a concluded Change still takes: resolutions of the effects it was concluded with, whose warning
+    /// would otherwise be permanent. Nothing is evaluated again: the verification, the specs, the consolidation and
+    /// the state stay as they are.
+    fn resolve_concluded_effects(
+        &mut self,
+        mut c: Value,
+        revision: Option<i64>,
+        effects: &Value,
+    ) -> Result<Value> {
+        // the entries recorded here carry the number; the review list goes back before writing
+        let review = c["estado"]["revisao"].clone();
+        let number = normative_revision(&c["estado"]);
+        c["estado"]["revisao"] = number.into();
+        require_revision(&c, revision)?;
+        let mut st = c["estado"].take();
+        let before = st.clone();
+        self.apply_effects(&c["contrato"], &mut st, effects, true)?;
+        let resolved: Vec<Value> = arr(&st, "efeitos")
+            .iter()
+            .zip(arr(&before, "efeitos"))
+            .filter(|(now, was)| now != was)
+            .map(|(now, _)| now["id"].clone())
+            .collect();
+        st["revisao"] = review;
+        let list = arr(&st, "efeitos").to_vec();
+        c["estado"] = st;
+        if !resolved.is_empty() {
+            let cid = s(&c["contrato"], "id").to_string();
+            self.write_change(&mut c, false)?;
+            self.journal(
+                "resolve-effect",
+                &cid,
+                Map::from_iter([("effects".to_string(), Value::from(resolved))]),
+            );
+        }
+        let out = with(summary(&c, &[]), "revision", revision);
+        Ok(with(out, "effects", list))
+    }
+
+    /// One source of an effect, normalized like the sources of an evidence. That normalization is only public through
+    /// the building of an evidence, so this builds a throwaway inspection of a placeholder scenario and keeps its source.
+    fn effect_source(&self, source: &Value) -> Result<Value> {
+        let contract = json!({"deltas": [{"capacidade": "c", "requisito": "r", "conteudo": {"cenarios": [{"id": "s"}]}}]});
+        let data = json!({"cenario": "c#r#s", "tipo": "inspecao", "resultado": "aprovado", "ambiente": "x",
+            "justificativa": "x", "fontes": [source]});
+        let mut inspection = conformance::build_evidence(
+            &self.root,
+            &contract,
+            &json!({}),
+            &data,
+            &self.by,
+            &self.session,
+            self.now_ts,
+            None,
+        )?;
+        Ok(inspection["fontes"][0].take())
+    }
+
+    /// Records a new effect. One already recorded with the same description and sources is left as it is, unless it
+    /// was removed: found again, it is open again as a new record. Returns the problems of the item.
+    fn register_effect(
+        &self,
+        state: &mut Value,
+        fields: &Map<String, Value>,
+        path: &str,
+    ) -> Vec<Value> {
+        let mut problems = unexpected_fields(
+            fields,
+            &["descricao", "fontes"],
+            path,
+            "A new effect takes descricao and fontes; resolve it afterwards, by its id",
+        );
+        let description = trimmed(fields, "descricao");
+        let at = format!("{path}.descricao");
+        if description.is_empty() {
+            problems.push(problem(err(
+                "EFEITO_INVALIDO",
+                "say what the effect is",
+                &at,
+                "Describe in descricao what the implementation does beyond the contract",
+            )));
+        }
+        problems.extend(effect_secret(description, &at));
+        let cited = fields
+            .get("fontes")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        if cited.is_empty() {
+            problems.push(problem(err(
+                "EFEITO_SEM_FONTE",
+                "an effect needs at least one source",
+                &format!("{path}.fontes"),
+                "Cite an existing file: a path relative to the workspace, codigo:<repo>:<path>[:N-M] or doc:<path>",
+            )));
+        }
+        let mut sources = Vec::new();
+        for (j, source) in cited.iter().enumerate() {
+            match self.effect_source(source) {
+                Ok(normalized) => sources.push(normalized),
+                Err(mut e) => {
+                    e.path = Some(format!("{path}.fontes[{j}]"));
+                    problems.push(problem(e));
+                }
+            }
+        }
+        if !problems.is_empty() {
+            return problems;
+        }
+        let mut effects = arr(state, "efeitos").to_vec();
+        let effect = json!({
+            "id": format!("ef-{}", effects.len() + 1), "descricao": description, "fontes": sources,
+            "situacao": EFFECT_OPEN, "por": self.by, "sessao": self.session, "em": self.now,
+            "revisao": state["revisao"],
+        });
+        let key = effect_key(&effect);
+        if effects
+            .iter()
+            .any(|e| s(e, "situacao") != "removido" && effect_key(e) == key)
+        {
+            return problems;
+        }
+        let id = effect["id"].clone();
+        effects.push(effect);
+        state["efeitos"] = effects.into();
+        self.record(state, "registrar-efeito", vec![("efeito", id)]);
+        problems
+    }
+
+    /// Resolves a recorded effect: accepted by a person, removed from the code or covered by the contract. Repeating
+    /// the recorded resolution changes nothing; another one is refused. Returns the problems of the item.
+    fn resolve_effect(
+        &self,
+        contract: &Value,
+        state: &mut Value,
+        fields: &Map<String, Value>,
+        path: &str,
+    ) -> Vec<Value> {
+        let id = trimmed(fields, "id");
+        let Some(index) = arr(state, "efeitos").iter().position(|e| s(e, "id") == id) else {
+            return vec![problem(err(
+                "EFEITO_INEXISTENTE",
+                format!("unknown effect: {id}"),
+                &format!("{path}.id"),
+                "Use an id of an open effect (next step of the Change); a new effect has no id",
+            ))];
+        };
+        let situation = trimmed(fields, "situacao");
+        if !EFFECT_RESOLUTIONS.contains(&situation) {
+            return vec![problem(err(
+                "EFEITO_INVALIDO",
+                format!("unknown situation: {situation}"),
+                &format!("{path}.situacao"),
+                "Use: aceito, removido, no-contrato",
+            ))];
+        }
+        let mut allowed = vec!["id", "situacao"];
+        let mut resolution: Vec<(&'static str, Value)> = Vec::new();
+        let mut problems = Vec::new();
+        match situation {
+            "aceito" => {
+                allowed.extend(["aceitoPor", "confirmacao"]);
+                match conformance::human_approval(
+                    fields.get("aceitoPor").and_then(Value::as_str),
+                    fields.get("confirmacao").and_then(Value::as_str),
+                    &self.by,
+                    &format!("{path}.aceitoPor"),
+                ) {
+                    Ok((name, phrase)) => resolution
+                        .extend([("aceitoPor", name.into()), ("confirmacao", phrase.into())]),
+                    Err(mut e) => {
+                        if matches!(
+                            e.code.as_str(),
+                            "APROVACAO_SEM_CONFIRMACAO" | "SEGREDO_DETECTADO"
+                        ) {
+                            e.path = Some(format!("{path}.confirmacao"));
+                        }
+                        problems.push(problem(e));
+                    }
+                }
+            }
+            "removido" => {
+                allowed.push("justificativa");
+                let why = trimmed(fields, "justificativa");
+                let at = format!("{path}.justificativa");
+                if why.is_empty() {
+                    problems.push(problem(err(
+                        "EFEITO_SEM_JUSTIFICATIVA",
+                        "a removed effect needs a justification",
+                        &at,
+                        "Say in justificativa how it was removed",
+                    )));
+                }
+                problems.extend(effect_secret(why, &at));
+                resolution.push(("justificativa", why.into()));
+            }
+            _ => {
+                allowed.push("requisito");
+                resolution.push(("requisito", trimmed(fields, "requisito").into()));
+            }
+        }
+        problems.extend(unexpected_fields(
+            fields,
+            &allowed,
+            path,
+            "aceito takes aceitoPor and confirmacao; removido, justificativa; no-contrato, requisito",
+        ));
+        if !problems.is_empty() {
+            return problems;
+        }
+        let effect = &state["efeitos"][index];
+        let current = s(effect, "situacao");
+        if current != EFFECT_OPEN {
+            // checked before the requirement: a later revision must not turn a repetition into an error
+            if current == situation
+                && resolution
+                    .iter()
+                    .all(|(name, value)| effect["resolucao"].get(name) == Some(value))
+            {
+                return problems;
+            }
+            return vec![problem(err(
+                "EFEITO_JA_RESOLVIDO",
+                format!("the effect {id} is already resolved as {current}"),
+                &format!("{path}.situacao"),
+                "The recorded resolution stands; for something else that is there, register a new effect with its own description and sources",
+            ))];
+        }
+        if situation == "no-contrato" {
+            let cited = trimmed(fields, "requisito");
+            if !arr(contract, "deltas")
+                .iter()
+                .any(|d| model::requirement_ref(s(d, "capacidade"), s(d, "requisito")) == cited)
+            {
+                return vec![problem(err(
+                    "REQUISITO_FORA_DA_CHANGE",
+                    format!("the requirement is not in this revision of the Change: {cited}"),
+                    &format!("{path}.requisito"),
+                    "Cite <capability>#<requirement> of a delta of this revision; an open Change can be revised to include it",
+                ))];
+            }
+        }
+        let mut record: Map<String, Value> = resolution
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.clone()))
+            .collect();
+        record.insert("por".into(), self.by.clone().into());
+        record.insert("sessao".into(), self.session.clone().into());
+        record.insert("em".into(), self.now.clone().into());
+        record.insert("revisao".into(), state["revisao"].clone());
+        state["efeitos"][index]["situacao"] = situation.into();
+        state["efeitos"][index]["resolucao"] = record.into();
+        let mut entry = vec![("efeito", id.into()), ("situacao", situation.into())];
+        entry.extend(resolution);
+        self.record(state, "resolver-efeito", entry);
+        problems
+    }
+
     /// Evaluates the conformance matrix and records the result (a label: it never moves the Change). Approved only
     /// with every task done and every scenario proved; a failed verification is recorded and returned as
     /// `Ok(Err(..))` so the audit entry is committed.
@@ -1867,9 +2644,34 @@ impl Tx {
         cid: &str,
         revision: Option<i64>,
     ) -> Result<std::result::Result<Value, BaakError>> {
+        self.verify_with_effects(cid, revision, None)
+    }
+
+    /// [`Tx::verify`] that also records `effects`, what the implementation does that the contract does not cover
+    /// (see `apply_effects`). They are state, not contract, and do not change the result: they are kept even when the
+    /// verification fails, and both answers list them. A concluded Change takes only resolutions (nothing is
+    /// verified again) and a cancelled one takes none.
+    pub fn verify_with_effects(
+        &mut self,
+        cid: &str,
+        revision: Option<i64>,
+        effects: Option<&Value>,
+    ) -> Result<std::result::Result<Value, BaakError>> {
         let mut c = self.read_change(cid)?;
+        let effects = effects.filter(|e| !e.is_null());
+        if let Some(items) = effects
+            && s(&c["estado"], "estado") == "concluida"
+        {
+            return Ok(Ok(self.resolve_concluded_effects(c, revision, items)?));
+        }
         require_state(&c, &["em-implementacao"])?;
         require_revision(&c, revision)?;
+        if let Some(items) = effects {
+            let mut st = c["estado"].take();
+            self.apply_effects(&c["contrato"], &mut st, items, false)?;
+            c["estado"] = st;
+        }
+        let listed = effects.map(|_| Value::from(arr(&c["estado"], "efeitos").to_vec()));
         let m = conformance::matrix(&self.root, &c["contrato"], &c["estado"]);
         let ok = m["verificavel"] == true;
         let result = json!({"revisao": revision, "hash": c["estado"]["hash"], "em": self.now, "por": self.by, "sessao": self.session,
@@ -1907,15 +2709,19 @@ impl Tx {
                     .map(|x| format!("{}: {}", s(x, "ref"), s(x, "estado"))),
             );
             let shown: Vec<String> = missing.into_iter().take(8).collect();
-            return Ok(Err(err(
+            let mut rejected = err(
                 "VERIFICACAO_REPROVADA",
                 format!("the Change is not verified: {}", shown.join("; ")),
                 "conformidade",
                 "Finish the tasks and record evidence for each scenario",
             )
-            .with("matrix", m)));
+            .with("matrix", m);
+            if let Some(list) = listed {
+                rejected = rejected.with("effects", list);
+            }
+            return Ok(Err(rejected));
         }
-        Ok(Ok(with(
+        let mut out = with(
             with(
                 summary(&c, &[]),
                 "verification",
@@ -1923,12 +2729,20 @@ impl Tx {
             ),
             "matrix",
             m,
-        )))
+        );
+        if let Some(list) = listed {
+            out["effects"] = list;
+        }
+        Ok(Ok(out))
     }
 
     /// Concludes the Change: `em-implementacao` → `concluida`, consolidating the deltas into the specs in one
     /// transaction (repeating it changes nothing). Approval, verification and pending tasks do not gate it; the
     /// dependencies must be concluded, no conflict may block and the consolidation must apply to the current specs.
+    /// Effects outside the contract still open do not block either: they are listed in `openEffects`.
+    ///
+    /// The decisions of the person become `decision` nodes in the same transaction ([`Tx::record_decisions`]);
+    /// `decisions` says what happened to each one.
     pub fn archive(
         &mut self,
         cid: &str,
@@ -1936,7 +2750,7 @@ impl Tx {
     ) -> Result<std::result::Result<Value, BaakError>> {
         let mut c = self.read_change(cid)?;
         if s(&c["estado"], "estado") == "concluida" {
-            return Ok(Ok(with(
+            let out = with(
                 with(
                     summary(&c, &[]),
                     "consolidation",
@@ -1944,7 +2758,10 @@ impl Tx {
                 ),
                 "alreadyArchived",
                 true,
-            )));
+            );
+            let decisions = c["estado"]["consolidacao"].get("decisoes").cloned();
+            let out = with_decisions(out, decisions);
+            return Ok(Ok(with_open_effects(out, &c["estado"])));
         }
         require_state(&c, &["em-implementacao"])?;
         require_revision(&c, revision)?;
@@ -2001,12 +2818,17 @@ impl Tx {
         c["estado"]["consolidacao"] = json!({"em": self.now, "por": self.by, "sessao": self.session, "revisao": revision, "antes": before, "specs": spec_revs});
         // what the work may have made stale (informative, never blocks): changes#revisao-apos-conclusao
         c["estado"]["revisao"] = self.review_list(&c)?;
+        // after the review list, which is about what already existed
+        let decisions = self.record_decisions(&c);
+        if let Some(report) = decisions.as_ref().filter(|r| !only_uninformed(r)) {
+            c["estado"]["consolidacao"]["decisoes"] = report.clone();
+        }
         let mut st = c["estado"].take();
         self.transition(&mut st, "concluida", "concluir", vec![]);
         c["estado"] = st;
         self.write_change(&mut c, false)?;
         self.journal("archive", cid, Map::new());
-        Ok(Ok(with(
+        let out = with(
             with(
                 summary(&c, &[]),
                 "consolidation",
@@ -2014,7 +2836,149 @@ impl Tx {
             ),
             "review",
             c["estado"]["revisao"].clone(),
-        )))
+        );
+        let out = with_decisions(out, decisions);
+        Ok(Ok(with_open_effects(out, &c["estado"])))
+    }
+
+    /// changes/decisoes#no-grafo: a `decision` node for each decision whose origin today is the person
+    /// (`pessoa`, `delegada` or a confirmed `suposicao`), created and linked by the same path as `baak_record`.
+    ///
+    /// No decision stops the conclusion: what the graph refuses stays out with the reason. Returns
+    /// `{criadas: [{decisao, no}], existentes: [{decisao, no, similaridade}], foraDoGrafo: [{decisao, motivo, detalhe}]}`
+    /// (plus `avisos` of the graph), or `None` when the contract has no decision. The person's answer and name are
+    /// not copied: the source cites the Change and the decision, where they are kept.
+    fn record_decisions(&mut self, c: &Value) -> Option<Value> {
+        let decisions = arr(&c["contrato"], "decisoes");
+        if decisions.is_empty() {
+            return None;
+        }
+        let cid = s(&c["contrato"], "id");
+        let cited = self.cited_by_deltas(&c["contrato"]);
+        let meta = WriteMeta {
+            by: Some(self.by.clone()),
+            session: Some(self.session.clone()).filter(|x| !x.is_empty()),
+            task: self.task.clone(),
+            ..Default::default()
+        };
+        let mut batch = Batch {
+            meta: &meta,
+            out: Default::default(),
+            refs: Default::default(),
+            created: Vec::new(),
+        };
+        let mut operations: Vec<BatchOperation> = Vec::new();
+        let (mut created, mut existing, mut left_out) = (Vec::new(), Vec::new(), Vec::new());
+        for d in decisions {
+            let id = s(d, "id");
+            if let Some((reason, detail)) = kept_out(d, &c["estado"]) {
+                left_out.push(json!({"decisao": id, "motivo": reason, "detalhe": detail}));
+                continue;
+            }
+            self.graph_mut();
+            // a secret confirmed for the contract is not confirmed for the graph (`secret_confirmed` of the operation)
+            let ctx = ops::Ctx {
+                schema: &self.schema,
+                root: &self.root,
+                now: self.now_ts,
+                actor: meta.actor(),
+                secret_confirmed: false,
+            };
+            let source = decision_source(cid, id);
+            let node = decision_node(d, &self.graph, self.schema.max_summary, source.clone());
+            let create = Operation::CreateNode {
+                reference: None,
+                node,
+            };
+            let at = operations.len();
+            operations.push(create.into());
+            if let Err(e) = batch.apply(at, &operations[at], &mut self.graph, &ctx) {
+                let duplicate = e
+                    .extra
+                    .as_deref()
+                    .filter(|_| e.code == "NO_PROVAVEL_DUPLICADO")
+                    .and_then(|x| x.get("candidates")?.get(0));
+                match duplicate {
+                    Some(same) => existing.push(
+                        json!({"decisao": id, "no": same["id"], "similaridade": same["similarity"]}),
+                    ),
+                    None => left_out.push(
+                        json!({"decisao": id, "motivo": "recusada-pelo-grafo", "detalhe": refusal(&e)}),
+                    ),
+                }
+                continue;
+            }
+            let node = batch.created.last().expect("just created").1.clone();
+            let mut isolated = baak_core::lf!(
+                "nenhum delta da Change {} cita um nó ativo do grafo",
+                "no delta of the Change {} cites an active node of the graph",
+                cid
+            );
+            for (target, requirements) in &cited {
+                let link = Operation::Link {
+                    edge: ops::NewEdge {
+                        from: target.clone(),
+                        kind: "related-to".into(),
+                        to: node.clone(),
+                        description: baak_core::lf!(
+                            "A decisão foi tomada na Change {}, que altera {}, e esse conteúdo cita este nó.",
+                            "The decision was made in the Change {}, which changes {}, and that content cites this node.",
+                            cid,
+                            requirements.join(", ")
+                        ),
+                        sources: vec![source.clone()],
+                        ..Default::default()
+                    },
+                };
+                let i = operations.len();
+                operations.push(link.into());
+                if let Err(e) = batch.apply(i, &operations[i], &mut self.graph, &ctx) {
+                    isolated = refusal(&e);
+                }
+            }
+            // used only when no relation was made
+            operations[at].isolated_allowed = Some(isolated);
+            created.push(json!({"decisao": id, "no": node}));
+        }
+        let ctx = ops::Ctx {
+            schema: &self.schema,
+            root: &self.root,
+            now: self.now_ts,
+            actor: meta.actor(),
+            secret_confirmed: false,
+        };
+        batch.isolated(&operations, &mut self.graph, &ctx);
+        let mut report =
+            json!({"criadas": created, "existentes": existing, "foraDoGrafo": left_out});
+        if !batch.out.warnings.is_empty() {
+            report["avisos"] = batch.out.warnings.into();
+        }
+        Some(report)
+    }
+
+    /// Nodes of the graph cited in `nos` of the deltas that are in use, with the requirements that cite each one.
+    fn cited_by_deltas(&self, contract: &Value) -> BTreeMap<String, Vec<String>> {
+        let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for d in arr(&self.remap(contract), "deltas") {
+            let requirement = model::requirement_ref(s(d, "capacidade"), s(d, "requisito"));
+            for id in d
+                .get("conteudo")
+                .map(|x| strs(x, "nos"))
+                .unwrap_or_default()
+            {
+                let in_use = self.graph.node(&id).is_some_and(|n| {
+                    n.cycle.status != Status::Obsolete
+                        && baak_core::tasks::consolidated_into(n).is_none()
+                });
+                if in_use {
+                    let by = out.entry(id).or_default();
+                    if !by.contains(&requirement) {
+                        by.push(requirement.clone());
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub fn cancel(&mut self, cid: &str, reason: &str) -> Result<Value> {
@@ -2614,6 +3578,7 @@ impl Baak {
             journal: Vec::new(),
             task: meta.task.clone().filter(|t| !t.trim().is_empty()),
             graph_before: None,
+            schema: Schema::default(),
             listing,
         })
     }
@@ -2667,7 +3632,8 @@ impl Baak {
         f(&tx)
     }
 
-    /// One Change transaction: load, run `f`, commit the documents with the project revision; retried on conflict.
+    /// One Change transaction: load, run `f`, commit the documents and the changes made to the graph with the project
+    /// revision; retried on conflict, with everything read again.
     pub async fn changes_write<T>(
         &self,
         project: &str,
@@ -2680,35 +3646,33 @@ impl Baak {
                 .at("by")
                 .hint("pass 'by' or set BAAK_AGENT"));
         }
+        let schema = self.schema(project).await?;
         for attempt in 1..=MAX_ATTEMPTS {
             let mut tx = self.change_tx(project, meta, secret_confirmed).await?;
+            tx.schema = schema.clone();
             let out = match f(&mut tx) {
                 Ok(o) => o,
                 Err(e) => return Err(self.enrich(project, e).await),
             };
-            let graph_changes = tx
+            let mut cs = tx
                 .graph_before
                 .as_ref()
                 .map(|before| ChangeSet::between(before, &tx.graph))
                 .unwrap_or_default();
-            if tx.writes.is_empty() && graph_changes.upsert_tasks.is_empty() {
+            cs.put_documents = tx
+                .writes
+                .iter()
+                .map(|(id, body)| DocumentWrite {
+                    kind: kind_of(id),
+                    id: id.clone(),
+                    content_type: content_type(id).into(),
+                    body: body.clone(),
+                })
+                .collect();
+            if cs.is_empty() {
                 return Ok(out);
             }
-            let cs = ChangeSet {
-                upsert_tasks: graph_changes.upsert_tasks,
-                put_documents: tx
-                    .writes
-                    .iter()
-                    .map(|(id, body)| DocumentWrite {
-                        kind: kind_of(id),
-                        id: id.clone(),
-                        content_type: content_type(id).into(),
-                        body: body.clone(),
-                    })
-                    .collect(),
-                ..Default::default()
-            };
-            let journal: Vec<JournalEntry> = tx
+            let mut journal: Vec<JournalEntry> = tx
                 .journal
                 .iter()
                 .map(|(op, cid, fields)| {
@@ -2728,6 +3692,9 @@ impl Baak {
                     }
                 })
                 .collect();
+            if let Some(before) = &tx.graph_before {
+                journal.extend(journal_for(before, &cs, meta, tx.now_ts));
+            }
             match self.store.commit(project, tx.revision, &cs, &journal).await {
                 Ok(_) => return Ok(out),
                 Err(StoreError::Conflict { .. }) if attempt < MAX_ATTEMPTS => continue,
@@ -2854,5 +3821,1657 @@ impl Baak {
             self.change_revision(project, cid, to).await?["contrato"].clone()
         };
         Ok(json!({"id": cid, "from": from, "to": to, "diff": model::diff_contracts(&a, &b)}))
+    }
+}
+
+#[cfg(test)]
+mod decision_tests {
+    //! changes/decisoes: origin of each decision, confirmation of assumptions and open questions.
+
+    use std::path::{Path, PathBuf};
+
+    use baak_core::norms::model::{self, arr, s};
+    use serde_json::{Value, json};
+
+    use super::{ChangeInput, Tx, effective_origin};
+    use crate::{Baak, Result, WriteMeta, orchestration};
+
+    const SCENARIO: &str = "catalogo/resposta#contadores#c1";
+
+    pub(super) struct Env {
+        pub(super) baak: Baak,
+        pub(super) root: PathBuf,
+    }
+
+    impl Drop for Env {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.root).ok();
+        }
+    }
+
+    pub(super) async fn env(name: &str) -> Env {
+        let root = std::env::temp_dir().join(format!("baak-decisoes-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("prova.txt"), "ok\n").unwrap();
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        store
+            .create_project("p", Some(root.to_str().unwrap()), &Default::default())
+            .await
+            .unwrap();
+        Env {
+            baak: Baak::new(store),
+            root,
+        }
+    }
+
+    pub(super) fn meta(by: &str) -> WriteMeta {
+        WriteMeta {
+            by: Some(by.into()),
+            session: Some("s1".into()),
+            task: Some("trab".into()),
+            ..Default::default()
+        }
+    }
+
+    pub(super) async fn write<T>(env: &Env, f: impl FnMut(&mut Tx) -> Result<T>) -> Result<T> {
+        env.baak.changes_write("p", &meta("executor"), false, f).await
+    }
+
+    pub(super) async fn change(env: &Env, cid: &str) -> Value {
+        env.baak
+            .changes_read("p", |tx| tx.read_change(cid))
+            .await
+            .unwrap()
+    }
+
+    pub(super) fn contract(id: &str, requirement: &str, decisions: Value) -> Value {
+        json!({"esquema": 1, "id": id, "titulo": format!("Change {id}"), "objetivo": "a", "escopo": ["x"],
+        "naoObjetivos": ["y"], "design": "d", "decisoes": decisions, "dependencias": [],
+        "deltas": [{"id": "d1", "capacidade": "catalogo/resposta", "operacao": "adicionar", "requisito": requirement,
+            "nome": format!("Req {requirement}"), "conteudo": {"enunciado": "O sistema DEVE testar.", "cenarios": [
+                {"id": "c1", "nome": "c1", "obrigatorio": true, "passos": ["WHEN algo", "THEN outra coisa"]},
+                {"id": "c2", "nome": "c2", "obrigatorio": false, "passos": ["WHEN outro", "THEN resultado"]}],
+                "nos": [], "fontes": [], "depende": []}}],
+        "tarefas": [{"id": "t1", "titulo": "T", "obrigatoria": true, "depende": [],
+            "cenarios": [format!("catalogo/resposta#{requirement}#c1")], "escopo": ["x"], "criterios": ["y"]}]})
+    }
+
+    pub(super) fn input(contract: Value) -> ChangeInput {
+        ChangeInput {
+            contract,
+            canvas: None,
+            classifications: json!({"t1": {"nivel": "simples", "justificativa": "teste"}}),
+            note: None,
+        }
+    }
+
+    fn assumption(id: &str, text: &str) -> Value {
+        json!({"id": id, "titulo": format!("Ponto {id}"), "texto": text, "origem": "suposicao"})
+    }
+
+    async fn create(env: &Env, cid: &str, decisions: Value) {
+        let i = input(contract(cid, "contadores", decisions));
+        write(env, |tx| tx.create(&i, false)).await.unwrap();
+    }
+
+    async fn confirm(env: &Env, cid: &str, revision: i64, decision: &str) -> Result<Value> {
+        write(env, |tx| {
+            tx.confirm_decision(
+                cid,
+                Some(revision),
+                decision,
+                Some("Ana"),
+                Some("sim, pode"),
+            )
+        })
+        .await
+    }
+
+    /// In implementation, with the task done and the scenario proved, verified and approved.
+    async fn prove(env: &Env, cid: &str) {
+        write(env, |tx| tx.start(cid, Some(1))).await.unwrap();
+        let evidence = json!({"cenario": SCENARIO, "tipo": "inspecao", "resultado": "aprovado", "ambiente": "local",
+            "justificativa": "conferido", "fontes": ["prova.txt"]});
+        write(env, |tx| tx.record_evidence(cid, Some(1), &evidence, None))
+            .await
+            .unwrap();
+        write(env, |tx| {
+            tx.update_task(cid, "t1", "concluida", Some(1), None)
+        })
+        .await
+        .unwrap();
+        write(env, |tx| tx.verify(cid, Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        write(env, |tx| {
+            tx.approve(cid, Some(1), Some("Ana"), Some("aprovo"))
+        })
+        .await
+        .unwrap();
+    }
+
+    pub(super) fn history<'a>(change: &'a Value, operation: &str) -> Vec<&'a Value> {
+        arr(&change["estado"], "historico")
+            .iter()
+            .filter(|h| s(h, "operacao") == operation)
+            .collect()
+    }
+
+    fn origin_of<'a>(change: &'a Value, id: &str) -> (&'a str, bool) {
+        let d = arr(&change["contrato"], "decisoes")
+            .iter()
+            .find(|d| s(d, "id") == id)
+            .unwrap();
+        let holds = effective_origin(d, &change["estado"]);
+        (holds.origin, holds.confirmed.is_some())
+    }
+
+    async fn scenario_states(env: &Env, cid: &str) -> Value {
+        env.baak
+            .changes_read("p", |tx| tx.conformance(cid))
+            .await
+            .unwrap()["resumo"]
+            .clone()
+    }
+
+    /// changes/decisoes#origem#spec-inexistente
+    #[tokio::test]
+    async fn a_cited_requirement_must_be_in_force_and_the_person_is_not_the_writer() {
+        let e = env("spec").await;
+        let spec = |r: &str| json!([{"id": "regra", "titulo": "R", "texto": "t", "origem": "spec", "requisito": r}]);
+        // neither an unknown requirement nor one only this Change's own delta adds
+        for cited in [
+            "catalogo/resposta#nao-existe",
+            "catalogo/resposta#contadores",
+        ] {
+            let i = input(contract("nova", "contadores", spec(cited)));
+            let error = write(&e, |tx| tx.create(&i, false)).await.unwrap_err();
+            assert_eq!(error.code, "REQUISITO_INEXISTENTE", "{cited}: {error:?}");
+            assert_eq!(error.path.as_deref(), Some("decisoes[0].requisito"));
+            assert!(error.hint.is_some());
+        }
+        // once consolidated, the requirement is in force: create and revise accept it
+        create(&e, "base", json!([])).await;
+        write(&e, |tx| tx.start("base", Some(1))).await.unwrap();
+        write(&e, |tx| tx.archive("base", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        let cited = spec("catalogo/resposta#contadores");
+        let i = input(contract("nova", "nomes", cited.clone()));
+        write(&e, |tx| tx.create(&i, false)).await.unwrap();
+        let mut decisions = cited;
+        decisions[0]["requisito"] = "catalogo/resposta#sumiu".into();
+        let i = input(contract("nova", "nomes", decisions));
+        let error = write(&e, |tx| tx.revise("nova", &i, Some(1)))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "REQUISITO_INEXISTENTE");
+        assert_eq!(error.path.as_deref(), Some("decisoes[0].requisito"));
+        assert_eq!(change(&e, "nova").await["estado"]["revisao"], 1);
+        // the writer cannot name itself as the person who decided
+        for origin in ["pessoa", "delegada"] {
+            let own = json!([{"id": "minha", "titulo": "M", "texto": "t", "origem": origin, "por": "Executor", "confirmacao": "sim"}]);
+            let i = input(contract("outra", "nomes", own.clone()));
+            let error = write(&e, |tx| tx.create(&i, false)).await.unwrap_err();
+            assert_eq!(error.code, "APROVACAO_NAO_HUMANA", "{error:?}");
+            assert_eq!(error.path.as_deref(), Some("decisoes[0].por"));
+            let i = input(contract("nova", "nomes", own));
+            let error = write(&e, |tx| tx.revise("nova", &i, Some(1)))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, "APROVACAO_NAO_HUMANA");
+        }
+    }
+
+    /// changes/decisoes#confirmacao#confirmar
+    #[tokio::test]
+    async fn confirming_during_implementation_keeps_revision_and_proofs() {
+        let e = env("confirmar").await;
+        create(
+            &e,
+            "um",
+            json!([
+                assumption("cache", "Sem cache.\nSegunda linha."),
+                {"id": "dele", "titulo": "D", "texto": "t", "origem": "pessoa", "por": "Ana", "confirmacao": "sim"},
+                {"id": "velha", "titulo": "V", "texto": "t"},
+                {"id": "duvida", "titulo": "Q", "texto": "t", "origem": "suposicao", "situacao": "aberta", "pergunta": "qual?"},
+            ]),
+        )
+        .await;
+        prove(&e, "um").await;
+        let before = change(&e, "um").await;
+        assert_eq!(origin_of(&before, "cache"), ("suposicao", false));
+        let proofs = scenario_states(&e, "um").await;
+        assert_eq!(proofs["aprovado"], 1, "{proofs}");
+
+        for (by, answer, code, path) in [
+            (
+                Some("claude"),
+                Some("sim"),
+                "APROVACAO_NAO_HUMANA",
+                "confirmadoPor",
+            ),
+            (
+                Some("executor"),
+                Some("sim"),
+                "APROVACAO_NAO_HUMANA",
+                "confirmadoPor",
+            ),
+            (
+                None,
+                Some("sim"),
+                "APROVACAO_HUMANA_AUSENTE",
+                "confirmadoPor",
+            ),
+            (
+                Some("Ana"),
+                Some(" "),
+                "APROVACAO_SEM_CONFIRMACAO",
+                "confirmacao",
+            ),
+            (
+                Some("Ana"),
+                None,
+                "APROVACAO_SEM_CONFIRMACAO",
+                "confirmacao",
+            ),
+        ] {
+            let error = write(&e, |tx| {
+                tx.confirm_decision("um", Some(1), "cache", by, answer)
+            })
+            .await
+            .unwrap_err();
+            assert_eq!(
+                (error.code.as_str(), error.path.as_deref()),
+                (code, Some(path))
+            );
+        }
+        for (id, code) in [
+            ("nada", "DECISAO_INEXISTENTE"),
+            ("duvida", "DECISAO_ABERTA"),
+            ("dele", "DECISAO_SEM_SUPOSICAO"),
+            ("velha", "DECISAO_SEM_SUPOSICAO"),
+        ] {
+            let error = confirm(&e, "um", 1, id).await.unwrap_err();
+            assert_eq!(error.code, code, "{id}");
+            assert_eq!(error.path.as_deref(), Some("decisao"));
+            assert!(error.hint.is_some());
+        }
+        assert_eq!(
+            confirm(&e, "um", 2, "cache").await.unwrap_err().code,
+            "REVISAO_CONFLITANTE"
+        );
+        assert_eq!(change(&e, "um").await, before, "a refusal writes nothing");
+
+        let out = confirm(&e, "um", 1, "cache").await.unwrap();
+        assert_eq!(out["revision"], 1);
+        assert_eq!(out["confirmation"]["por"], "Ana");
+        assert!(out.get("alreadyConfirmed").is_none());
+        let after = change(&e, "um").await;
+        assert_eq!(after["contrato"], before["contrato"]);
+        for k in [
+            "estado",
+            "revisao",
+            "hash",
+            "aprovacao",
+            "verificacao",
+            "evidencias",
+            "tarefas",
+        ] {
+            assert_eq!(after["estado"][k], before["estado"][k], "{k}");
+        }
+        assert!(
+            after["estado"]["verificacao"].is_object() && after["estado"]["aprovacao"].is_object()
+        );
+        assert_eq!(scenario_states(&e, "um").await, proofs);
+        assert_eq!(origin_of(&after, "cache"), ("pessoa", true));
+        assert_eq!(origin_of(&after, "dele"), ("pessoa", false));
+        assert_eq!(
+            origin_of(&after, "velha"),
+            (model::ORIGIN_UNINFORMED, false)
+        );
+        let record = &after["estado"]["decisoesConfirmadas"]["cache"];
+        assert_eq!(
+            (s(record, "por"), s(record, "confirmacao")),
+            ("Ana", "sim, pode")
+        );
+        assert_eq!(
+            (s(record, "registradoPor"), s(record, "sessao")),
+            ("executor", "s1")
+        );
+        assert!(!s(record, "em").is_empty());
+        let entries = history(&after, "confirmar-decisao");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(s(entries[0], "confirmadoPor"), "Ana");
+        assert_eq!(s(entries[0], "decisao"), "cache");
+        assert_eq!(s(entries[0], "em"), s(record, "em"));
+
+        // repeating it changes nothing
+        let again = confirm(&e, "um", 1, "cache").await.unwrap();
+        assert_eq!(again["alreadyConfirmed"], true);
+        assert_eq!(again["confirmation"], *record);
+        assert_eq!(change(&e, "um").await, after);
+
+        // a concluded Change takes no confirmation
+        write(&e, |tx| tx.archive("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        let error = confirm(&e, "um", 1, "cache").await.unwrap_err();
+        assert_eq!(error.code, "TRANSICAO_INVALIDA");
+    }
+
+    /// changes/decisoes#confirmacao#texto-mudou
+    #[tokio::test]
+    async fn only_the_confirmation_of_a_changed_decision_is_discarded() {
+        let e = env("texto").await;
+        let kept = assumption("fica", "Linha um.\n  linha dois: a, b");
+        let mut tied = kept.clone();
+        tied["cenarios"] = json!([SCENARIO, "catalogo/resposta#contadores#c2"]);
+        create(
+            &e,
+            "um",
+            json!([
+                assumption("muda", "Antes."),
+                tied.clone(),
+                assumption("some", "Some.")
+            ]),
+        )
+        .await;
+        for id in ["muda", "fica", "some"] {
+            confirm(&e, "um", 1, id).await.unwrap();
+        }
+        let i = input(contract(
+            "um",
+            "contadores",
+            json!([assumption("muda", "Depois."), tied]),
+        ));
+        let out = write(&e, |tx| tx.revise("um", &i, Some(1))).await.unwrap();
+        assert_eq!(out["revision"], 2);
+        let c = change(&e, "um").await;
+        assert_eq!(origin_of(&c, "fica"), ("pessoa", true));
+        assert_eq!(origin_of(&c, "muda"), ("suposicao", false));
+        let confirmed: Vec<&String> = c["estado"]["decisoesConfirmadas"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect();
+        assert_eq!(confirmed, ["fica"]);
+        let dropped: Vec<(&str, &str, i64)> = history(&c, "descartar-confirmacao")
+            .iter()
+            .map(|h| {
+                (
+                    s(h, "decisao"),
+                    s(h, "confirmadoPor"),
+                    h["revisao"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(dropped, [("muda", "Ana", 2), ("some", "Ana", 2)]);
+
+        // going back to the old text does not bring the confirmation back
+        let i = input(contract(
+            "um",
+            "contadores",
+            json!([assumption("muda", "Antes.")]),
+        ));
+        write(&e, |tx| tx.revise("um", &i, Some(2))).await.unwrap();
+        let c = change(&e, "um").await;
+        assert_eq!(origin_of(&c, "muda"), ("suposicao", false));
+        assert!(
+            c["estado"]
+                .get("decisoesConfirmadas")
+                .is_none_or(|x| x.as_object().unwrap().is_empty())
+        );
+    }
+
+    /// changes/decisoes#duvida-aberta#aviso
+    #[tokio::test]
+    async fn an_open_question_is_a_note_that_blocks_nothing() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let e = env("aviso").await;
+        create(
+            &e,
+            "um",
+            json!([
+                {"id": "prazo", "titulo": "P", "texto": "t", "situacao": "aberta", "pergunta": "qual prazo?"},
+                assumption("cache", "Sem cache."),
+            ]),
+        )
+        .await;
+        for (state, action) in [("proposta", "start"), ("em-implementacao", "archive")] {
+            let next = e.baak.change_next("p", "um").await.unwrap();
+            assert_eq!(next["state"], state);
+            assert_eq!(
+                (&next["action"], &next["allowed"]),
+                (&json!(action), &json!(true)),
+                "{next}"
+            );
+            assert_eq!(next["blockers"], json!([]));
+            let note = arr(&next, "notes")
+                .iter()
+                .find(|n| s(n, "code") == "DECISAO_ABERTA")
+                .unwrap_or_else(|| panic!("{next}"));
+            assert_eq!(note["items"], json!(["prazo"]));
+            let notice = e.baak.briefing(&e.root, baak_core::time::now()).await.unwrap();
+            let lines: Vec<&str> = notice.lines().collect();
+            let at = lines
+                .iter()
+                .position(|l| l.starts_with("tasks with activity"))
+                .expect(&notice);
+            let work: Vec<&str> = lines[at + 1..]
+                .iter()
+                .take_while(|l| **l != crate::hooks::reminder())
+                .copied()
+                .collect();
+            assert_eq!(work.len(), 3, "{notice}");
+            assert!(work[1].contains("DECISAO_ABERTA"), "{notice}");
+            if state == "proposta" {
+                // and it does advance
+                write(&e, |tx| tx.start("um", Some(1))).await.unwrap();
+            }
+        }
+        write(&e, |tx| tx.archive("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        let next = e.baak.change_next("p", "um").await.unwrap();
+        assert!(!next.to_string().contains("DECISAO_ABERTA"), "{next}");
+    }
+
+    async fn package(env: &Env, cid: &str) -> Value {
+        env.baak
+            .changes_read("p", |tx| {
+                orchestration::package(&tx.read_change(cid)?, "t1", &tx.read_specs()?)
+            })
+            .await
+            .unwrap()
+    }
+
+    /// changes/decisoes#duvida-aberta#pacote and #suposicao-no-pacote
+    #[tokio::test]
+    async fn the_package_separates_questions_from_decisions() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let e = env("pacote").await;
+        let open = |id: &str, scenarios: Value| json!({"id": id, "titulo": id, "texto": "t", "situacao": "aberta", "pergunta": format!("{id}?"), "cenarios": scenarios});
+        create(
+            &e,
+            "um",
+            json!([
+                assumption("cache", "Sem cache."),
+                {"id": "velha", "titulo": "V", "texto": "t"},
+                open("desta", json!([SCENARIO])),
+                open("de-outra", json!(["catalogo/resposta#contadores#c2"])),
+                open("solta", json!([])),
+            ]),
+        )
+        .await;
+        let p = package(&e, "um").await;
+        let decided: Vec<(&str, &str)> = arr(&p, "decisoes")
+            .iter()
+            .map(|d| (s(d, "id"), s(d, "origem")))
+            .collect();
+        assert_eq!(
+            decided,
+            [("cache", "suposicao"), ("velha", model::ORIGIN_UNINFORMED)]
+        );
+        let questions: Vec<(&str, &str, bool, bool)> = arr(&p, "duvidasAbertas")
+            .iter()
+            .map(|d| {
+                (
+                    s(d, "id"),
+                    s(d, "pergunta"),
+                    d["afetaEstaTarefa"].as_bool().unwrap(),
+                    s(d, "orientacao").contains("bloqueada"),
+                )
+            })
+            .collect();
+        assert_eq!(
+            questions,
+            [
+                ("desta", "desta?", true, true),
+                ("de-outra", "de-outra?", false, false),
+                ("solta", "solta?", false, false),
+            ]
+        );
+        assert_eq!(p["duvidasAbertas"][0]["cenarios"], json!([SCENARIO]));
+        assert!(s(&p["retorno"]["evidencias"][0], "resultado").contains("nao-executado"));
+        assert!(s(&p["retorno"], "regrasDeEvidencia").contains("nao-executado"));
+
+        confirm(&e, "um", 1, "cache").await.unwrap();
+        let p = package(&e, "um").await;
+        let d = &p["decisoes"][0];
+        assert_eq!(
+            (s(d, "origem"), s(d, "origemDeclarada")),
+            ("pessoa", "suposicao")
+        );
+        assert_eq!((s(d, "por"), s(d, "confirmacao")), ("Ana", "sim, pode"));
+        assert!(!s(d, "confirmadaEm").is_empty());
+    }
+
+    /// changes/decisoes#origem#antiga
+    #[tokio::test]
+    async fn a_change_stored_without_origin_keeps_hash_approval_and_proofs() {
+        let e = env("antiga").await;
+        create(
+            &e,
+            "um",
+            json!([{"id": "velha", "titulo": "V", "texto": "t"}]),
+        )
+        .await;
+        prove(&e, "um").await;
+        let before = change(&e, "um").await;
+        assert_eq!(
+            before["contrato"]["decisoes"],
+            json!([{"id": "velha", "titulo": "V", "texto": "t"}])
+        );
+        assert_eq!(
+            before["estado"]["hash"],
+            json!(model::contract_hash(&before["contrato"]).unwrap())
+        );
+        let proofs = scenario_states(&e, "um").await;
+        assert_eq!(proofs["aprovado"], 1, "{proofs}");
+
+        assert_eq!(
+            package(&e, "um").await["decisoes"][0]["origem"],
+            model::ORIGIN_UNINFORMED
+        );
+        assert_eq!(
+            origin_of(&before, "velha"),
+            (model::ORIGIN_UNINFORMED, false)
+        );
+        e.baak.change_next("p", "um").await.unwrap();
+        // sending the same contract again is not a new revision
+        let i = input(before["contrato"].clone());
+        let out = write(&e, |tx| tx.revise("um", &i, Some(1))).await.unwrap();
+        assert_eq!(out["revisionChanged"], false);
+        let after = change(&e, "um").await;
+        assert_eq!(after["contrato"], before["contrato"]);
+        for k in ["revisao", "hash", "aprovacao", "verificacao", "evidencias"] {
+            assert_eq!(after["estado"][k], before["estado"][k], "{k}");
+        }
+        assert!(after["estado"].get("decisoesConfirmadas").is_none());
+        assert_eq!(scenario_states(&e, "um").await, proofs);
+        assert!(Path::new(&e.root).join("prova.txt").exists());
+    }
+}
+
+#[cfg(test)]
+mod effect_tests {
+    //! changes/efeitos: what the implementation does that the contract does not cover.
+
+    use baak_core::norms::model::{arr, s};
+    use serde_json::{Value, json};
+
+    use super::decision_tests::{Env, change, contract, env, history, input, meta, write};
+    use crate::{BaakError, Result};
+
+    const REQUIREMENT: &str = "catalogo/resposta#contadores";
+
+    /// A Change in implementation, with its task pending (so a verification is rejected), and a source to cite.
+    async fn started(name: &str) -> Env {
+        let e = env(name).await;
+        std::fs::write(e.root.join("app.rs"), "fn main() {}\nfn extra() {}\n").unwrap();
+        let i = input(contract("um", "contadores", json!([])));
+        write(&e, |tx| tx.create(&i, false)).await.unwrap();
+        write(&e, |tx| tx.start("um", Some(1))).await.unwrap();
+        e
+    }
+
+    fn finding() -> Value {
+        json!({"descricao": "envia métricas sem pedido", "fontes": ["app.rs:2", "prova.txt"]})
+    }
+
+    async fn verify(
+        e: &Env,
+        revision: i64,
+        effects: Value,
+    ) -> Result<std::result::Result<Value, BaakError>> {
+        write(e, |tx| {
+            tx.verify_with_effects("um", Some(revision), Some(&effects))
+        })
+        .await
+    }
+
+    /// The effects listed by the answer, approved or rejected.
+    async fn listed(e: &Env, effects: Value) -> Vec<Value> {
+        let answer = match verify(e, 1, effects).await.unwrap() {
+            Ok(ok) => ok["effects"].clone(),
+            Err(rejected) => rejected.extra.unwrap()["effects"].clone(),
+        };
+        answer.as_array().unwrap().clone()
+    }
+
+    async fn effects(e: &Env) -> Vec<Value> {
+        arr(&change(e, "um").await["estado"], "efeitos").to_vec()
+    }
+
+    async fn note(e: &Env) -> Option<Value> {
+        let next = e.baak.change_next("p", "um").await.unwrap();
+        assert!(
+            !arr(&next, "blockers")
+                .iter()
+                .any(|b| s(b, "code") == "EFEITO_FORA_DO_CONTRATO")
+        );
+        arr(&next, "notes")
+            .iter()
+            .find(|n| s(n, "code") == "EFEITO_FORA_DO_CONTRATO")
+            .map(|n| n["items"].clone())
+    }
+
+    /// `(code, path)` of every error of a refused call.
+    fn refused<T: std::fmt::Debug>(r: Result<T>) -> Vec<(String, String)> {
+        let e = r.unwrap_err();
+        let all = e.errors.as_deref().unwrap();
+        for item in all {
+            assert!(!s(item, "hint").is_empty(), "{item}");
+        }
+        all.iter()
+            .map(|x| (s(x, "code").to_string(), s(x, "path").to_string()))
+            .collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(c, p)| (c.to_string(), p.to_string()))
+            .collect()
+    }
+
+    /// changes/efeitos#registro#registrar
+    #[tokio::test]
+    async fn an_effect_is_kept_when_the_verification_is_rejected_and_is_not_duplicated() {
+        let e = started("efeito-registrar").await;
+        write(&e, |tx| {
+            tx.approve("um", Some(1), Some("Ana"), Some("aprovo"))
+        })
+        .await
+        .unwrap();
+        let before = change(&e, "um").await;
+        assert_eq!(note(&e).await, None);
+
+        let rejected = verify(&e, 1, json!([finding()]))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(rejected.code, "VERIFICACAO_REPROVADA");
+        assert_eq!(rejected.extra.unwrap()["effects"][0]["id"], "ef-1");
+
+        let after = change(&e, "um").await;
+        let recorded = &after["estado"]["efeitos"][0];
+        assert_eq!(recorded["situacao"], "aberto");
+        assert_eq!(recorded["descricao"], "envia métricas sem pedido");
+        assert_eq!(
+            (&recorded["por"], &recorded["sessao"], &recorded["revisao"]),
+            (&json!("executor"), &json!("s1"), &json!(1))
+        );
+        assert!(!s(recorded, "em").is_empty());
+        let source = &recorded["fontes"][0];
+        assert_eq!(
+            (&source["caminho"], &source["linhas"]),
+            (&json!("app.rs"), &json!([2, 2]))
+        );
+        assert!(!s(source, "hash").is_empty());
+        for key in ["revisao", "hash", "aprovacao", "evidencias", "tarefas"] {
+            assert_eq!(after["estado"][key], before["estado"][key], "{key}");
+        }
+        assert_eq!(after["contrato"], before["contrato"]);
+        assert_eq!(history(&after, "registrar-efeito")[0]["efeito"], "ef-1");
+        assert_eq!(note(&e).await, Some(json!(["ef-1"])));
+
+        // same description and places: another writer, another order of the sources, other content in the file
+        std::fs::write(e.root.join("app.rs"), "fn main() {}\nfn other() {}\n").unwrap();
+        let again = json!({"descricao": " envia métricas sem pedido ", "fontes": ["prova.txt", "app.rs:2"]});
+        e.baak.changes_write("p", &meta("revisor"), false, |tx| {
+            tx.verify_with_effects("um", Some(1), Some(&json!([again, finding()])))
+        })
+        .await
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(effects(&e).await, vec![recorded.clone()]);
+        assert_eq!(
+            history(&change(&e, "um").await, "registrar-efeito").len(),
+            1
+        );
+
+        // other places are another effect
+        let other = json!({"descricao": "envia métricas sem pedido", "fontes": ["app.rs:1"]});
+        assert_eq!(listed(&e, json!([other])).await.len(), 2);
+        assert_eq!(note(&e).await, Some(json!(["ef-1", "ef-2"])));
+    }
+
+    #[tokio::test]
+    async fn a_refused_list_reports_every_problem_and_writes_nothing() {
+        let e = started("efeito-recusa").await;
+        let before = change(&e, "um").await;
+        let secret = "token ghp_abcdefghij0123456789ABCDEFGHIJ";
+        let items = json!([
+            finding(),
+            {"descricao": secret, "fontes": ["prova.txt"]},
+            {"descricao": "sem fonte"},
+            {"descricao": "", "fontes": ["nao-existe.rs", "app.rs:40"], "situacao": "aceito"},
+            "solto",
+            {"id": "ef-9", "situacao": "removido", "justificativa": "x"},
+        ]);
+        let expected = pairs(&[
+            ("SEGREDO_DETECTADO", "efeitos[1].descricao"),
+            ("EFEITO_SEM_FONTE", "efeitos[2].fontes"),
+            ("EFEITO_INVALIDO", "efeitos[3].situacao"),
+            ("EFEITO_INVALIDO", "efeitos[3].descricao"),
+            ("EVIDENCIA_FONTE_INVALIDA", "efeitos[3].fontes[0]"),
+            ("EVIDENCIA_FONTE_INVALIDA", "efeitos[3].fontes[1]"),
+            ("EFEITO_INVALIDO", "efeitos[4]"),
+            ("EFEITO_INEXISTENTE", "efeitos[5].id"),
+        ]);
+        assert_eq!(refused(verify(&e, 1, items.clone()).await), expected);
+        // the confirmation of a secret does not apply, as in the texts of an evidence
+        let confirmed =
+            e.baak.changes_write("p", &meta("executor"), true, |tx| {
+                tx.verify_with_effects("um", Some(1), Some(&items))
+            })
+            .await;
+        assert_eq!(refused(confirmed), expected);
+        let not_a_list = verify(&e, 1, finding()).await.unwrap_err();
+        assert_eq!(
+            (not_a_list.code.as_str(), not_a_list.path.as_deref()),
+            ("EFEITO_INVALIDO", Some("efeitos"))
+        );
+        assert_eq!(change(&e, "um").await, before);
+    }
+
+    #[tokio::test]
+    async fn without_effects_the_verification_answers_as_before() {
+        let e = started("efeito-sem-parametro").await;
+        verify(&e, 1, json!([finding()]))
+            .await
+            .unwrap()
+            .unwrap_err();
+        let rejected = write(&e, |tx| tx.verify("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap_err();
+        assert!(!rejected.extra.unwrap().contains_key("effects"));
+        let null = verify(&e, 1, Value::Null).await.unwrap().unwrap_err();
+        assert!(!null.extra.unwrap().contains_key("effects"));
+        assert_eq!(effects(&e).await.len(), 1);
+
+        // the result does not depend on the effects: with everything proved, an open one does not reject it
+        let evidence = json!({"cenario": format!("{REQUIREMENT}#c1"), "tipo": "inspecao", "resultado": "aprovado",
+            "ambiente": "local", "justificativa": "conferido", "fontes": ["prova.txt"]});
+        write(&e, |tx| tx.record_evidence("um", Some(1), &evidence, None))
+            .await
+            .unwrap();
+        write(&e, |tx| {
+            tx.update_task("um", "t1", "concluida", Some(1), None)
+        })
+        .await
+        .unwrap();
+        let plain = write(&e, |tx| tx.verify("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(plain.get("effects").is_none());
+        let with = verify(&e, 1, json!([])).await.unwrap().unwrap();
+        assert_eq!(with["verification"]["resultado"], "aprovado");
+        assert_eq!(with["effects"][0]["situacao"], "aberto");
+    }
+
+    /// changes/efeitos#registro#aceitar
+    #[tokio::test]
+    async fn accepting_needs_the_person_and_their_answer() {
+        let e = started("efeito-aceitar").await;
+        listed(&e, json!([finding()])).await;
+        let open = change(&e, "um").await;
+        let accept = |extra: Value| {
+            let mut item = json!({"id": "ef-1", "situacao": "aceito"});
+            for (k, v) in extra.as_object().unwrap() {
+                item[k.as_str()] = v.clone();
+            }
+            json!([item])
+        };
+        for (extra, code, path) in [
+            (json!({}), "APROVACAO_HUMANA_AUSENTE", "aceitoPor"),
+            (
+                json!({"confirmacao": "sim"}),
+                "APROVACAO_HUMANA_AUSENTE",
+                "aceitoPor",
+            ),
+            (
+                json!({"aceitoPor": "Ana"}),
+                "APROVACAO_SEM_CONFIRMACAO",
+                "confirmacao",
+            ),
+            (
+                json!({"aceitoPor": "executor", "confirmacao": "sim"}),
+                "APROVACAO_NAO_HUMANA",
+                "aceitoPor",
+            ),
+            (
+                json!({"aceitoPor": "Ana", "confirmacao": "AKIAABCDEFGHIJKLMNOP"}),
+                "SEGREDO_DETECTADO",
+                "confirmacao",
+            ),
+            (
+                json!({"aceitoPor": "Ana", "confirmacao": "sim", "justificativa": "x"}),
+                "EFEITO_INVALIDO",
+                "justificativa",
+            ),
+        ] {
+            let path = format!("efeitos[0].{path}");
+            assert_eq!(
+                refused(verify(&e, 1, accept(extra)).await),
+                pairs(&[(code, &path)])
+            );
+        }
+        assert_eq!(change(&e, "um").await, open);
+        assert_eq!(note(&e).await, Some(json!(["ef-1"])));
+
+        let yes = json!({"aceitoPor": "Ana", "confirmacao": "sim, pode ficar"});
+        listed(&e, accept(yes.clone())).await;
+        assert_eq!(note(&e).await, None);
+        let accepted = effects(&e).await[0].clone();
+        assert_eq!(accepted["situacao"], "aceito");
+        assert_eq!(
+            accepted["descricao"],
+            open["estado"]["efeitos"][0]["descricao"]
+        );
+        let how = &accepted["resolucao"];
+        assert_eq!(
+            (&how["aceitoPor"], &how["confirmacao"], &how["por"]),
+            (&json!("Ana"), &json!("sim, pode ficar"), &json!("executor"))
+        );
+        let c = change(&e, "um").await;
+        let entry = history(&c, "resolver-efeito")[0];
+        assert_eq!(
+            (&entry["efeito"], &entry["situacao"], &entry["aceitoPor"]),
+            (&json!("ef-1"), &json!("aceito"), &json!("Ana"))
+        );
+
+        // repeating the finding or the same resolution changes nothing; another resolution is refused
+        listed(&e, json!([finding()])).await;
+        listed(&e, accept(yes)).await;
+        for other in [
+            accept(json!({"aceitoPor": "Bia", "confirmacao": "sim, pode ficar"})),
+            json!([{"id": "ef-1", "situacao": "removido", "justificativa": "saiu"}]),
+        ] {
+            assert_eq!(
+                refused(verify(&e, 1, other).await),
+                pairs(&[("EFEITO_JA_RESOLVIDO", "efeitos[0].situacao")])
+            );
+        }
+        assert_eq!(effects(&e).await, vec![accepted]);
+        assert_eq!(history(&change(&e, "um").await, "resolver-efeito").len(), 1);
+    }
+
+    /// changes/efeitos#registro#resolver
+    #[tokio::test]
+    async fn removing_or_covering_by_the_contract_clears_the_warning() {
+        let e = started("efeito-resolver").await;
+        let second = json!({"descricao": "grava um arquivo", "fontes": [{"tipo": "codigo", "repo": "workspace",
+            "caminho": "app.rs", "linhas": [1, 1]}]});
+        listed(&e, json!([finding(), second])).await;
+        let new_requirement = "catalogo/resposta#arquivos";
+        let removed =
+            json!({"id": "ef-1", "situacao": "removido", "justificativa": "código apagado"});
+        let covered =
+            json!({"id": "ef-2", "situacao": "no-contrato", "requisito": new_requirement});
+        for (item, code, path) in [
+            (
+                json!({"id": "ef-1", "situacao": "removido"}),
+                "EFEITO_SEM_JUSTIFICATIVA",
+                "justificativa",
+            ),
+            (
+                json!({"id": "ef-1", "situacao": "aberto"}),
+                "EFEITO_INVALIDO",
+                "situacao",
+            ),
+            (covered.clone(), "REQUISITO_FORA_DA_CHANGE", "requisito"),
+        ] {
+            let path = format!("efeitos[0].{path}");
+            assert_eq!(
+                refused(verify(&e, 1, json!([item])).await),
+                pairs(&[(code, &path)])
+            );
+        }
+        listed(&e, json!([removed])).await;
+        assert_eq!(note(&e).await, Some(json!(["ef-2"])));
+
+        // the effects outlive a new revision, which is how one gets into the contract
+        let mut revised = contract("um", "contadores", json!([]));
+        let mut delta = revised["deltas"][0].clone();
+        delta["id"] = "d2".into();
+        delta["requisito"] = "arquivos".into();
+        delta["nome"] = "Req arquivos".into();
+        revised["deltas"].as_array_mut().unwrap().push(delta);
+        let before = effects(&e).await;
+        let i = input(revised);
+        write(&e, |tx| tx.revise("um", &i, Some(1))).await.unwrap();
+        assert_eq!(effects(&e).await, before);
+        verify(&e, 2, json!([covered])).await.unwrap().unwrap_err();
+        assert_eq!(note(&e).await, None);
+        let c = change(&e, "um").await;
+        let stored = arr(&c["estado"], "efeitos");
+        assert_eq!(stored[0]["resolucao"]["justificativa"], "código apagado");
+        assert_eq!(stored[1]["situacao"], "no-contrato");
+        assert_eq!(stored[1]["resolucao"]["requisito"], new_requirement);
+        assert_eq!(stored[1]["resolucao"]["revisao"], 2);
+        let entries = history(&c, "resolver-efeito");
+        assert_eq!(entries[0]["justificativa"], "código apagado");
+        assert_eq!(entries[1]["requisito"], new_requirement);
+
+        // the same resolution stays idempotent after the requirement leaves a later revision
+        let i = input(contract("um", "contadores", json!([])));
+        write(&e, |tx| tx.revise("um", &i, Some(2))).await.unwrap();
+        verify(&e, 3, json!([covered])).await.unwrap().unwrap_err();
+        assert_eq!(history(&change(&e, "um").await, "resolver-efeito").len(), 2);
+
+        // a removed effect found again is a new open one, once
+        for _ in 0..2 {
+            verify(&e, 3, json!([finding()]))
+                .await
+                .unwrap()
+                .unwrap_err();
+        }
+        assert_eq!(effects(&e).await.len(), 3);
+        assert_eq!(note(&e).await, Some(json!(["ef-3"])));
+    }
+
+    /// changes/efeitos#registro#nao-bloqueia
+    #[tokio::test]
+    async fn concluding_with_an_open_effect_concludes_and_lists_it() {
+        let e = started("efeito-concluir").await;
+        let other = json!({"descricao": "outro", "fontes": ["prova.txt"]});
+        listed(&e, json!([finding(), other])).await;
+        listed(
+            &e,
+            json!([{"id": "ef-2", "situacao": "removido", "justificativa": "saiu"}]),
+        )
+        .await;
+        for repeated in [false, true] {
+            let done = write(&e, |tx| tx.archive("um", Some(1)))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(done["state"], "concluida");
+            assert_eq!(done["alreadyArchived"] == true, repeated);
+            let open = done["openEffects"].as_array().unwrap();
+            assert_eq!(open.len(), 1);
+            assert_eq!(open[0]["id"], "ef-1");
+            assert_eq!(open[0]["descricao"], "envia métricas sem pedido");
+        }
+        assert_eq!(note(&e).await, Some(json!(["ef-1"])));
+    }
+
+    async fn specs(e: &Env) -> Value {
+        e.baak.changes_read("p", |tx| Ok(json!(tx.read_specs()?)))
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_concluded_change_takes_only_resolutions_and_keeps_everything_else() {
+        let e = started("efeito-concluida").await;
+        let other = json!({"descricao": "outro", "fontes": ["prova.txt"]});
+        let third = json!({"descricao": "terceiro", "fontes": ["app.rs:1"]});
+        listed(&e, json!([finding(), other, third])).await;
+        let evidence = json!({"cenario": format!("{REQUIREMENT}#c1"), "tipo": "inspecao", "resultado": "aprovado",
+            "ambiente": "local", "justificativa": "conferido", "fontes": ["prova.txt"]});
+        write(&e, |tx| tx.record_evidence("um", Some(1), &evidence, None))
+            .await
+            .unwrap();
+        write(&e, |tx| {
+            tx.update_task("um", "t1", "concluida", Some(1), None)
+        })
+        .await
+        .unwrap();
+        write(&e, |tx| tx.verify("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        write(&e, |tx| tx.archive("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        let before = change(&e, "um").await;
+        let specs_before = specs(&e).await;
+        assert_eq!(before["estado"]["verificacao"]["resultado"], "aprovado");
+        assert_eq!(note(&e).await, Some(json!(["ef-1", "ef-2", "ef-3"])));
+        let next = e.baak.change_next("p", "um").await.unwrap();
+        assert_eq!(next["revision"], 1);
+
+        // without effects it is refused as any other operation of the implementation
+        for attempt in [
+            write(&e, |tx| tx.verify("um", Some(1))).await,
+            verify(&e, 1, Value::Null).await,
+        ] {
+            assert_eq!(attempt.unwrap_err().code, "TRANSICAO_INVALIDA");
+        }
+        // one new effect refuses the whole list, resolutions included
+        let accept =
+            json!({"id": "ef-1", "situacao": "aceito", "aceitoPor": "Ana", "confirmacao": "sim"});
+        let mixed = json!([accept, {"descricao": "novo", "fontes": ["prova.txt"]}]);
+        assert_eq!(
+            refused(verify(&e, 1, mixed).await),
+            pairs(&[("EFEITO_EM_CHANGE_CONCLUIDA", "efeitos[1]")])
+        );
+        let stale = verify(&e, 0, json!([accept])).await.unwrap_err();
+        assert_eq!(stale.code, "REVISAO_CONFLITANTE");
+        assert_eq!(stale.extra.unwrap()["currentRevision"], 1);
+        assert_eq!(change(&e, "um").await, before);
+
+        let removed = json!({"id": "ef-2", "situacao": "removido", "justificativa": "saiu"});
+        let covered = json!({"id": "ef-3", "situacao": "no-contrato", "requisito": REQUIREMENT});
+        let resolutions = json!([accept, removed, covered]);
+        let answer = verify(&e, 1, resolutions.clone()).await.unwrap().unwrap();
+        assert_eq!(
+            (&answer["state"], &answer["revision"]),
+            (&json!("concluida"), &json!(1))
+        );
+        assert!(answer.get("verification").is_none() && answer.get("matrix").is_none());
+        let situations: Vec<&str> = arr(&answer, "effects")
+            .iter()
+            .map(|x| s(x, "situacao"))
+            .collect();
+        assert_eq!(situations, ["aceito", "removido", "no-contrato"]);
+        assert_eq!(note(&e).await, None);
+
+        let after = change(&e, "um").await;
+        for key in [
+            "estado",
+            "revisao",
+            "hash",
+            "verificacao",
+            "consolidacao",
+            "aprovacao",
+            "evidencias",
+            "tarefas",
+        ] {
+            assert_eq!(after["estado"][key], before["estado"][key], "{key}");
+        }
+        assert_eq!(after["contrato"], before["contrato"]);
+        assert_eq!(specs(&e).await, specs_before);
+        let entries = history(&after, "resolver-efeito");
+        assert_eq!(entries.len(), 3);
+        for (entry, effect) in entries.iter().zip(arr(&after["estado"], "efeitos")) {
+            assert_eq!(entry["revisao"], 1);
+            assert_eq!(effect["resolucao"]["revisao"], 1);
+        }
+        assert_eq!(
+            history(&after, "verificar").len(),
+            history(&before, "verificar").len()
+        );
+        let journal = e.baak.journal("p", 100).await.unwrap();
+        let logged: Vec<_> = journal
+            .iter()
+            .filter(|j| j.operation == "resolve-effect")
+            .collect();
+        assert_eq!(logged.len(), 1);
+        assert_eq!(logged[0].id, "um");
+        assert_eq!(
+            logged[0].extra["fields"]["effects"],
+            json!(["ef-1", "ef-2", "ef-3"])
+        );
+
+        // repeating them writes nothing
+        verify(&e, 1, resolutions).await.unwrap().unwrap();
+        assert_eq!(change(&e, "um").await, after);
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_change_takes_no_effect_and_shows_no_warning() {
+        let e = started("efeito-cancelada").await;
+        listed(&e, json!([finding()])).await;
+        write(&e, |tx| tx.cancel("um", "desistimos")).await.unwrap();
+        let before = change(&e, "um").await;
+        assert_eq!(before["estado"]["efeitos"][0]["situacao"], "aberto");
+        assert_eq!(note(&e).await, None);
+        let removed = json!({"id": "ef-1", "situacao": "removido", "justificativa": "saiu"});
+        for items in [json!([removed]), json!([finding()]), json!([])] {
+            assert_eq!(
+                verify(&e, 1, items).await.unwrap_err().code,
+                "TRANSICAO_INVALIDA"
+            );
+        }
+        assert_eq!(change(&e, "um").await, before);
+    }
+}
+
+#[cfg(test)]
+mod decision_node_tests {
+    //! changes/decisoes#no-grafo: the decisions of the person become nodes when the Change concludes.
+
+    use baak_core::norms::model::{self, arr, s};
+    use baak_core::{Graph, Node, ReviewResult, Status};
+    use serde_json::{Value, json};
+
+    use super::decision_tests::{Env, change, contract, env, input, meta, write};
+    use crate::{BatchOperation, Baak};
+
+    const ANSWER: &str = "pode seguir assim mesmo";
+    const PERSON: &str = "Beatriz Quadros";
+
+    fn decided(id: &str, title: &str, text: &str) -> Value {
+        json!({"id": id, "titulo": title, "texto": text, "origem": "pessoa", "por": PERSON, "confirmacao": ANSWER})
+    }
+
+    async fn record(baak: &Baak, operations: Value) {
+        let operations: Vec<BatchOperation> = serde_json::from_value(operations).unwrap();
+        baak.record("p", operations, &meta("outro"), false)
+            .await
+            .map_err(|e| format!("{e:?}"))
+            .unwrap();
+    }
+
+    fn node(kind: &str, title: &str, summary: &str) -> Value {
+        json!({"op": "create_node", "type": kind, "title": title, "summary": summary,
+            "sources": [{"kind": "conversation", "reference": "teste"}], "isolatedAllowed": "teste"})
+    }
+
+    /// In implementation; the requirement cites `nodes`.
+    async fn started(e: &Env, cid: &str, requirement: &str, decisions: Value, nodes: &[&str]) {
+        let mut c = contract(cid, requirement, decisions);
+        c["deltas"][0]["conteudo"]["nos"] = json!(nodes);
+        let i = input(c);
+        write(e, |tx| tx.create(&i, false)).await.unwrap();
+        write(e, |tx| tx.start(cid, Some(1))).await.unwrap();
+    }
+
+    async fn archive(e: &Env, cid: &str) -> Value {
+        write(e, |tx| tx.archive(cid, Some(1)))
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn graph(e: &Env) -> Graph {
+        e.baak.graph("p").await.unwrap().0
+    }
+
+    fn decisions_of(g: &Graph) -> Vec<&Node> {
+        g.nodes.iter().filter(|n| n.kind == "decision").collect()
+    }
+
+    fn reasons(report: &Value) -> Vec<(&str, &str)> {
+        arr(report, "foraDoGrafo")
+            .iter()
+            .map(|x| (s(x, "decisao"), s(x, "motivo")))
+            .collect()
+    }
+
+    /// Runs `f`, async, in the middle of the synchronous closure of a transaction.
+    fn meanwhile<T>(f: impl Future<Output = T>) -> T {
+        tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(f))
+    }
+
+    /// changes/decisoes#no-grafo#criar and #repetir
+    #[tokio::test]
+    async fn concluding_creates_only_the_decisions_of_the_person() {
+        let e = env("nos-criar").await;
+        started(&e, "base", "vigente", json!([]), &[]).await;
+        let without = archive(&e, "base").await;
+        assert!(without.get("decisions").is_none());
+        record(
+            &e.baak,
+            json!([
+                node("module", "Leitor do catálogo", "Lê o catálogo do disco."),
+                node(
+                    "module",
+                    "Gravador antigo",
+                    "Gravava os totais num arquivo."
+                ),
+            ]),
+        )
+        .await;
+        let old = "module:gravador-antigo";
+        e.baak.revalidate("p", old, ReviewResult::Invalid, &meta("outro"))
+            .await
+            .unwrap();
+        let list = json!([
+            decided("cache", "Sem cache na leitura", "A leitura vai sempre ao disco."),
+            {"id": "ordem", "titulo": "Ordenação alfabética", "texto": "Itens saem por nome.",
+                "origem": "delegada", "por": PERSON, "confirmacao": ANSWER},
+            {"id": "limite", "titulo": "Limite de cem itens", "texto": "Uma página tem até 100 itens.", "origem": "suposicao"},
+            {"id": "formato", "titulo": "Saída em JSON", "texto": "A resposta usa JSON.", "origem": "suposicao"},
+            {"id": "prazo", "titulo": "Prazo de expiração", "texto": "Falta definir.", "origem": "pessoa", "por": PERSON,
+                "confirmacao": ANSWER, "situacao": "aberta", "pergunta": "Quantos dias?"},
+            {"id": "regra", "titulo": "Contagem por tipo", "texto": "Conta cada tipo.", "origem": "spec",
+                "requisito": "catalogo/resposta#vigente"},
+            {"id": "velha", "titulo": "Nome dos campos", "texto": "Campos em português."},
+        ]);
+        started(
+            &e,
+            "um",
+            "contadores",
+            list,
+            &["module:leitor-do-catalogo", old],
+        )
+        .await;
+        write(&e, |tx| {
+            tx.confirm_decision("um", Some(1), "limite", Some(PERSON), Some(ANSWER))
+        })
+        .await
+        .unwrap();
+        let before = graph(&e).await;
+        assert!(decisions_of(&before).is_empty());
+
+        let done = archive(&e, "um").await;
+        let report = &done["decisions"];
+        assert_eq!(
+            report["criadas"],
+            json!([
+                {"decisao": "cache", "no": "decision:sem-cache-na-leitura"},
+                {"decisao": "ordem", "no": "decision:ordenacao-alfabetica"},
+                {"decisao": "limite", "no": "decision:limite-de-cem-itens"},
+            ])
+        );
+        assert_eq!(report["existentes"], json!([]));
+        assert_eq!(
+            reasons(report),
+            [
+                ("formato", "suposicao-nao-confirmada"),
+                ("prazo", "duvida-aberta"),
+                ("regra", "origem-spec"),
+                ("velha", "sem-origem"),
+            ]
+        );
+        assert!(
+            arr(report, "foraDoGrafo")
+                .iter()
+                .all(|x| !s(x, "detalhe").is_empty())
+        );
+
+        let after = graph(&e).await;
+        assert_eq!(decisions_of(&after).len(), 3);
+        assert_eq!(after.nodes.len(), before.nodes.len() + 3);
+        let n = after.node("decision:sem-cache-na-leitura").unwrap();
+        assert_eq!(n.title, "Sem cache na leitura");
+        assert_eq!(n.summary, "A leitura vai sempre ao disco.");
+        assert_eq!(n.details, None);
+        assert_eq!(n.sources.len(), 1);
+        assert_eq!(
+            n.sources[0].reference.as_deref(),
+            Some("change:um#decisao:cache")
+        );
+        assert_eq!(n.provenance.created_by, "executor");
+        assert_eq!(n.provenance.session.as_deref(), Some("s1"));
+        assert_eq!(n.tags, ["task-trab"]);
+        // linked to the cited node in use, not to the obsolete one
+        let edges: Vec<_> = after
+            .edges
+            .iter()
+            .filter(|x| x.from == n.id || x.to == n.id)
+            .collect();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0].from, "module:leitor-do-catalogo");
+        assert_eq!(edges[0].kind, "related-to");
+        assert!(
+            edges[0]
+                .description
+                .contains("catalogo/resposta#contadores")
+        );
+        assert!(after.edges.iter().all(|x| x.from != old && x.to != old));
+        // the answer and the name of the person stay in the Change
+        let journal = e.baak.journal("p", 200).await.unwrap();
+        let concluded: Vec<_> = journal
+            .iter()
+            .filter(|j| j.operation != "confirm-decision")
+            .collect();
+        let written = json!([after, concluded, report]).to_string();
+        assert!(!written.contains(ANSWER) && !written.contains(PERSON));
+        for id in [n.id.as_str(), edges[0].id.as_str()] {
+            let entry = journal.iter().find(|j| j.id == id).unwrap();
+            assert_eq!(entry.by.as_deref(), Some("executor"));
+            assert_eq!(entry.task.as_deref(), Some("trab"));
+            assert_eq!(entry.operation, if id == n.id { "create" } else { "link" });
+        }
+        // what the conclusion created is not something to review because of it
+        assert!(!done["review"].to_string().contains("decision:"));
+        assert!(e.baak.change_reviews("p").await.unwrap().is_empty());
+
+        // again: the same answer about the decisions, and nothing written
+        let revision = e.baak.project("p").await.unwrap().revision;
+        let again = archive(&e, "um").await;
+        assert_eq!(again["alreadyArchived"], true);
+        assert_eq!(&again["decisions"], report);
+        assert_eq!(e.baak.project("p").await.unwrap().revision, revision);
+        assert_eq!(graph(&e).await, after);
+    }
+
+    #[tokio::test]
+    async fn a_change_without_origins_concludes_as_before() {
+        let e = env("nos-antiga").await;
+        let list =
+            json!([{"id": "velha", "titulo": "Nome dos campos", "texto": "Campos em português."}]);
+        started(&e, "um", "contadores", list, &[]).await;
+        let before = graph(&e).await;
+        let done = archive(&e, "um").await;
+        assert_eq!(
+            reasons(&done["decisions"]),
+            [("velha", "sem-origem")],
+            "{done}"
+        );
+        assert_eq!(graph(&e).await, before);
+        let c = change(&e, "um").await;
+        assert_eq!(c["estado"]["estado"], "concluida");
+        assert!(c["estado"]["consolidacao"].get("decisoes").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_decision_without_cited_nodes_says_why_it_is_isolated() {
+        let e = env("nos-isolado").await;
+        let list = json!([decided("a", "Sem cache na leitura", "Vai sempre ao disco.")]);
+        started(&e, "um", "contadores", list, &[]).await;
+        archive(&e, "um").await;
+        let g = graph(&e).await;
+        assert!(g.edges.is_empty());
+        let history = json!(decisions_of(&g)[0].cycle.history).to_string();
+        assert!(
+            history.contains("nenhum delta da Change um cita um nó ativo"),
+            "{history}"
+        );
+    }
+
+    /// changes/decisoes#no-grafo#parecido
+    #[tokio::test]
+    async fn an_equivalent_node_is_pointed_at_and_not_duplicated() {
+        let e = env("nos-parecido").await;
+        let text = "A leitura vai sempre ao disco.";
+        record(
+            &e.baak,
+            json!([
+                node("decision", "Leitura sem cache", text),
+                node("decision", "Formato", "Datas aparecem como dia, mês e ano."),
+                node("decision", "Limite de itens", "Uma página traz cem itens."),
+            ]),
+        )
+        .await;
+        let obsolete = "decision:limite-de-itens";
+        e.baak.revalidate("p", obsolete, ReviewResult::Invalid, &meta("outro"))
+            .await
+            .unwrap();
+        let before = graph(&e).await;
+        let list = json!([
+            decided("cache", "Leitura sem cache", text),
+            decided("palavras", "Sem cache na leitura", text),
+            // the same title with another content is another decision
+            decided(
+                "formato",
+                "Formato",
+                "A resposta da rota sai em JSON compacto."
+            ),
+            // two alike in the same Change
+            decided("nome", "Nome do binário", "O executável se chama baak."),
+            decided("nome2", "Nome do binário", "O executável se chama baak."),
+            // only an obsolete node says it
+            decided("limite", "Limite de itens", "Uma página traz cem itens."),
+        ]);
+        started(&e, "um", "contadores", list, &[]).await;
+        let done = archive(&e, "um").await;
+        assert_eq!(done["state"], "concluida");
+        let pairs = |key: &str| -> Vec<(String, String)> {
+            arr(&done["decisions"], key)
+                .iter()
+                .map(|x| (s(x, "decisao").into(), s(x, "no").into()))
+                .collect()
+        };
+        let expected = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+            list.iter()
+                .map(|(a, b)| (a.to_string(), format!("decision:{b}")))
+                .collect()
+        };
+        assert_eq!(
+            pairs("existentes"),
+            expected(&[
+                ("cache", "leitura-sem-cache"),
+                ("palavras", "leitura-sem-cache"),
+                ("nome2", "nome-do-binario"),
+            ])
+        );
+        assert_eq!(
+            pairs("criadas"),
+            expected(&[
+                ("formato", "formato-2"),
+                ("nome", "nome-do-binario"),
+                ("limite", "limite-de-itens-2"),
+            ])
+        );
+        assert_eq!(done["decisions"]["foraDoGrafo"], json!([]));
+        let after = graph(&e).await;
+        assert_eq!(after.nodes.len(), before.nodes.len() + 3);
+        for n in &before.nodes {
+            assert_eq!(after.node(&n.id), Some(n));
+        }
+    }
+
+    /// No decision stops the conclusion for a reason that did not exist before.
+    #[tokio::test]
+    async fn what_the_graph_refuses_stays_out_with_the_reason() {
+        let e = env("nos-recusa").await;
+        let secret = "ghp_abcdefghij0123456789ABCDEFGHIJ";
+        let long = "palavra ".repeat(120);
+        let list = json!([
+            decided(
+                "segredo",
+                "Token do robô",
+                &format!("Usar {secret} no envio.")
+            ),
+            decided("titulo", &format!("Usar {secret}"), "Vale para o envio."),
+            decided("simbolos", "???", "Título sem letra nem número."),
+            decided("vazia", "Texto perdido", "será apagado"),
+            decided("longa", &"Título comprido ".repeat(18), &long),
+            decided("linhas", "Passos do envio", "Primeiro.\nSegundo."),
+        ]);
+        let i = input(contract("um", "contadores", list));
+        e.baak.changes_write("p", &meta("executor"), true, |tx| tx.create(&i, false))
+            .await
+            .unwrap();
+        write(&e, |tx| tx.start("um", Some(1))).await.unwrap();
+        // a stored contract that today's validation would refuse
+        write(&e, |tx| {
+            let mut c = tx.read_change("um")?;
+            c["contrato"]["decisoes"][3]["texto"] = "".into();
+            tx.write_change(&mut c, true)
+        })
+        .await
+        .unwrap();
+        // confirming the secret for the Change does not put it in the graph
+        let done =
+            e.baak.changes_write("p", &meta("executor"), true, |tx| tx.archive("um", Some(1)))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(done["state"], "concluida");
+        let report = &done["decisions"];
+        assert_eq!(
+            reasons(report),
+            [
+                ("segredo", "recusada-pelo-grafo"),
+                ("titulo", "recusada-pelo-grafo"),
+                ("simbolos", "recusada-pelo-grafo"),
+                ("vazia", "recusada-pelo-grafo"),
+            ]
+        );
+        assert!(s(&report["foraDoGrafo"][0], "detalhe").contains("segredo"));
+        let g = graph(&e).await;
+        assert_eq!(decisions_of(&g).len(), 2);
+        let leaked = json!([g.nodes, report, e.baak.journal("p", 100).await.unwrap()])
+            .to_string()
+            .to_lowercase();
+        assert!(!leaked.contains("abcdefghij0123456789"), "{leaked}");
+        let n = g
+            .nodes
+            .iter()
+            .find(|n| n.title.starts_with("Título"))
+            .unwrap();
+        assert!(n.summary.chars().count() <= 280 && n.summary.ends_with("palavra…"));
+        assert_eq!(n.details.as_deref(), Some(long.trim()));
+        let n = g.node("decision:passos-do-envio").unwrap();
+        assert_eq!(n.summary, "Primeiro. Segundo.");
+        assert_eq!(n.details.as_deref(), Some("Primeiro.\nSegundo."));
+    }
+
+    /// changes/decisoes#no-grafo#falha
+    #[tokio::test]
+    async fn a_refused_consolidation_writes_no_node() {
+        let e = env("nos-falha").await;
+        let list = json!([decided("a", "Sem cache na leitura", "Vai sempre ao disco.")]);
+        started(&e, "dois", "contadores", list, &[]).await;
+        // the requirement this Change adds appears in the specs: the consolidation no longer applies
+        write(&e, |tx| {
+            let other = contract("outra", "contadores", json!([]));
+            let (specs, _) = model::simulate(&Default::default(), &other, "", "");
+            tx.write_spec(&specs["catalogo/resposta"])
+        })
+        .await
+        .unwrap();
+        let (before, stored) = (graph(&e).await, change(&e, "dois").await);
+        let error = write(&e, |tx| tx.archive("dois", Some(1)))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "ID_DUPLICADO", "{error:?}");
+        assert_eq!(graph(&e).await, before);
+        assert_eq!(change(&e, "dois").await, stored);
+    }
+
+    /// A concurrent write makes the conclusion run again over what is stored now: it neither duplicates the nodes nor
+    /// loses the other write.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_conflict_repeats_the_conclusion_without_duplicating_or_losing_writes() {
+        let e = env("nos-conflito").await;
+        record(
+            &e.baak,
+            json!([
+                node("module", "Leitor do catálogo", "Lê o catálogo do disco."),
+                node("module", "Tela inicial", "Mostra os totais."),
+            ]),
+        )
+        .await;
+        let list = json!([
+            decided("cache", "Sem cache na leitura", "Vai sempre ao disco."),
+            decided("ordem", "Ordenação alfabética", "Itens saem por nome."),
+        ]);
+        started(&e, "um", "contadores", list, &["module:leitor-do-catalogo"]).await;
+        let mut attempts = 0;
+        let done = write(&e, |tx| {
+            attempts += 1;
+            let out = tx.archive("um", Some(1))?;
+            assert_eq!(
+                out.as_ref().unwrap()["decisions"]["criadas"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                if attempts == 1 { 2 } else { 1 }
+            );
+            if attempts == 1 {
+                meanwhile(record(
+                    &e.baak,
+                    json!([
+                        {"op": "update_node", "id": "module:tela-inicial", "summary": "Mostra os totais do dia."},
+                        {"op": "update_node", "id": "module:leitor-do-catalogo", "summary": "Lê o catálogo da rede."},
+                        node("decision", "Ordenação alfabética", "Itens saem por nome."),
+                    ]),
+                ));
+            }
+            Ok(out)
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(attempts, 2);
+        assert_eq!(done["decisions"]["existentes"][0]["decisao"], "ordem");
+        let g = graph(&e).await;
+        assert_eq!(decisions_of(&g).len(), 2);
+        assert_eq!(g.edges.len(), 1);
+        let summary = |id: &str| g.node(id).unwrap().summary.clone();
+        assert_eq!(summary("module:tela-inicial"), "Mostra os totais do dia.");
+        assert_eq!(
+            summary("module:leitor-do-catalogo"),
+            "Lê o catálogo da rede."
+        );
+        assert_eq!(
+            g.node("decision:ordenacao-alfabetica")
+                .unwrap()
+                .provenance
+                .created_by,
+            "outro"
+        );
+        let journal = e.baak.journal("p", 100).await.unwrap();
+        let count = |op: &str, id: &str| {
+            journal
+                .iter()
+                .filter(|j| j.operation == op && j.id == id)
+                .count()
+        };
+        assert_eq!(count("create", "decision:sem-cache-na-leitura"), 1);
+        assert_eq!(count("archive", "um"), 1);
+        let spec =
+            e.baak.changes_read("p", |tx| tx.read_spec("catalogo/resposta"))
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(spec["revisao"], 1);
+        assert!(g.nodes.iter().all(|n| n.cycle.status != Status::Obsolete));
+    }
+
+    /// The write that fails takes the specs, the state and the nodes with it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_failed_commit_leaves_specs_state_and_graph_untouched() {
+        let e = env("nos-gravacao").await;
+        record(
+            &e.baak,
+            json!([node("module", "Tela inicial", "Mostra os totais.")]),
+        )
+        .await;
+        let list = json!([decided("a", "Sem cache na leitura", "Vai sempre ao disco.")]);
+        started(&e, "um", "contadores", list, &["module:tela-inicial"]).await;
+        let before = change(&e, "um").await;
+        let mut attempts = 0;
+        let error = write(&e, |tx| {
+            attempts += 1;
+            let out = tx.archive("um", Some(1))?;
+            assert_eq!(arr(&out.as_ref().unwrap()["decisions"], "criadas").len(), 1);
+            let summary = format!("Mostra os totais ({attempts}).");
+            meanwhile(record(
+                &e.baak,
+                json!([{"op": "update_node", "id": "module:tela-inicial", "summary": summary}]),
+            ));
+            Ok(out)
+        })
+        .await
+        .unwrap_err();
+        assert_eq!((attempts, error.code.as_str()), (3, "CONFLICT"));
+        let g = graph(&e).await;
+        assert!(decisions_of(&g).is_empty() && g.edges.is_empty());
+        assert_eq!(
+            g.node("module:tela-inicial").unwrap().summary,
+            "Mostra os totais (3)."
+        );
+        assert_eq!(change(&e, "um").await, before);
+        let spec =
+            e.baak.changes_read("p", |tx| tx.read_spec("catalogo/resposta"))
+                .await
+                .unwrap();
+        assert!(spec.is_none());
+    }
+
+    /// Only the operations that change the graph on purpose write it: for the others it stays a copy for reading.
+    #[tokio::test]
+    async fn other_operations_do_not_write_the_graph() {
+        let e = env("nos-outras").await;
+        started(&e, "um", "contadores", json!([]), &[]).await;
+        let before = graph(&e).await;
+        write(&e, |tx| {
+            tx.graph.nodes.clear();
+            tx.graph.tasks.clear();
+            tx.set_phase("um", &json!("F1"))
+        })
+        .await
+        .unwrap();
+        assert_eq!(graph(&e).await, before);
+        assert!(!before.tasks.is_empty());
     }
 }

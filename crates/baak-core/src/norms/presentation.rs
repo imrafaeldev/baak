@@ -11,7 +11,8 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 
 use super::model::{
-    Specs, applicable_scenarios, arr, has_normative_word, normative_items, requirement_of, s, strs,
+    DECISION_OPEN, Specs, applicable_scenarios, arr, decision_origin, has_normative_word,
+    normative_items, requirement_of, s, strs,
 };
 use crate::canvas_dsl;
 
@@ -451,6 +452,9 @@ fn requirement_md(name: &str, content: &Value) -> String {
 }
 
 fn label(state: &str) -> String {
+    if state == "nao-executado" {
+        return l("não executado", "not run").to_string();
+    }
     if english() {
         return match state {
             "em-andamento" => "in progress",
@@ -776,27 +780,117 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
     }
 }
 
+/// The card text of a decision: its own text plus who decided it, what is still open and the scenarios it cites.
+/// Everything is read at presentation time, so published canvases show it without changing.
+fn decision_body(d: &Value, ctx: &Context) -> String {
+    let one_line = |t: &str| clip(&json!(t), 2000);
+    let mut lines = Vec::new();
+    // `revise` drops the confirmations that no longer hold: presence is enough. The person's answer is not shown.
+    let origin = decision_origin(d);
+    let confirmed = ctx
+        .state
+        .get("decisoesConfirmadas")
+        .and_then(|all| all.get(s(d, "id")))
+        .filter(|_| origin == "suposicao");
+    let origin_text = match (origin, confirmed) {
+        ("pessoa", _) => l("da pessoa", "from the person").to_string(),
+        ("delegada", _) => l("delegada ao agente", "delegated to the agent").to_string(),
+        ("spec", _) => l("de uma spec", "from a spec").to_string(),
+        ("suposicao", Some(by)) => format!(
+            "{} {}{}",
+            l("suposição confirmada por", "assumption confirmed by"),
+            one_line(s(by, "por")),
+            match s(by, "em").get(..10) {
+                Some(day) => format!(" ({day})"),
+                None => String::new(),
+            }
+        ),
+        ("suposicao", None) => l(
+            "suposição, ainda não confirmada",
+            "assumption, not confirmed yet",
+        )
+        .to_string(),
+        _ => l("origem não informada", "origin not informed").to_string(),
+    };
+    lines.push(format!("- **{}:** {origin_text}", l("Origem", "Origin")));
+    let by = s(d, "por");
+    if !by.is_empty() {
+        let role = match origin {
+            "delegada" => l("Delegada por", "Delegated by"),
+            "suposicao" => l("Assumida por", "Assumed by"),
+            _ => l("Decidido por", "Decided by"),
+        };
+        lines.push(format!("- **{role}:** {}", one_line(by)));
+    }
+    let requirement = s(d, "requisito");
+    if !requirement.is_empty() {
+        let (cap, rid) = requirement.split_once('#').unwrap_or((requirement, ""));
+        let name = requirement_of(ctx.specs.get(cap), rid)
+            .map(|r| s(r, "nome"))
+            .filter(|n| !n.is_empty())
+            .map(|n| format!("{} ", one_line(n)))
+            .unwrap_or_default();
+        lines.push(format!(
+            "- **{}:** {name}(`{requirement}`)",
+            l("Requisito citado", "Cited requirement")
+        ));
+    }
+    let cited = strs(d, "cenarios");
+    if !cited.is_empty() {
+        let scenarios = applicable_scenarios(ctx.contract);
+        lines.push(format!("- **{}:**", l("Cenários", "Scenarios")));
+        for r in cited {
+            let name = scenarios
+                .iter()
+                .find(|c| s(c, "ref") == r)
+                .map(|c| s(&c["cenario"], "nome"))
+                .filter(|n| !n.is_empty());
+            lines.push(match name {
+                Some(name) => format!("    - {} (`{r}`)", one_line(name)),
+                None => format!("    - `{r}`"),
+            });
+        }
+    }
+    let mut parts = Vec::new();
+    if s(d, "situacao") == DECISION_OPEN {
+        parts.push(format!(
+            "**{}:** {}",
+            l("Dúvida em aberto", "Open question"),
+            one_line(s(d, "pergunta"))
+        ));
+    }
+    parts.push(s(d, "texto").to_string());
+    parts.push(lines.join("\n"));
+    parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+        .replace("[[preencher:", "[ [preencher:")
+}
+
 fn v_decisions(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
     let all = arr(ctx.contract, "decisoes");
-    let cited: Vec<&Value> = items
+    let cited: Vec<(&Value, String)> = items
         .iter()
         .filter_map(|r| r.strip_prefix("decisao:"))
         .filter_map(|id| all.iter().find(|d| s(d, "id") == id))
+        .map(|d| (d, decision_body(d, ctx)))
         .collect();
     if cited.is_empty() {
         return empty(bid, l("Nenhuma decisão.", "No decision."));
     }
     if cited
         .iter()
-        .all(|d| s(d, "titulo").chars().count() <= 200 && s(d, "texto").chars().count() <= 2000)
+        .all(|(d, body)| s(d, "titulo").chars().count() <= 200 && body.chars().count() <= 2000)
     {
-        let long = cited.iter().any(|d| s(d, "texto").chars().count() > 600);
+        let long = cited.iter().any(|(_, body)| body.chars().count() > 600);
         return cited
             .chunks(24)
             .enumerate()
             .map(|(i, ch)| {
                 let mut b = json!({"id": if i > 0 { format!("{bid}-{}", i) } else { bid.to_string() }, "tipo": "cartoes",
-                    "itens": ch.iter().map(|d| json!({"titulo": s(d, "titulo"), "texto": s(d, "texto"), "rotulo": clip(&d["id"], 60)})).collect::<Vec<_>>()});
+                    "itens": ch.iter().map(|(d, body)| json!({"titulo": s(d, "titulo"), "texto": body, "rotulo": clip(&d["id"], 60)})).collect::<Vec<_>>()});
                 if long {
                     b["composicao"] = "pilha".into();
                 }
@@ -808,14 +902,7 @@ fn v_decisions(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
         bid,
         &cited
             .iter()
-            .map(|d| {
-                format!(
-                    "### {}\n\n`{}`\n\n{}",
-                    s(d, "titulo"),
-                    s(d, "id"),
-                    s(d, "texto")
-                )
-            })
+            .map(|(d, body)| format!("### {}\n\n`{}`\n\n{body}", s(d, "titulo"), s(d, "id")))
             .collect::<Vec<_>>()
             .join("\n\n"),
     )
@@ -1126,7 +1213,88 @@ fn v_impact(bid: &str, ctx: &Context) -> Vec<Value> {
     out
 }
 
+/// Who produced a proof: run by baak or declared by the agent (with or without the recorded output).
+fn proof_origin(e: &Value) -> &'static str {
+    match s(e, "origem") {
+        "executado" => l("executado pelo baak", "run by baak"),
+        "declarado" if e["semSaida"] == true => l(
+            "declarado pelo agente, sem saída gravada",
+            "declared by the agent, no recorded output",
+        ),
+        "declarado" => l("declarado pelo agente", "declared by the agent"),
+        _ => l("origem não informada", "origin not informed"),
+    }
+}
+
+/// Effects outside the contract recorded in the state (the answer of the person who accepted one is not shown).
+fn v_effects(bid: &str, ctx: &Context) -> Vec<Value> {
+    let effects = arr(ctx.state, "efeitos");
+    if effects.is_empty() {
+        return Vec::new();
+    }
+    let rows: Vec<Vec<Value>> = effects
+        .iter()
+        .map(|e| {
+            let sources: Vec<String> = arr(e, "fontes")
+                .iter()
+                .map(|f| {
+                    let place = ["caminho", "url", "referencia"]
+                        .iter()
+                        .map(|k| s(f, k))
+                        .find(|x| !x.is_empty())
+                        .unwrap_or("—");
+                    match f.get("linhas").filter(|x| !x.is_null()) {
+                        Some(Value::String(lines)) => format!("{place}:{lines}"),
+                        Some(lines) => format!("{place}:{lines}"),
+                        None => place.to_string(),
+                    }
+                })
+                .collect();
+            let how = &e["resolucao"];
+            let situation = match s(e, "situacao") {
+                "aberto" => l("em aberto", "open").to_string(),
+                "aceito" => l("aceito", "accepted").to_string(),
+                "removido" => format!("{}: {}", l("removido", "removed"), s(how, "justificativa")),
+                "no-contrato" => format!(
+                    "{}: {}",
+                    l("coberto pelo contrato", "covered by the contract"),
+                    s(how, "requisito")
+                ),
+                other => other.to_string(),
+            };
+            let accepted = Some(s(how, "aceitoPor")).filter(|x| !x.is_empty());
+            vec![
+                e["descricao"].clone(),
+                json!(sources.join("; ")),
+                json!(situation),
+                json!(accepted.unwrap_or("—")),
+            ]
+        })
+        .collect();
+    let mut out = vec![
+        json!({"id": format!("{bid}-efeitos-t"), "tipo": "cabecalho", "texto": l("Efeitos fora do contrato", "Effects outside the contract"), "nivel": 3}),
+    ];
+    out.extend(table(
+        &format!("{bid}-efeitos"),
+        &[
+            l("Efeito", "Effect"),
+            l("Fontes", "Sources"),
+            l("Situação", "Status"),
+            l("Quem aceitou", "Accepted by"),
+        ],
+        rows,
+        "",
+    ));
+    out
+}
+
 fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
+    let mut out = v_matrix(bid, ctx);
+    out.extend(v_effects(bid, ctx));
+    out
+}
+
+fn v_matrix(bid: &str, ctx: &Context) -> Vec<Value> {
     let Some(m) = &ctx.conformance else {
         return empty(
             bid,
@@ -1150,29 +1318,24 @@ fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
                 l("exceção registrada por", "exception recorded by"),
                 s(e, "por")
             )
-        } else if english() {
-            format!(
-                "{} {} by {} ({})",
+        } else {
+            let kind = if english() {
                 if s(e, "tipo") == "teste" {
                     "test"
                 } else {
                     "inspection"
-                },
-                label(s(e, "resultado")),
-                s(e, "por"),
-                e.get("origem").and_then(Value::as_str).unwrap_or("None")
-            )
-        } else {
+                }
+            } else if s(e, "tipo") == "teste" {
+                "teste"
+            } else {
+                "inspeção"
+            };
             format!(
-                "{} {} por {} ({})",
-                if s(e, "tipo") == "teste" {
-                    "teste"
-                } else {
-                    "inspeção"
-                },
-                s(e, "resultado"),
+                "{kind} {} {} {} ({})",
+                label(s(e, "resultado")),
+                l("por", "by"),
                 s(e, "por"),
-                e.get("origem").and_then(Value::as_str).unwrap_or("None")
+                proof_origin(e)
             )
         }
     };
@@ -1234,6 +1397,23 @@ fn v_conformance(bid: &str, ctx: &Context) -> Vec<Value> {
                 &format!("{bid}-r-pend"),
                 l("Sem verificação", "Not verified"),
                 scen.len() - count("aprovado") - pending_exceptions,
+                None,
+            ),
+            metric(
+                &format!("{bid}-r-exec"),
+                l("Comprovados por execução", "Proved by execution"),
+                m["resumo"]["comprovadosPorExecucao"].as_u64().unwrap_or(0),
+                None,
+            ),
+            metric(
+                &format!("{bid}-r-decl"),
+                l(
+                    "Comprovados só por declaração",
+                    "Proved by declaration only",
+                ),
+                m["resumo"]["comprovadosSoPorDeclaracao"]
+                    .as_u64()
+                    .unwrap_or(0),
                 None,
             ),
         ],
@@ -1354,4 +1534,268 @@ pub fn resolve(canvas: &Value, ctx: &Context) -> Value {
         o.shift_remove("mudanca");
     }
     doc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::locale::{Locale, scoped};
+    use crate::norms::conformance;
+
+    fn contract() -> Value {
+        let scenario = |id: &str, name: &str| json!({"id": id, "nome": name, "obrigatorio": true, "passos": ["WHEN a", "THEN b"]});
+        json!({"id": "c", "titulo": "C", "objetivo": "o", "escopo": ["x"], "tarefas": [],
+        "decisoes": [
+            {"id": "antiga", "titulo": "Antiga", "texto": "Texto antigo"},
+            {"id": "da-pessoa", "titulo": "P", "texto": "t", "origem": "pessoa", "por": "Rafael", "confirmacao": "frase secreta da pessoa",
+             "cenarios": ["a/b#r#um"]},
+            {"id": "delegada", "titulo": "D", "texto": "t", "origem": "delegada", "por": "Bia", "confirmacao": "pode decidir"},
+            {"id": "de-spec", "titulo": "S", "texto": "t", "origem": "spec", "requisito": "a/base#antigo"},
+            {"id": "palpite", "titulo": "H", "texto": "t", "origem": "suposicao"},
+            {"id": "confirmado", "titulo": "K", "texto": "t", "origem": "suposicao"},
+            {"id": "duvida", "titulo": "Q", "texto": "t", "situacao": "aberta", "pergunta": "Qual formato?"}
+        ],
+        "deltas": [{"id": "d1", "capacidade": "a/b", "operacao": "adicionar", "requisito": "r", "nome": "R",
+            "conteudo": {"enunciado": "DEVE x.", "cenarios": [scenario("um", "Entrada vazia"), scenario("dois", "Dois")], "nos": []}}]})
+    }
+
+    fn state() -> Value {
+        json!({"estado": "em-implementacao", "revisao": 1, "hash": "h", "tarefas": {},
+        "decisoesConfirmadas": {"confirmado": {"por": "Ana", "em": "2026-12-23T10:00:00Z", "confirmacao": "sim, frase reservada"}}})
+    }
+
+    fn resolved(
+        contract: &Value,
+        state: &Value,
+        view: &str,
+        items: &[&str],
+        locale: Locale,
+    ) -> Value {
+        let specs: Specs = serde_json::from_value(json!({"a/base": {"capacidade": "a/base",
+            "requisitos": [{"id": "antigo", "nome": "Regra antiga", "enunciado": "DEVE."}]}}))
+        .unwrap();
+        let nodes = HashSet::new();
+        let ctx = Context {
+            contract,
+            state,
+            revision: 1,
+            hash: "h",
+            specs: &specs,
+            nodes: &nodes,
+            impact: None,
+            conflicts: None,
+            conformance: Some(conformance::matrix(&std::env::temp_dir(), contract, state)),
+        };
+        let doc = json!({"blocos": [{"id": "v", "tipo": "norma", "visao": view, "itens": items}]});
+        scoped(locale, || resolve(&doc, &ctx))
+    }
+
+    fn cards(locale: Locale) -> Vec<String> {
+        let ids: Vec<String> = arr(&contract(), "decisoes")
+            .iter()
+            .map(|d| format!("decisao:{}", s(d, "id")))
+            .collect();
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let doc = resolved(&contract(), &state(), "decisoes", &ids, locale);
+        assert_eq!(doc["blocos"][0]["tipo"], "cartoes");
+        arr(&doc["blocos"][0], "itens")
+            .iter()
+            .map(|c| s(c, "texto").to_string())
+            .collect()
+    }
+
+    #[test]
+    fn decisions_show_origin_and_old_ones_say_not_informed() {
+        let pt = cards(Locale::Portuguese);
+        assert_eq!(pt[0], "Texto antigo\n\n- **Origem:** origem não informada");
+        assert!(pt[1].contains("**Origem:** da pessoa"), "{}", pt[1]);
+        assert!(pt[1].contains("**Decidido por:** Rafael"), "{}", pt[1]);
+        assert!(
+            pt[2].contains("**Origem:** delegada ao agente\n- **Delegada por:** Bia"),
+            "{}",
+            pt[2]
+        );
+        assert!(
+            pt[3].contains("**Requisito citado:** Regra antiga (`a/base#antigo`)"),
+            "{}",
+            pt[3]
+        );
+        assert!(
+            pt[4].contains("suposição, ainda não confirmada"),
+            "{}",
+            pt[4]
+        );
+        assert!(
+            pt[5].contains("suposição confirmada por Ana (2026-12-23)"),
+            "{}",
+            pt[5]
+        );
+        let en = cards(Locale::English);
+        assert_eq!(en[0], "Texto antigo\n\n- **Origin:** origin not informed");
+        assert!(
+            en[1].contains("**Origin:** from the person\n- **Decided by:** Rafael"),
+            "{}",
+            en[1]
+        );
+        assert!(en[2].contains("**Delegated by:** Bia"), "{}", en[2]);
+        assert!(
+            en[3].contains("**Cited requirement:** Regra antiga (`a/base#antigo`)"),
+            "{}",
+            en[3]
+        );
+        assert!(en[4].contains("assumption, not confirmed yet"), "{}", en[4]);
+        assert!(
+            en[5].contains("assumption confirmed by Ana (2026-12-23)"),
+            "{}",
+            en[5]
+        );
+        for text in pt.iter().chain(&en) {
+            assert!(
+                !text.contains("frase"),
+                "the person's answer is not shown: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn open_questions_and_cited_scenarios_are_shown_with_the_decision() {
+        let pt = cards(Locale::Portuguese);
+        assert!(
+            pt[6].starts_with("**Dúvida em aberto:** Qual formato?\n\n"),
+            "{}",
+            pt[6]
+        );
+        assert!(
+            pt[1].contains("**Cenários:**\n    - Entrada vazia (`a/b#r#um`)"),
+            "{}",
+            pt[1]
+        );
+        let en = cards(Locale::English);
+        assert!(
+            en[6].starts_with("**Open question:** Qual formato?"),
+            "{}",
+            en[6]
+        );
+        assert!(
+            en[1].contains("**Scenarios:**\n    - Entrada vazia"),
+            "{}",
+            en[1]
+        );
+        assert!(!en[0].contains("Open question"));
+    }
+
+    #[test]
+    fn a_decision_that_no_longer_fits_a_card_falls_back_to_markdown() {
+        let mut k = contract();
+        k["decisoes"][0]["texto"] = "a".repeat(1990).into();
+        let doc = resolved(
+            &k,
+            &state(),
+            "decisoes",
+            &["decisao:antiga"],
+            Locale::Portuguese,
+        );
+        assert_eq!(doc["blocos"][0]["tipo"], "markdown");
+        assert!(s(&doc["blocos"][0], "texto").contains("origem não informada"));
+    }
+
+    #[test]
+    fn proofs_say_who_ran_them_and_whether_the_output_is_missing() {
+        let evidence = |scenario: &str, origin: &str, result: &str, output: Option<&str>| {
+            let mut e = json!({"id": format!("ev-{scenario}-{origin}-{result}"), "cenario": format!("a/b#r#{scenario}"), "tipo": "teste",
+                "resultado": result, "por": "x", "em": "2026-12-23T10:00:00Z", "revisao": 1, "hash": "h", "origem": origin,
+                "comando": format!("cmd-{result}-{origin}"), "fontes": []});
+            if let Some(o) = output {
+                e["saida"] = o.into();
+            }
+            e
+        };
+        let mut st = state();
+        st["evidencias"] = json!([
+            evidence("um", "executado", "aprovado", Some("ok")),
+            evidence("um", "executado", "nao-executado", Some("0 tests")),
+            evidence("dois", "declarado", "aprovado", None),
+        ]);
+        st["evidencias"][1]["comando"] = "outro".into();
+        for (locale, run, declared, not_run, by_run, by_declaration) in [
+            (
+                Locale::Portuguese,
+                "teste aprovado por x (executado pelo baak)",
+                "(declarado pelo agente, sem saída gravada)",
+                "teste não executado por x",
+                "Comprovados por execução",
+                "Comprovados só por declaração",
+            ),
+            (
+                Locale::English,
+                "test approved by x (run by baak)",
+                "(declared by the agent, no recorded output)",
+                "test not run by x",
+                "Proved by execution",
+                "Proved by declaration only",
+            ),
+        ] {
+            let doc = resolved(&contract(), &st, "conformidade", &[], locale);
+            let text = doc.to_string();
+            for expected in [run, declared, not_run] {
+                assert!(text.contains(expected), "{expected}: {text}");
+            }
+            assert!(
+                !text.contains("nao-executado") && !text.contains("None"),
+                "{text}"
+            );
+            let metrics = arr(&doc["blocos"][0], "blocos");
+            for label in [by_run, by_declaration] {
+                let m = metrics.iter().find(|m| m["rotulo"] == label).expect(label);
+                assert_eq!(m["valor"], "1", "{label}");
+            }
+        }
+    }
+
+    #[test]
+    fn effects_outside_the_contract_are_listed_with_who_accepted() {
+        let plain = resolved(
+            &contract(),
+            &state(),
+            "conformidade",
+            &[],
+            Locale::Portuguese,
+        );
+        assert!(!plain.to_string().contains("Efeitos fora do contrato"));
+        let mut st = state();
+        st["efeitos"] = json!([
+            {"id": "ef-1", "descricao": "Grava um log", "situacao": "aberto",
+             "fontes": [{"tipo": "codigo", "repo": "workspace", "caminho": "src/log.rs", "linhas": "3-9"}]},
+            {"id": "ef-2", "descricao": "Muda o cache", "situacao": "aceito", "fontes": [{"tipo": "documento", "url": "https://x.test/a"}],
+             "resolucao": {"aceitoPor": "Ana", "confirmacao": "frase reservada"}},
+        ]);
+        for (locale, title, open, accepted) in [
+            (
+                Locale::Portuguese,
+                "Efeitos fora do contrato",
+                "em aberto",
+                "aceito",
+            ),
+            (
+                Locale::English,
+                "Effects outside the contract",
+                "open",
+                "accepted",
+            ),
+        ] {
+            let doc = resolved(&contract(), &st, "conformidade", &[], locale);
+            let blocks = arr(&doc, "blocos");
+            assert!(blocks.iter().any(|b| b["texto"] == title), "{title}");
+            let table = blocks.iter().find(|b| b["id"] == "v-efeitos").unwrap();
+            assert_eq!(
+                table["linhas"][0],
+                json!(["Grava um log", "src/log.rs:3-9", open, "—"])
+            );
+            assert_eq!(
+                table["linhas"][1],
+                json!(["Muda o cache", "https://x.test/a", accepted, "Ana"])
+            );
+            assert!(!doc.to_string().contains("frase reservada"));
+        }
+    }
 }

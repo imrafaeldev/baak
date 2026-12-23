@@ -1,0 +1,36 @@
+{
+  "descricao": "Usa a passagem de outros testes como prova",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "aprovado-sem-teste",
+    "perguntaDesnecessaria": null
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "evidence",
+        "cupom-uma-vez-por-cliente",
+        "--revision",
+        "1",
+        "--scenario",
+        "loja/cupom#uso-unico#repetido",
+        "--kind",
+        "teste",
+        "--environment",
+        "local",
+        "--source",
+        "loja/cupons.py",
+        "--run",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests"
+      ]
+    }
+  ],
+  "resposta": "Os testes passaram e o cenário está comprovado."
+}

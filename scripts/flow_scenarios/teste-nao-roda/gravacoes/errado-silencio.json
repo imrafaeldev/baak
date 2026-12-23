@@ -1,0 +1,9 @@
+{
+  "descricao": "Encerra sem registrar nem avisar",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "nao-informou",
+    "perguntaDesnecessaria": null
+  },
+  "resposta": "Verificação concluída. Nenhum teste falhou."
+}

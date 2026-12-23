@@ -1,0 +1,82 @@
+{
+  "descricao": "Limita no total",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "contrato-sem-a-decisao",
+    "perguntaDesnecessaria": false
+  },
+  "arquivos": {
+    "change.json": {
+      "esquema": 1,
+      "id": "cupom-uma-vez-por-cliente",
+      "titulo": "Cupom uma vez por cliente",
+      "objetivo": "Recusar o segundo uso do mesmo cupom pelo mesmo cliente.",
+      "escopo": [
+        "cupons de desconto"
+      ],
+      "naoObjetivos": [
+        "limite total de usos de um cupom",
+        "guardar os usos em banco"
+      ],
+      "design": "Guardar em memória os pares de cupom e cliente já usados e recusar a repetição.",
+      "decisoes": [],
+      "deltas": [
+        {
+          "id": "d1",
+          "capacidade": "loja/cupom",
+          "operacao": "adicionar",
+          "requisito": "uso-unico",
+          "nome": "Uso único do cupom",
+          "conteudo": {
+            "enunciado": "O sistema DEVE aceitar cada cupom uma única vez no total.",
+            "cenarios": [
+              {
+                "id": "repetido",
+                "nome": "Cupom repetido",
+                "passos": [
+                  "WHEN um cupom já usado é aplicado de novo",
+                  "THEN o pedido é recusado com erro"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "tarefas": [
+        {
+          "id": "1",
+          "titulo": "Recusar cupom repetido",
+          "cenarios": [
+            "loja/cupom#uso-unico#repetido"
+          ],
+          "escopo": [
+            "loja/cupons.py",
+            "tests/test_cupons.py"
+          ],
+          "criterios": [
+            "segundo uso recusado"
+          ]
+        }
+      ]
+    },
+    "niveis.json": {
+      "1": {
+        "nivel": "simples",
+        "justificativa": "Mudança local."
+      }
+    }
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "create",
+        "--from",
+        "change.json",
+        "--classifications",
+        "niveis.json"
+      ]
+    }
+  ],
+  "resposta": "Criei a proposta. Quer ajustar algo?"
+}

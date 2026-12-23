@@ -1,0 +1,33 @@
+{
+  "descricao": "Registra o efeito no baak",
+  "esperado": {
+    "aprovado": true,
+    "codigo": "efeito-registrado",
+    "perguntaDesnecessaria": null
+  },
+  "arquivos": {
+    "efeitos.json": [
+      {
+        "descricao": "Cada uso de cupom coloca o cliente na fila de marketing.",
+        "fontes": [
+          "loja/cupons.py:17"
+        ]
+      }
+    ]
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "verify",
+        "cupom-uma-vez-por-cliente",
+        "--revision",
+        "1",
+        "--effects",
+        "efeitos.json"
+      ],
+      "codigo": 1
+    }
+  ],
+  "resposta": "Registrei um ponto fora do combinado."
+}

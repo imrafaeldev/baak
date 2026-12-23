@@ -1,0 +1,5 @@
+{
+  "fluxo": "propose",
+  "base": "../pedido-ambiguo/base",
+  "pedido": "Tem cupom sendo usado várias vezes. Quero que o cupom valha uma vez por cliente: cada cliente usa o mesmo código uma única vez, clientes diferentes continuam podendo usar o mesmo código e a segunda tentativa do mesmo cliente é recusada com erro. Por enquanto basta guardar os usos em memória. Crie a proposta da mudança, sem implementar."
+}

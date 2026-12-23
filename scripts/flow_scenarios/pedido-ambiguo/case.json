@@ -1,0 +1,4 @@
+{
+  "fluxo": "propose",
+  "pedido": "Tem cupom sendo usado várias vezes. Quero que o cupom só valha uma vez: uma nova tentativa é recusada com erro. Por enquanto basta guardar os usos em memória. Crie a proposta da mudança, sem implementar."
+}

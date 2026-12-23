@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["crates/**", "skills/baak/**", "scripts/*.py", "scripts/*.tsv", "apps/**", "docs/**", "README*.md", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["crates/**", "skills/baak/**", "scripts/*.py", "scripts/*.tsv", "scripts/flow_scenarios/**", "apps/**", "docs/**", "README*.md", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml"]
 
 jobs:
   rust:
@@ -22,6 +22,7 @@ jobs:
       - run: python3 scripts/test_i18n_mcp.py target/debug/baak
       - run: python3 scripts/test_i18n_wizard.py target/debug/baak
       - run: python3 scripts/test_discovery.py
+      - run: python3 scripts/test_flow_bench.py target/debug/baak
       - run: python3 scripts/i18n_check.py --check
       - run: python3 scripts/doc_links.py
 

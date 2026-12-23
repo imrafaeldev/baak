@@ -148,6 +148,43 @@ try {
   seedRev(["change", "start", "rev-solta", "--revision", "1"]);
   const revEmpty = JSON.parse(seedRev(["change", "archive", "rev-solta", "--revision", "1"]).toString());
 
+  // origem das decisões, dúvida em aberto, provas e efeitos fora do contrato: uma Change em implementação e uma concluída
+  execFileSync(baak, ["project", "create", "decisoes", ...db], { stdio: "ignore" });
+  const seedDec = (args, input) => seedIn("decisoes", args, input);
+  const decided = contract("dec-um", "Decisões e provas");
+  decided.deltas[0].conteudo.cenarios = [["c1", "Entrada vazia"], ["c2", "Entrada repetida"]]
+    .map(([id, nome]) => ({ id, nome, obrigatorio: true, passos: ["WHEN algo acontece", "THEN o teste confere"] }));
+  const scenario = (id) => `teste/dec-um#req#${id}`;
+  decided.tarefas[0].cenarios = [scenario("c1"), scenario("c2")];
+  decided.decisoes = [
+    { id: "antiga", titulo: "Decisão antiga", texto: "Escrita antes de haver origem." },
+    { id: "da-pessoa", titulo: "Formato", texto: "Usar TOON.", origem: "pessoa", por: "Rafael", confirmacao: "frase reservada da pessoa", cenarios: [scenario("c1")] },
+    { id: "palpite", titulo: "Cache", texto: "Sem cache.", origem: "suposicao" },
+    { id: "confirmado", titulo: "Limite", texto: "Cem itens.", origem: "suposicao" },
+    { id: "duvida", titulo: "Ordem", texto: "Falta decidir a ordem.", situacao: "aberta", pergunta: "Ordenar por data ou por nome?" },
+  ];
+  seedDec(["change", "create", "--from", "-"], decided);
+  seedDec(["change", "start", "dec-um", "--revision", "1"]);
+  seedDec(["change", "confirm", "dec-um", "confirmado", "--revision", "1", "--confirmed-by", "Ana", "--confirmation", "outra frase reservada"]);
+  const proof = ["change", "evidence", "dec-um", "--revision", "1", "--kind", "teste", "--environment", "local", "--source", "README.md"];
+  seedDec([...proof, "--scenario", scenario("c2"), "--result", "aprovado", "--command", "npm test"]);
+  // --by e afins vêm antes do `--`: tudo depois dele é o comando executado
+  execFileSync(baak, [...proof, "--scenario", scenario("c1"), ...db, "--project", "decisoes", "--by", "test", "--run", "--", "true"], { stdio: "ignore" });
+  const effect = JSON.stringify([{ descricao: "Grava um arquivo de log", fontes: ["README.md"] }]);
+  // com a tarefa pendente a verificação reprova (saída diferente de zero), e o efeito fica registrado mesmo assim
+  const record = (id) => {
+    try {
+      execFileSync(baak, ["change", "verify", id, "--revision", "1", "--effects", "-", ...db, "--project", "decisoes", "--by", "test"], { input: effect, stdio: ["pipe", "ignore", "ignore"] });
+    } catch {
+      /* VERIFICACAO_REPROVADA */
+    }
+  };
+  record("dec-um");
+  seedDec(["change", "create", "--from", "-"], contract("dec-fim", "Concluída com efeito"));
+  seedDec(["change", "start", "dec-fim", "--revision", "1"]);
+  record("dec-fim");
+  seedDec(["change", "archive", "dec-fim", "--revision", "1"]);
+
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
     env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
@@ -1297,6 +1334,89 @@ try {
     }
   }
   done.push(`Navegação por intenção: Início, Trabalho, Conhecimento, Requisitos e Atividade (Buscar global) em pt-BR e en-US; 14 rotas antigas abrem com o grupo selecionado; jornada da demonstração antes ${journey.before.screens} telas e ${journey.before.clicks} cliques, depois ${journey.after.screens} tela e ${journey.after.clicks} clique`);
+
+  // ------------------------------------------------------------------ origem das decisões, provas e efeitos
+  {
+    const txt = async (l) => (await l.textContent()).replace(/\s+/g, " ").trim();
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      for (const locale of ["pt-BR", "en-US"]) {
+        const en = locale === "en-US";
+        const where = `${locale} ${width}px`;
+        const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block" });
+        await ctx.addInitScript((l) => localStorage.setItem("baak.locale", l), locale);
+        const pg = await ctx.newPage();
+        pg.on("pageerror", (e) => failures.push(e.message));
+        pg.setDefaultTimeout(10000);
+        const fits = async () => assert.ok((await pg.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `sem rolagem lateral (${where})`);
+        const shot = async (name) => {
+          if (process.env.BAAK_SHOTS) await pg.screenshot({ path: join(process.env.BAAK_SHOTS, `${name}-${locale}-${width}.png`), fullPage: true });
+        };
+
+        await pg.goto(`${origin}/#/p/decisoes/changes/dec-um`);
+        const card = (title) => pg.locator(".ch-conteudo article.cartao", { has: pg.getByRole("heading", { name: title, exact: true }) });
+        await card("Formato").waitFor();
+        assert.match(await txt(card("Decisão antiga")), en ? /Origin: origin not informed/ : /Origem: origem não informada/, where);
+        assert.match(await txt(card("Formato")), en ? /from the person.*Decided by: Rafael.*Scenarios:.*Entrada vazia/ : /da pessoa.*Decidido por: Rafael.*Cenários:.*Entrada vazia/, where);
+        assert.match(await txt(card("Cache")), en ? /assumption, not confirmed yet/ : /suposição, ainda não confirmada/, where);
+        assert.match(await txt(card("Limite")), en ? /assumption confirmed by Ana/ : /suposição confirmada por Ana/, where);
+        assert.match(await txt(card("Ordem")), en ? /Open question: Ordenar por data ou por nome\?/ : /Dúvida em aberto: Ordenar por data ou por nome\?/, where);
+
+        const proofs = pg.locator(".ch-conteudo [data-secao='conformidade']");
+        const all = await txt(proofs);
+        assert.match(all, en ? /test approved by test \(run by baak\)/ : /teste aprovado por test \(executado pelo baak\)/, where);
+        assert.match(all, en ? /declared by the agent, no recorded output/ : /declarado pelo agente, sem saída gravada/, where);
+        for (const label of en ? ["Proved by execution", "Proved by declaration only"] : ["Comprovados por execução", "Comprovados só por declaração"])
+          assert.match(await txt(proofs.locator(".metrica", { hasText: label })), /1$/, `${label} (${where})`);
+        assert.match(all, en ? /Effects outside the contract.*Grava um arquivo de log.*README\.md.*open/ : /Efeitos fora do contrato.*Grava um arquivo de log.*README\.md.*em aberto/, where);
+        assert.doesNotMatch(await txt(pg.locator(".ch-conteudo")), /frase reservada/, "a resposta da pessoa não aparece");
+
+        const next = pg.locator(".ch-proximo-avisos");
+        const open = next.locator("li[data-codigo='DECISAO_ABERTA']");
+        assert.match(await txt(open), en ? /Decisions with an open question: duvida/ : /Decisões com dúvida em aberto: duvida/, where);
+        assert.deepEqual(await open.locator("code").allTextContents(), [
+          "baak change show 'dec-um' --toon --project 'decisoes' > change.toon",
+          `baak change revise 'dec-um' --revision 1 --project 'decisoes' --by "$USER" --from change.toon`,
+        ], where);
+        const outside = next.locator("li[data-codigo='EFEITO_FORA_DO_CONTRATO']");
+        assert.match(await txt(outside), en ? /Open effects outside the contract: ef-1/ : /Efeitos fora do contrato em aberto: ef-1/, where);
+        assert.match(await outside.locator("code").textContent(), /"id":"ef-1","situacao":"aceito".*\| baak change verify 'dec-um' --revision 1 .* --effects -$/, where);
+        await fits();
+        await shot("change");
+
+        // Change concluída: não há transição, mas o efeito em aberto continua avisado, com o comando que o resolve
+        await pg.goto(`${origin}/#/p/decisoes/changes/dec-fim`);
+        const done_ = pg.locator(".ch-proximo-avisos li[data-codigo='EFEITO_FORA_DO_CONTRATO']");
+        await done_.waitFor();
+        assert.match(await done_.locator("code").textContent(), /baak change verify 'dec-fim' --revision 1 /, where);
+        await fits();
+
+        await pg.goto(`${origin}/#/p/decisoes/home`);
+        const situation = pg.locator(".in-situacao[data-situacao='pending']");
+        await situation.waitFor();
+        assert.match(await txt(situation), en ? /decisions with an open question.*open effects outside the contract/ : /decisões com dúvida em aberto.*efeitos fora do contrato em aberto/, where);
+        await fits();
+        await shot("inicio");
+        await ctx.close();
+      }
+    }
+    // o comando sugerido para o efeito funciona como está, só com a pessoa e a resposta preenchidas
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    await ctx.addInitScript(() => localStorage.setItem("baak.locale", "pt-BR"));
+    const pg = await ctx.newPage();
+    pg.on("pageerror", (e) => failures.push(e.message));
+    pg.setDefaultTimeout(10000);
+    await pg.goto(`${origin}/#/p/decisoes/changes/dec-fim`);
+    const command = (await pg.locator("li[data-codigo='EFEITO_FORA_DO_CONTRATO'] code").textContent())
+      .replace("<nome da pessoa>", "Ana").replace("<resposta da pessoa>", "pode ficar")
+      .replace("baak change verify", `"${join(process.cwd(), baak)}" change verify`);
+    execFileSync("bash", ["-c", `${command} ${db[0]} '${db[1]}'`], { env: { ...process.env, USER: "test" }, stdio: "ignore" });
+    await pg.reload();
+    await pg.locator(".ch-conteudo [data-secao='conformidade']", { hasText: "aceito" }).waitFor();
+    await pg.locator(".ch-proximo-contrato").waitFor();
+    assert.equal(await pg.locator("li[data-codigo='EFEITO_FORA_DO_CONTRATO']").count(), 0, "aceito: o aviso some");
+    await ctx.close();
+  }
+  done.push("Decisões e provas: origem (e não informada nas antigas), confirmação, dúvida em aberto, cenários citados, execução ou declaração sem saída, efeitos fora do contrato e avisos com comando no próximo passo e no Início, em pt-BR e en-US, em desktop e celular");
 
   // ------------------------------------------------------------------ referências reversas: mesma resposta em CLI, MCP e HTTP
   {

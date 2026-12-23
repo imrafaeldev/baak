@@ -12,7 +12,8 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::{BaakError, Result, sources, text, toon};
+use super::conformance;
+use crate::{BaakError, Result, secrets, sources, text, toon};
 
 pub const SCHEMA: i64 = 1;
 pub const OPERATIONS: &[&str] = &["adicionar", "modificar", "remover", "renomear"];
@@ -43,6 +44,24 @@ const REQUIRED: &[&str] = &[
     "decisoes",
     "deltas",
     "tarefas",
+];
+/// Who decided a point of a Change. The field is optional: decisions written before it stay without it.
+pub const DECISION_ORIGINS: &[&str] = &["pessoa", "delegada", "spec", "suposicao"];
+/// What `decision_origin` reads from a decision without `origem`; it is never written to the contract.
+pub const ORIGIN_UNINFORMED: &str = "nao-informada";
+/// The only value of a decision's `situacao`; without the field the point is decided.
+pub const DECISION_OPEN: &str = "aberta";
+const DECISION_FIELDS: &[&str] = &[
+    "id",
+    "titulo",
+    "texto",
+    "origem",
+    "por",
+    "confirmacao",
+    "requisito",
+    "situacao",
+    "pergunta",
+    "cenarios",
 ];
 const DELTA_FIELDS: &[&str] = &[
     "id",
@@ -642,6 +661,172 @@ pub fn requirement_hash(name: &str, content: &Value) -> String {
     sha(&toon::encode(&Value::Object(m)).unwrap_or_default())
 }
 
+// ------------------------------------------------------------------ decisions
+
+/// Origin of a decision, or `nao-informada` when the stored contract does not say.
+pub fn decision_origin(decision: &Value) -> &str {
+    match s(decision, "origem") {
+        "" => ORIGIN_UNINFORMED,
+        origin => origin,
+    }
+}
+
+fn is_requirement_ref(r: &str) -> bool {
+    r.split_once('#').is_some_and(|(cap, req)| {
+        cap.split('/').count() <= 6
+            && cap.split('/').all(|x| is_change_id(x) && chars(x) <= 80)
+            && re().item_id.is_match(req)
+            && chars(req) <= 80
+    })
+}
+
+/// A decision in canonical form. Optional fields that are absent or blank are omitted, so a contract without them
+/// keeps its hash. The scenarios it cites are checked later, once the deltas are normalized.
+fn decision(p: &mut Problems, d: &Value, i: usize) -> Value {
+    let at = format!("decisoes[{i}]");
+    let d = object(p, Some(d), &at, DECISION_FIELDS);
+    let raw_id = d
+        .get("id")
+        .filter(|x| truthy(Some(x)))
+        .cloned()
+        .unwrap_or_else(|| Value::String(format!("dec{}", i + 1)));
+    let id = ident(p, Some(&raw_id), &format!("{at}.id"), &re().item_id);
+    let title = text_field(p, d.get("titulo"), &format!("{at}.titulo"), true, 300, true);
+    let body = text(p, d.get("texto"), &format!("{at}.texto"));
+    let mut out = json!({"id": id, "titulo": title, "texto": body});
+
+    let optional = |p: &mut Problems, k: &str, max: usize, line: bool| {
+        text_field(p, d.get(k), &format!("{at}.{k}"), false, max, line)
+    };
+    let origin = optional(p, "origem", 40, true);
+    let mut by = optional(p, "por", 200, true);
+    let mut answer = optional(p, "confirmacao", TEXT_MAX, false);
+    let requirement = optional(p, "requisito", 200, true);
+    let status = optional(p, "situacao", 40, true);
+    let question = optional(p, "pergunta", 2000, false);
+
+    if let Some(o) = origin.as_deref()
+        && !DECISION_ORIGINS.contains(&o)
+    {
+        p.add(
+            &format!("{at}.origem"),
+            format!("invalid origin: {o:?}"),
+            &format!("Use: {}", DECISION_ORIGINS.join(", ")),
+            "CONTRATO_INVALIDO",
+        );
+    }
+    if matches!(origin.as_deref(), Some("pessoa" | "delegada")) {
+        // the same proof as an approval: a person's name and their answer, never a secret
+        match conformance::human_approval(by.as_deref(), answer.as_deref(), "", "por") {
+            Ok((name, phrase)) => {
+                by = Some(name);
+                answer = Some(phrase.trim_end().to_string());
+            }
+            Err(e) => {
+                let field = match e.code.as_str() {
+                    "APROVACAO_SEM_CONFIRMACAO" | "SEGREDO_DETECTADO" => "confirmacao",
+                    _ => "por",
+                };
+                p.add(
+                    &format!("{at}.{field}"),
+                    e.message,
+                    e.hint.as_deref().unwrap_or(""),
+                    &e.code,
+                );
+            }
+        }
+    } else if let Some(a) = answer.as_deref()
+        && let Some(kind) = secrets::detect(a)
+    {
+        p.add(
+            &format!("{at}.confirmacao"),
+            format!("confirmation: possible secret ({kind})"),
+            secrets::HINT,
+            "SEGREDO_DETECTADO",
+        );
+    }
+    match requirement.as_deref() {
+        Some(r) if !is_requirement_ref(r) => p.add(
+            &format!("{at}.requisito"),
+            format!("invalid requirement reference: {r:?}"),
+            "Use <capability>#<requirement>",
+            "REFERENCIA_INVALIDA",
+        ),
+        None if origin.as_deref() == Some("spec") => p.add(
+            &format!("{at}.requisito"),
+            "required field missing or empty",
+            "A decision from a spec cites it as <capability>#<requirement>",
+            "CONTRATO_INVALIDO",
+        ),
+        _ => {}
+    }
+    if let Some(x) = status.as_deref()
+        && x != DECISION_OPEN
+    {
+        p.add(
+            &format!("{at}.situacao"),
+            format!("invalid status: {x:?}"),
+            "Use 'aberta', or omit the field when the point is decided",
+            "CONTRATO_INVALIDO",
+        );
+    }
+    if status.as_deref() == Some(DECISION_OPEN) && question.is_none() {
+        p.add(
+            &format!("{at}.pergunta"),
+            "required field missing or empty",
+            "An open decision states the question still to be answered",
+            "CONTRATO_INVALIDO",
+        );
+    }
+    for (k, v) in [
+        ("origem", origin),
+        ("por", by),
+        ("confirmacao", answer),
+        ("requisito", requirement),
+        ("situacao", status),
+        ("pergunta", question),
+    ] {
+        if let Some(v) = v {
+            out[k] = v.into();
+        }
+    }
+    let cited = texts(
+        p,
+        d.get("cenarios"),
+        &format!("{at}.cenarios"),
+        false,
+        0,
+        2000,
+    );
+    if !cited.is_empty() {
+        out["cenarios"] = dedup(cited).into();
+    }
+    out
+}
+
+/// Every scenario a decision cites is in the content of a delta (added or modified) of the same contract.
+fn check_decision_scenarios(p: &mut Problems, raw: &[Value], contract: &Value) {
+    let known: HashSet<String> = applicable_scenarios(contract)
+        .iter()
+        .map(|c| s(c, "ref").to_string())
+        .collect();
+    for (i, d) in raw.iter().enumerate() {
+        for (j, r) in arr(d, "cenarios").iter().enumerate() {
+            let Some(r) = r.as_str().map(str::trim).filter(|r| !r.is_empty()) else {
+                continue; // already reported by the format check
+            };
+            if !known.contains(r) {
+                p.add(
+                    &format!("decisoes[{i}].cenarios[{j}]"),
+                    format!("scenario not in the contract: {r}"),
+                    "Cite <capability>#<requirement>#<scenario> of an added or modified requirement of this Change",
+                    "REFERENCIA_INVALIDA",
+                );
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ Change contract
 
 fn delta(p: &mut Problems, d: &Value, i: usize, strict: bool) -> Value {
@@ -897,39 +1082,11 @@ pub fn normalize_contract(raw: &Value, strict: bool) -> Result<Value> {
         }
     }
     c.insert("dependencias".into(), dedup(deps).into());
-    let mut decisions = Vec::new();
-    for (i, d) in list(&mut p, o.get("decisoes"), "decisoes", true, 0)
+    let decisions: Vec<Value> = list(&mut p, o.get("decisoes"), "decisoes", true, 0)
         .into_iter()
         .enumerate()
-    {
-        let d = object(
-            &mut p,
-            Some(d),
-            &format!("decisoes[{i}]"),
-            &["id", "titulo", "texto"],
-        );
-        let raw_id = d
-            .get("id")
-            .filter(|x| truthy(Some(x)))
-            .cloned()
-            .unwrap_or_else(|| Value::String(format!("dec{}", i + 1)));
-        let did = ident(
-            &mut p,
-            Some(&raw_id),
-            &format!("decisoes[{i}].id"),
-            &re().item_id,
-        );
-        let title = text_field(
-            &mut p,
-            d.get("titulo"),
-            &format!("decisoes[{i}].titulo"),
-            true,
-            300,
-            true,
-        );
-        let body = text(&mut p, d.get("texto"), &format!("decisoes[{i}].texto"));
-        decisions.push(json!({"id": did, "titulo": title, "texto": body}));
-    }
+        .map(|(i, d)| decision(&mut p, d, i))
+        .collect();
     unique(&mut p, &decisions, "decisoes", "id");
     c.insert("decisoes".into(), decisions.into());
     let deltas: Vec<Value> = list(&mut p, o.get("deltas"), "deltas", true, 0)
@@ -1010,8 +1167,10 @@ pub fn normalize_contract(raw: &Value, strict: bool) -> Result<Value> {
     if let Some(origin) = o.get("origem").filter(|x| !x.is_null()) {
         c.insert("origem".into(), origin.clone());
     }
+    let contract = Value::Object(c);
+    check_decision_scenarios(&mut p, arr(raw, "decisoes"), &contract);
     p.raise()?;
-    Ok(Value::Object(c))
+    Ok(contract)
 }
 
 pub fn serialize_contract(contract: &Value) -> Result<String> {
@@ -1465,4 +1624,302 @@ pub fn diff_contracts(from: &Value, to: &Value) -> Vec<Value> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A contract as the code before decision origins stored it, with the hash that code computed.
+    const STORED_BEFORE: &str = r#"esquema: 1
+id: antes-da-origem
+titulo: Contrato anterior
+objetivo: Guardar o hash
+escopo[1]: catalogo
+naoObjetivos: []
+design: d
+dependencias: []
+decisoes[2]{id,titulo,texto}:
+  uma,Primeira,"Origem: pessoa. Texto livre."
+  dec2,Segunda,"Linha um\nlinha dois"
+deltas[1]:
+  - id: d1
+    capacidade: catalogo/busca
+    operacao: adicionar
+    requisito: ordem
+    nome: Ordem
+    conteudo:
+      enunciado: A busca DEVE ordenar.
+      cenarios[1]:
+        - id: ordenada
+          nome: Ordenada
+          obrigatorio: true
+          passos[2]: WHEN busco,THEN vem em ordem
+      nos: []
+      fontes: []
+      depende: []
+tarefas[1]:
+  - id: T1
+    titulo: Ordenar
+    obrigatoria: true
+    depende: []
+    cenarios: []
+    escopo: []
+    criterios: []
+"#;
+    const HASH_BEFORE: &str =
+        "sha256:d6727a5fdf0ef3c1d736bf68c6ac9565d93a852cb9edaf530593a826799b1d74";
+
+    const ADDED: &str = "catalogo/busca#ordem#ordenada";
+    const MODIFIED: &str = "catalogo/busca#filtro#vazio";
+
+    fn contract(decisions: Value) -> Value {
+        let requirement = |scenario: &str| {
+            json!({"enunciado": "A busca DEVE responder.",
+                "cenarios": [{"id": scenario, "nome": scenario, "passos": ["WHEN busco", "THEN responde"]}]})
+        };
+        json!({
+            "id": "origem", "titulo": "Origem", "objetivo": "o", "escopo": ["catalogo"], "naoObjetivos": [],
+            "design": "d", "decisoes": decisions,
+            "deltas": [
+                {"capacidade": "catalogo/busca", "operacao": "adicionar", "requisito": "ordem", "nome": "Ordem",
+                    "conteudo": requirement("ordenada")},
+                {"capacidade": "catalogo/busca", "operacao": "modificar", "requisito": "filtro",
+                    "conteudo": requirement("vazio")},
+                {"capacidade": "catalogo/busca", "operacao": "remover", "requisito": "velho", "motivo": "saiu"}
+            ],
+            "tarefas": []
+        })
+    }
+
+    fn with(fields: Value) -> Value {
+        let mut d = json!({"id": "a", "titulo": "Ponto", "texto": "t"});
+        for (k, v) in fields.as_object().unwrap() {
+            d[k.as_str()] = v.clone();
+        }
+        d
+    }
+
+    fn normalized(decisions: Value) -> Value {
+        normalize_contract(&contract(decisions), true).unwrap()
+    }
+
+    /// `(code, path, hint)` of every problem of a refused contract with this single decision.
+    fn refused(fields: Value) -> Vec<(String, String, String)> {
+        let e = normalize_contract(&contract(json!([with(fields)])), true).unwrap_err();
+        e.errors
+            .expect("problems")
+            .iter()
+            .map(|x| {
+                (
+                    s(x, "code").into(),
+                    s(x, "path").into(),
+                    s(x, "hint").into(),
+                )
+            })
+            .collect()
+    }
+
+    fn assert_refused(fields: Value, code: &str, path: &str) {
+        let found = refused(fields.clone());
+        assert_eq!(found.len(), 1, "{fields}: {found:?}");
+        assert_eq!(
+            (found[0].0.as_str(), found[0].1.as_str()),
+            (code, path),
+            "{fields}"
+        );
+        assert!(!found[0].2.is_empty(), "{fields}: no hint");
+    }
+
+    #[test]
+    fn contract_stored_before_origins_keeps_its_hash() {
+        let stored = toon::decode(STORED_BEFORE).unwrap();
+        assert_eq!(contract_hash(&stored).unwrap(), HASH_BEFORE);
+        let again = normalize_contract(&stored, true).unwrap();
+        assert_eq!(serialize_contract(&again).unwrap(), STORED_BEFORE);
+        assert_eq!(contract_hash(&again).unwrap(), HASH_BEFORE);
+        for d in arr(&again, "decisoes") {
+            assert_eq!(decision_origin(d), "nao-informada");
+            assert_eq!(d.as_object().unwrap().len(), 3, "{d}");
+        }
+    }
+
+    #[test]
+    fn blank_optional_fields_are_omitted() {
+        let blank = json!({"origem": null, "por": "", "confirmacao": " ", "requisito": null,
+            "situacao": "", "pergunta": null, "cenarios": []});
+        let c = normalized(json!([with(blank)]));
+        assert_eq!(c["decisoes"][0], with(json!({})));
+        assert_eq!(c, normalized(json!([with(json!({}))])));
+    }
+
+    #[test]
+    fn person_decision_is_stored_and_read_back() {
+        for origin in ["pessoa", "delegada"] {
+            let c = normalized(json!([with(
+                json!({"origem": origin, "por": " Rafael ", "confirmacao": " pode ser assim "})
+            )]));
+            let read = toon::decode(&serialize_contract(&c).unwrap()).unwrap();
+            let d = &read["decisoes"][0];
+            assert_eq!(decision_origin(d), origin);
+            assert_eq!(s(d, "por"), "Rafael");
+            assert_eq!(s(d, "confirmacao"), "pode ser assim");
+        }
+    }
+
+    #[test]
+    fn origin_without_proof_is_refused() {
+        for origin in ["pessoa", "delegada"] {
+            assert_refused(
+                json!({"origem": origin, "por": "Rafael"}),
+                "APROVACAO_SEM_CONFIRMACAO",
+                "decisoes[0].confirmacao",
+            );
+            assert_refused(
+                json!({"origem": origin, "confirmacao": "sim"}),
+                "APROVACAO_HUMANA_AUSENTE",
+                "decisoes[0].por",
+            );
+            for agent in ["claude", "Orquestrador", "baak-alto"] {
+                assert_refused(
+                    json!({"origem": origin, "por": agent, "confirmacao": "sim"}),
+                    "APROVACAO_NAO_HUMANA",
+                    "decisoes[0].por",
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn secret_in_the_answer_is_refused() {
+        let secret = format!("use ghp_{}", "a1B2".repeat(6));
+        for fields in [
+            json!({"origem": "pessoa", "por": "Rafael", "confirmacao": secret}),
+            json!({"origem": "suposicao", "confirmacao": secret}),
+        ] {
+            assert_refused(fields, "SEGREDO_DETECTADO", "decisoes[0].confirmacao");
+        }
+    }
+
+    #[test]
+    fn open_decision_needs_a_question() {
+        assert_refused(
+            json!({"situacao": "aberta"}),
+            "CONTRATO_INVALIDO",
+            "decisoes[0].pergunta",
+        );
+        assert_refused(
+            json!({"situacao": "aberta", "pergunta": "  "}),
+            "CONTRATO_INVALIDO",
+            "decisoes[0].pergunta",
+        );
+        assert_refused(
+            json!({"situacao": "decidida"}),
+            "CONTRATO_INVALIDO",
+            "decisoes[0].situacao",
+        );
+        let c = normalized(json!([with(
+            json!({"situacao": "aberta", "pergunta": "Qual ordem?"})
+        )]));
+        assert_eq!(c["decisoes"][0]["situacao"], "aberta");
+        assert_eq!(c["decisoes"][0]["pergunta"], "Qual ordem?");
+    }
+
+    #[test]
+    fn origin_and_spec_requirement_format() {
+        assert_refused(
+            json!({"origem": "palpite"}),
+            "CONTRATO_INVALIDO",
+            "decisoes[0].origem",
+        );
+        assert_refused(
+            json!({"origem": "spec"}),
+            "CONTRATO_INVALIDO",
+            "decisoes[0].requisito",
+        );
+        for bad in [
+            "ordem",
+            "catalogo/busca#",
+            "Catalogo#ordem",
+            "catalogo/busca#ordem#ordenada",
+        ] {
+            assert_refused(
+                json!({"origem": "spec", "requisito": bad}),
+                "REFERENCIA_INVALIDA",
+                "decisoes[0].requisito",
+            );
+        }
+        let c = normalized(json!([with(
+            json!({"origem": "spec", "requisito": "catalogo/busca#paginas"})
+        )]));
+        assert_eq!(c["decisoes"][0]["requisito"], "catalogo/busca#paginas");
+    }
+
+    #[test]
+    fn cited_scenarios_must_be_in_the_deltas() {
+        let c = normalized(json!([with(json!({"cenarios": [ADDED, MODIFIED, ADDED]}))]));
+        assert_eq!(c["decisoes"][0]["cenarios"], json!([ADDED, MODIFIED]));
+        for bad in [
+            "catalogo/busca#ordem#outra",
+            "catalogo/busca#velho#ordenada",
+            "catalogo/busca#ordem",
+        ] {
+            assert_refused(
+                json!({"cenarios": [ADDED, bad]}),
+                "REFERENCIA_INVALIDA",
+                "decisoes[0].cenarios[1]",
+            );
+        }
+    }
+
+    #[test]
+    fn optional_fields_in_some_decisions_survive_toon_and_json() {
+        let mixed = normalized(json!([
+            {"id": "a", "titulo": "Sem nada", "texto": "t"},
+            {"id": "b", "titulo": "Da pessoa", "texto": "t", "origem": "pessoa", "por": "Rafael",
+                "confirmacao": "sim: \"essa\", com vírgula\r\ne outra linha"},
+            {"id": "c", "titulo": "Aberta", "texto": "t", "origem": "suposicao", "situacao": "aberta",
+                "pergunta": "Qual?", "cenarios": [ADDED, MODIFIED]},
+            {"id": "d", "titulo": "Da spec", "texto": "t", "origem": "spec", "requisito": "catalogo/busca#ordem"},
+            {"id": "e", "titulo": "Só exemplo", "texto": "t", "cenarios": [ADDED]}
+        ]));
+        // also every decision with the same optional fields, which TOON writes as a table
+        let uniform = normalized(json!([
+            {"id": "a", "titulo": "Um", "texto": "t", "origem": "suposicao"},
+            {"id": "b", "titulo": "Dois", "texto": "t", "origem": "suposicao"}
+        ]));
+        for c in [mixed, uniform] {
+            let written = serialize_contract(&c).unwrap();
+            let from_toon = toon::decode(&written).unwrap();
+            let from_json: Value =
+                serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+            for read in [from_toon, from_json] {
+                assert_eq!(read, c);
+                assert_eq!(serialize_contract(&read).unwrap(), written);
+                assert_eq!(normalize_contract(&read, true).unwrap(), c);
+            }
+            assert!(!written.contains("null"), "{written}");
+        }
+    }
+
+    #[test]
+    fn diff_points_at_origin_and_status_changes() {
+        let before = normalized(json!([with(
+            json!({"origem": "suposicao", "situacao": "aberta", "pergunta": "Qual?"})
+        )]));
+        let after = normalized(json!([with(
+            json!({"origem": "pessoa", "por": "Rafael", "confirmacao": "sim", "pergunta": "Qual?"})
+        )]));
+        let diff = diff_contracts(&before, &after);
+        assert_eq!(diff.len(), 1, "{diff:?}");
+        assert_eq!(diff[0]["secao"], "decisoes");
+        assert_eq!(diff[0]["id"], "a");
+        assert_eq!(diff[0]["mudanca"], "alterado");
+        assert_eq!(
+            diff[0]["campos"],
+            json!(["confirmacao", "origem", "por", "situacao"])
+        );
+        assert_eq!(diff[0]["antes"]["origem"], "suposicao");
+        assert_eq!(diff[0]["depois"]["origem"], "pessoa");
+    }
 }

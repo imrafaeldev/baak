@@ -3,9 +3,12 @@
 This flow only plans. Do not edit code or specs and do not start the implementation in the same answer, even if the
 request says "implement" or "fix": that does not apply here. Implementing is `baak:apply`, in a new request.
 
-1. Understand the request. Without a clear request, ask what to change, without offering ready-made options. An
-   ambiguity that changes scope, observable behavior, compatibility or acceptance criteria: ask before creating the
-   Change. A minor detail: assume what is reasonable and record the assumption in `decisoes`.
+1. Understand the request. Without a clear request, ask what to change, without offering ready-made options. Before
+   closing the contract, look for a concrete case in which the plausible readings of the request give different results
+   (in scope, behavior, compatibility or acceptance). If the request, a spec or a delegation already settles it, go on
+   without asking. Otherwise ask about that case, without building the answer into the question; if the person cannot
+   answer now, record the decision with `situacao: aberta`, `pergunta` and `cenarios`. A minor detail: assume what is
+   reasonable and record it as an assumption.
 2. Context: `baak_context`, `baak_spec_list`/`baak_spec_get` and `baak_change_list`. If an active Change on the same subject
    already exists, show it and ask whether the user wants to revise it (`baak_change_revise`) or create another one.
 3. Read the sources before writing: the code, the tests and the configuration the change touches (`baak_about_file` on
@@ -23,6 +26,11 @@ request says "implement" or "fix": that does not apply here. Implementing is `ba
      criterios}`. A precise scope allows running in parallel; without a scope the task runs alone. Discovery happens
      now: no generic task such as "explore the code" or "plan". Whatever stays open becomes a task with the specific
      question.
+   - decisoes: `{id, titulo, texto, origem, por?, confirmacao?, requisito?, situacao?, pergunta?, cenarios?}`. The case
+     that separates the readings becomes a scenario, cited in `cenarios` (`capability#requirement#scenario`). Every
+     decision taken has an `origem`: `pessoa` or `delegada`, with `por` (the person's name) and `confirmacao` (their
+     answer, copied); `spec`, with a `requisito` in force (`capability#requirement`); `suposicao`, for what you assumed.
+     Never attribute to the person what they did not say.
 5. Classify each task: `classifications = {"<id>": {criterios: {risco, ambiguidade, alcance, concorrencia,
    criticidade, testabilidade}, justificativa}}` (0 to 3). The level comes from risk and structure, never from the
    length of the text: simples (local and reversible), medio (conventional), alto (integrates several components),
@@ -33,8 +41,8 @@ request says "implement" or "fix": that does not apply here. Implementing is `ba
    requirements.
 8. `baak_change_validate` and handle `problemas` and `conflitos`. `baak_change_impact` for the impact and the gaps
    (validating does not bring impact). The Change is born `proposta`.
-9. Present to the user: goal, before and after, scenarios, decisions and assumptions, tasks with level and reason,
-   impact and gaps, and the `baak_change_open` URL. Ask whether they want to adjust anything (levels included). Do not ask
+9. Present to the user: goal, before and after, scenarios, decisions with their origin,
+   open questions, tasks with level and reason, impact and gaps, and the `baak_change_open` URL. Ask whether they want to adjust anything (levels included). Do not ask
    for approval: approval is only a record and is not a prerequisite of `baak:apply`.
 10. Stop here. The next step is `baak:apply`, when the user asks for it.
 

@@ -124,7 +124,7 @@ export type Guidance =
   /** a resposta não é da mesma revisão e estado do índice: não se afirma nada */
   | { kind: "diverged" };
 
-const PENDING = ["TAREFA_PENDENTE", "CENARIO_SEM_EVIDENCIA"];
+const PENDING = ["TAREFA_PENDENTE", "CENARIO_SEM_EVIDENCIA", "DECISAO_ABERTA", "EFEITO_FORA_DO_CONTRATO"];
 
 export function guidance(entry: Pick<ChangeIndexEntry, "id" | "revision" | "state">, next: ChangeNext): Guidance {
   if (next.id !== entry.id || next.revision !== entry.revision || changeState(next.state) !== entry.state) return { kind: "diverged" };

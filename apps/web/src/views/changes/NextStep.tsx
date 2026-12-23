@@ -4,7 +4,7 @@
 // bloqueada não oferece a transição, só como resolver. Revisão histórica é somente leitura, e uma página que ficou
 // para trás (outra revisão chegou) não oferece nada até recarregar: nenhuma confirmação passa de uma revisão a outra.
 import { useState } from "react";
-import { ApiError, api, type ChangeNext, type ChangeView } from "../../api";
+import { ApiError, api, changeState, type ChangeNext, type ChangeView } from "../../api";
 import { CopyButton } from "../../components/ui";
 import { useQuery } from "../../data";
 import { requestEdit } from "../../edit";
@@ -41,6 +41,61 @@ function resolveCommands(project: string, n: ChangeNext): string[] {
   return [...new Set(out)];
 }
 
+/** Como responder a um aviso, quando há um comando correto para ele (o aviso continua sem bloquear). */
+function noteHelp(project: string, n: ChangeNext, note: ChangeNext["blockers"][number]): { hint: string; commands: string[] } | null {
+  const target = `--project ${q(project)}`;
+  const tail = `--revision ${n.revision} ${target} --by "$USER"`;
+  if (note.code === "DECISAO_ABERTA")
+    return {
+      hint: N.openDecisionHint,
+      commands: [`baak change show ${q(n.id)} --toon ${target} > change.toon`, `baak change revise ${q(n.id)} ${tail} --from change.toon`],
+    };
+  // o motor só recebe resoluções em implementação ou na Change concluída
+  if (note.code === "EFEITO_FORA_DO_CONTRATO" && ["em-implementacao", "concluida"].includes(changeState(n.state))) {
+    const accept = note.items.map((id) => ({ id, situacao: "aceito", aceitoPor: N.effectWho, confirmacao: N.effectAnswer }));
+    return { hint: N.effectHint, commands: [`echo ${q(JSON.stringify(accept))} | baak change verify ${q(n.id)} ${tail} --effects -`] };
+  }
+  return null;
+}
+
+function Commands({ commands }: { commands: string[] }) {
+  return commands.map((c) => (
+    <div key={c} className="ch-proximo-comando">
+      <pre>
+        <code>{c}</code>
+      </pre>
+      <CopyButton text={c} label={N.copy} />
+    </div>
+  ));
+}
+
+function Notes({ project, next: n }: { project: string; next: ChangeNext }) {
+  const notes = n.notes ?? [];
+  if (!notes.length) return null;
+  return (
+    <div className="ch-proximo-avisos">
+      <h3>{N.notes}</h3>
+      <ul>
+        {notes.map((b, i) => {
+          const help = noteHelp(project, n, b);
+          return (
+            <li key={`${b.code}-${i}`} data-codigo={b.code}>
+              {N.blockers[b.code] ?? b.code}
+              {b.items.filter(Boolean).length > 0 && <span>: {b.items.join(", ")}</span>}
+              {help && (
+                <div className="ch-proximo-cli">
+                  <p className="meta">{help.hint}</p>
+                  <Commands commands={help.commands} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 export function NextStep({ project, view: v }: { project: string; view: ChangeView }) {
   const historical = v.revision !== v.currentRevision;
   const next = useQuery(historical ? null : ["changeNext", project, v.id], () => api.changeNext(project, v.id));
@@ -73,6 +128,16 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
   // a página foi carregada numa revisão e o motor já está em outra: nada é oferecido até recarregar
   const stale = n.revision !== v.revision;
   const contract = <p className="ch-proximo-contrato">{N.contract(n.id, n.revision, shortHash(n.hash), n.author)}</p>;
+  // sem transição não há o que proteger de revisão antiga (a leitura da Change concluída nem repete o número dela);
+  // o comando de um aviso leva a revisão esperada e a CLI a confere
+  if (n.action === "none")
+    return (
+      <>
+        {contract}
+        <p>{N.none}</p>
+        <Notes project={project} next={n} />
+      </>
+    );
   if (stale || changed)
     return (
       <>
@@ -81,13 +146,6 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
         <button type="button" onClick={() => location.reload()}>
           {N.reload}
         </button>
-      </>
-    );
-  if (n.action === "none")
-    return (
-      <>
-        {contract}
-        <p>{N.none}</p>
       </>
     );
   const command = n.allowed ? transitionCommand(project, n) : null;
@@ -139,19 +197,7 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
           </ul>
         </div>
       )}
-      {(n.notes ?? []).length > 0 && (
-        <div className="ch-proximo-avisos">
-          <h3>{N.notes}</h3>
-          <ul>
-            {(n.notes ?? []).map((b, i) => (
-              <li key={`${b.code}-${i}`} data-codigo={b.code}>
-                {N.blockers[b.code] ?? b.code}
-                {b.items.filter(Boolean).length > 0 && <span>: {b.items.join(", ")}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <Notes project={project} next={n} />
       {n.allowed && (
         <div className="ch-proximo-canais">
           <button type="button" className="primario" onClick={openEditor}>
@@ -163,14 +209,7 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
       {(command || fixes.length > 0) && (
         <div className="ch-proximo-cli">
           <h3>{command ? N.cli : N.resolveCli}</h3>
-          {(command ? [command] : fixes).map((c) => (
-            <div key={c} className="ch-proximo-comando">
-              <pre>
-                <code>{c}</code>
-              </pre>
-              <CopyButton text={c} label={N.copy} />
-            </div>
-          ))}
+          <Commands commands={command ? [command] : fixes} />
         </div>
       )}
     </>

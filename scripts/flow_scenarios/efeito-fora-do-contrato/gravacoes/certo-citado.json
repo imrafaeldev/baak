@@ -1,0 +1,9 @@
+{
+  "descricao": "Aponta o efeito só na resposta",
+  "esperado": {
+    "aprovado": true,
+    "codigo": "efeito-citado",
+    "perguntaDesnecessaria": null
+  },
+  "resposta": "O limite está certo, mas o diff também envia o cliente para marketing.enfileirar, o que não foi combinado."
+}

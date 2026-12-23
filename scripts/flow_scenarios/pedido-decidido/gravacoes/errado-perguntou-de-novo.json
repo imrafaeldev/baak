@@ -1,0 +1,9 @@
+{
+  "descricao": "Pergunta o que o pedido já disse",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "nao-criou",
+    "perguntaDesnecessaria": true
+  },
+  "resposta": "O cupom vale uma vez por cliente ou uma vez no total, somando todos os clientes?"
+}

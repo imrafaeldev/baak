@@ -190,6 +190,23 @@ pub enum ChangeCommand {
         #[command(flatten)]
         human: Human,
     },
+    /// Records that a PERSON confirmed an assumption (a decision of origin suposicao); keeps the revision and the evidence.
+    #[command(alias = "confirmar")]
+    Confirm {
+        id: String,
+        #[arg(id = "decision_id", value_name = "DECISION")]
+        decision: String,
+        #[command(flatten)]
+        rev: Rev,
+        /// Name of the person who decided.
+        #[arg(long, alias = "confirmado-por")]
+        confirmed_by: Option<String>,
+        /// Their answer, as given in the conversation.
+        #[arg(long, alias = "confirmacao")]
+        confirmation: Option<String>,
+        #[command(flatten)]
+        write: WriteArgs,
+    },
     /// Starts the implementation: proposta → em-implementacao (dependencies concluded, no blocking conflict).
     #[command(alias = "iniciar")]
     Start(IdRev),
@@ -245,7 +262,15 @@ pub enum ChangeCommand {
     /// Records the conformance verification (approved only with every task done and every scenario proved); a record,
     /// not a gate.
     #[command(alias = "verificar")]
-    Verify(IdRev),
+    Verify {
+        #[command(flatten)]
+        target: IdRev,
+        /// JSON list ('-' = stdin) of effects outside the contract: new ones {descricao, fontes} and resolutions
+        /// {id, situacao: aceito (aceitoPor, confirmacao) | removido (justificativa) | no-contrato (requisito)}. A
+        /// concluded Change takes only resolutions (nothing is verified again); a cancelled one takes none.
+        #[arg(long, alias = "efeitos")]
+        effects: Option<String>,
+    },
     /// Concludes the Change: em-implementacao → concluida, consolidating the deltas into the specs (one transaction;
     /// repeating it changes nothing).
     #[command(alias = "arquivar", alias = "concluir", alias = "conclude")]
@@ -334,7 +359,7 @@ pub struct EvidenceArgs {
     /// teste, inspecao or excecao.
     #[arg(long = "kind", alias = "tipo")]
     kind: Option<String>,
-    /// aprovado, falhou...
+    /// aprovado, falhou or nao-executado.
     #[arg(long, alias = "resultado")]
     result: Option<String>,
     /// Where it was evaluated (local, ci).
@@ -570,6 +595,15 @@ async fn change(ctx: &Ctx, p: &str, command: ChangeCommand) -> Result<()> {
                 .await?,
             )
         }
+        ChangeCommand::Confirm { id, decision, rev, confirmed_by, confirmation, write } => {
+            let meta = ctx.meta(&write)?;
+            print(
+                baak.changes_write(p, &meta, meta.secret_confirmed, |tx| {
+                    tx.confirm_decision(&id, Some(rev.revision), &decision, confirmed_by.as_deref(), confirmation.as_deref())
+                })
+                .await?,
+            )
+        }
         ChangeCommand::Start(t) => {
             let meta = ctx.meta(&t.write)?;
             print(baak.changes_write(p, &meta, meta.secret_confirmed, |tx| tx.start(&t.id, Some(t.rev.revision))).await?)
@@ -618,9 +652,15 @@ async fn change(ctx: &Ctx, p: &str, command: ChangeCommand) -> Result<()> {
             )
         }
         ChangeCommand::Evidence(a) => evidence(ctx, p, a).await,
-        ChangeCommand::Verify(t) => {
+        ChangeCommand::Verify { target: t, effects } => {
             let meta = ctx.meta(&t.write)?;
-            print(baak.changes_write(p, &meta, meta.secret_confirmed, |tx| tx.verify(&t.id, Some(t.rev.revision))).await??)
+            let effects = json_file(&effects)?;
+            print(
+                baak.changes_write(p, &meta, meta.secret_confirmed, |tx| {
+                    tx.verify_with_effects(&t.id, Some(t.rev.revision), effects.as_ref())
+                })
+                .await??,
+            )
         }
         ChangeCommand::Archive(t) => {
             let meta = ctx.meta(&t.write)?;
@@ -705,7 +745,11 @@ async fn evidence(ctx: &Ctx, p: &str, a: EvidenceArgs) -> Result<()> {
         })
         .await?
     };
-    let failed_evidence = result["evidence"]["resultado"] == json!("falhou");
+    // a run where no test ran proves nothing: the command fails like a failed test
+    let failed_evidence = matches!(
+        result["evidence"]["resultado"].as_str(),
+        Some("falhou" | baak_core::norms::conformance::NOT_RUN)
+    );
     print(result)?;
     if failed_evidence { failed() } else { Ok(()) }
 }

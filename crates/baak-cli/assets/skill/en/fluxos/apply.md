@@ -17,8 +17,8 @@ Implementing does not depend on approval: do not ask "do you approve revision N?
    the configured agent; an alternative only applies if they explicitly approve it.
 6. When each agent comes back, record `baak_orchestrate_result` with the `lease`, the `result`, the `cause` when it fails,
    `effectiveConfig` (only metadata the harness reported — neither the profile you asked for nor the agent's own report
-   counts; without metadata, null), the `evidence` (`aprovado` or `falhou`; a test that did not run is not evidence) and
-   a `summary`. Escalation is decided by the configured policy: do not downgrade a level silently.
+   counts; without metadata, null), the `evidence` (`aprovado`, `falhou` or `nao-executado`, if no test ran; what did not run is not evidence)
+   and a `summary`. Escalation is decided by the configured policy: do not downgrade a level silently.
    A task `bloqueada` by an environment or configuration that is already fixed goes back to the queue with
    `baak_change_task` (`taskId`, `status: "pendente"`, with a `note` of what changed) before a new dispatch.
 7. Before editing files, the executor calls `baak_about_file`.
@@ -26,5 +26,8 @@ Implementing does not depend on approval: do not ask "do you approve revision N?
    the user and propose adjusting the contract with `baak_change_revise` (with the current `revision`), then call
    `baak_change_start` again on the new revision. Never silently reduce, postpone or simplify a specified behavior. A task
    is only `concluida` when the specified behavior is whole, not when it is partial.
+   A task that comes back because of an open question (`duvidasAbertas`): take the `pergunta` to the person. The answer
+   goes in through `baak_change_revise`. An assumption the person confirms is recorded with `baak_change_confirm`
+   (`decision`, `confirmedBy`, `confirmation`), without creating a revision.
 8. At the end, record in the graph what was learned (`baak_record`). Verifying (`baak:verify`) is optional and records
    conformance; concluding (`baak:archive`) is the next step when the user asks for it.

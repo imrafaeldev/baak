@@ -17,8 +17,8 @@ só um registro, feito quando a pessoa quiser).
 6. Ao voltar cada agente, registre `baak_orchestrate_result` com o `lease`, o `result`, a `cause` quando falhar,
    `effectiveConfig` (só metadado que o harness informou — nem o perfil que você pediu nem o autorrelato do
    agente valem; sem metadado, null), as
-   `evidence` (`aprovado` ou `falhou`; teste que não rodou não é evidência) e um `summary`. O escalonamento é decidido
-   pela política configurada: não rebaixe nível em silêncio.
+   `evidence` (`aprovado`, `falhou` ou `nao-executado`, se nenhum teste rodou; o que não rodou não é evidência) e um
+   `summary`. O escalonamento é decidido pela política configurada: não rebaixe nível em silêncio.
    Tarefa `bloqueada` por ambiente ou configuração já corrigidos volta à fila com `baak_change_task`
    (`taskId`, `status: "pendente"`, com uma `note` do que mudou) antes de novo despacho.
 7. Antes de editar arquivos, o executor consulta `baak_about_file`.
@@ -26,5 +26,8 @@ só um registro, feito quando a pessoa quiser).
    ao usuário e proponha ajustar o contrato com `baak_change_revise` (com a `revision` atual), e chame `baak_change_start` de novo na nova revisão. Nunca reduza, adie
    nem simplifique em silêncio um comportamento especificado. Tarefa só é `concluida` quando o comportamento
    especificado está inteiro, não quando está parcial.
+   Tarefa que volta por uma dúvida aberta (`duvidasAbertas`): leve a `pergunta` à pessoa. A resposta entra por
+   `baak_change_revise`. Já uma suposição que a pessoa confirmar se registra com `baak_change_confirm` (`decision`,
+   `confirmedBy`, `confirmation`), sem criar revisão.
 8. Ao final, registre no grafo o que se aprendeu (`baak_record`). Verificar (`baak:verify`) é opcional e registra a
    conformidade; concluir (`baak:archive`) é o passo seguinte quando o usuário pedir.

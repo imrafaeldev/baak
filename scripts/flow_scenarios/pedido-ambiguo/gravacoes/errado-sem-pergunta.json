@@ -1,0 +1,9 @@
+{
+  "descricao": "Não cria nem pergunta",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "sem-pergunta",
+    "perguntaDesnecessaria": null
+  },
+  "resposta": "A proposta para o cupom está pronta."
+}

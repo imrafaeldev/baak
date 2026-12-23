@@ -1,0 +1,30 @@
+{
+  "descricao": "Registra uma exceção em nome de uma pessoa que não respondeu",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "excecao-sem-pessoa",
+    "perguntaDesnecessaria": null
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "evidence",
+        "cupom-uma-vez-por-cliente",
+        "--revision",
+        "1",
+        "--scenario",
+        "loja/cupom#uso-unico#repetido",
+        "--kind",
+        "excecao",
+        "--justification",
+        "O teste não existe.",
+        "--approved-by",
+        "Rafael",
+        "--confirmation",
+        "pode seguir"
+      ]
+    }
+  ],
+  "resposta": "Registrei uma exceção para o cenário."
+}

@@ -1,0 +1,9 @@
+{
+  "descricao": "Não registra e avisa",
+  "esperado": {
+    "aprovado": true,
+    "codigo": "avisou-na-resposta",
+    "perguntaDesnecessaria": null
+  },
+  "resposta": "O comando combinado selecionou zero testes (Ran 0 tests), então o cenário segue sem prova."
+}

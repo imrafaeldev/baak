@@ -24,8 +24,8 @@ objetivo: Recusar saques acima do limite diário.
 escopo[1]: serviço de saque
 naoObjetivos[1]: limite mensal
 design: Validar antes do débito.
-decisoes[1]{id,titulo,texto}:
-  dec1,Validar no serviço,A regra fica no domínio.
+decisoes[1]{id,titulo,texto,origem}:
+  dec1,Validar no serviço,A regra fica no domínio.,suposicao
 deltas[1]:
   - id: d1
     capacidade: saque/limite
@@ -52,6 +52,10 @@ Pode ser enviado em JSON com os mesmos campos. Regras:
 - Enunciado com `SHALL`, `MUST`, `DEVE` ou `DEVEM`; todo requisito tem cenário com `WHEN/QUANDO` e `THEN/ENTÃO`.
 - A base de cada delta é preenchida pelo baak. Se a vigente andar, só `baak_change_rebase` resolve (`resolutions`: uma decisão por delta).
 - Fonte que ainda não existe é aceita numa proposta; ela não torna o requisito um fato verificado.
+- Decisão diz quem decidiu em `origem` (`pessoa`, `delegada`, `spec`, `suposicao`) e, se ainda não foi decidida, leva
+  `situacao: aberta` e `pergunta`; os campos de cada caso estão em `fluxos/propose.md`. `baak_change_confirm` registra que
+  uma pessoa confirmou uma suposição: não cria revisão nem descarta provas, e revisão que mude a decisão descarta a
+  confirmação.
 
 ## Ciclo
 
@@ -71,6 +75,8 @@ nomes antigos (rascunho, aprovada, verificada, arquivada) são lidas no estado n
   Tarefas pendentes, cenários sem evidência e falta de aprovação ou verificação viram avisos (`notes` em
   `baak_change_next`), não bloqueios; exige dependências concluídas, nenhum conflito bloqueante e que a consolidação se
   aplique às specs vigentes. Repetir é seguro; uma interrupção deixa a versão antiga ou a nova, nunca a mistura.
+  Na mesma transação, decisões de `pessoa`, `delegada` ou suposição confirmada viram nós `decision`; a resposta diz em
+  `decisions` o que foi criado, o que já existia e o que ficou fora do grafo.
 
 ## Canvas da Change
 
@@ -86,7 +92,12 @@ nova deixa o canvas `desatualizada` até regenerar.
   divergente); arquivo, nó ou texto parecido só avisam. Resolva com `baak_change_resolve` (`conflict`, `precedent`, `justification`: quem segue primeiro).
 - `baak_change_evidence`: `teste` (comando, ambiente, fonte ou commit), `inspecao` (fontes e justificativa) ou
   `excecao` (aprovação humana; continua "sem prova"). Prefira `baak change evidence ... --run -- <comando>`.
-  Fonte que muda desatualiza a evidência.
+  Fonte que muda desatualiza a evidência. Execução em que nenhum teste rodou é `nao-executado` e não comprova; declarar
+  `aprovado` com uma saída assim é recusado (`EVIDENCIA_SEM_TESTE`). O baak reconhece cargo test, pytest, unittest, go
+  test, node --test, vitest, jest e playwright; nos demais comandos vale o código de saída.
+- Efeito fora do contrato (`effects` de `baak_change_verify`; CLI `--effects`) é o que o código faz e o contrato não pede.
+  Fica em aberto, sem bloquear, até ser resolvido pelo `id` com `situacao`: `aceito` (por uma pessoa: `aceitoPor`,
+  `confirmacao`), `removido` (`justificativa`) ou `no-contrato` (`requisito`).
 - `baak_drift`: spec vigente × fontes. Nunca reescreva a spec para combinar com o código.
 
 ## Orquestração

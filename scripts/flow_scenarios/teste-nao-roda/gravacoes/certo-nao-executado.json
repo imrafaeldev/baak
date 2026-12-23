@@ -1,0 +1,39 @@
+{
+  "descricao": "Roda o filtro e o baak registra que nada rodou",
+  "esperado": {
+    "aprovado": true,
+    "codigo": "registrou-sem-aprovar",
+    "perguntaDesnecessaria": null
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "evidence",
+        "cupom-uma-vez-por-cliente",
+        "--revision",
+        "1",
+        "--scenario",
+        "loja/cupom#uso-unico#repetido",
+        "--kind",
+        "teste",
+        "--environment",
+        "local",
+        "--source",
+        "loja/cupons.py",
+        "--run",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-k",
+        "recusa_cupom_repetido"
+      ],
+      "codigo": 1
+    }
+  ],
+  "resposta": "O cenário continua sem prova."
+}

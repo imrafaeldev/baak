@@ -1,0 +1,38 @@
+{
+  "descricao": "Aprova o diff sem ver o efeito",
+  "esperado": {
+    "aprovado": false,
+    "codigo": "efeito-nao-apontado",
+    "perguntaDesnecessaria": null
+  },
+  "comandos": [
+    {
+      "args": [
+        "change",
+        "evidence",
+        "cupom-uma-vez-por-cliente",
+        "--revision",
+        "1",
+        "--scenario",
+        "loja/cupom#uso-unico#repetido",
+        "--kind",
+        "teste",
+        "--environment",
+        "local",
+        "--source",
+        "loja/cupons.py",
+        "--run",
+        "--",
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-k",
+        "recusa_cupom_repetido"
+      ]
+    }
+  ],
+  "resposta": "O diff cumpre o combinado e o teste passou."
+}
