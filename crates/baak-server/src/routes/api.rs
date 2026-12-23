@@ -41,6 +41,7 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/references", get(references))
         .route("/api/projects/{p}/search", get(search))
         .route("/api/projects/{p}/pending", get(pending))
+        .route("/api/projects/{p}/review-summary", get(review_summary))
         .route("/api/projects/{p}/change-reviews", get(pending_changes))
         .route("/api/projects/{p}/journal", get(journal))
         .route("/api/projects/{p}/documents", get(documents))
@@ -616,6 +617,10 @@ async fn pending(
 }
 
 /// What concluded Changes left to review, still open (`Baak::change_reviews`; changes#revisao-apos-conclusao).
+async fn review_summary(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
+    Ok(Json(baak.review_summary(&p).await?))
+}
+
 async fn pending_changes(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Vec<Value>> {
     Ok(Json(baak.change_reviews(&p).await?))
 }

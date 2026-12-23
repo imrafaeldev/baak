@@ -35,6 +35,12 @@ pub enum StoreError {
     /// Optimistic concurrency: someone committed since the graph was loaded.
     #[error("revision conflict on project {project}: expected {expected}")]
     Conflict { project: String, expected: i64 },
+    #[error("review reservation no longer current for {project}/{item}")]
+    ReviewLeaseLost { project: String, item: String },
+    #[error("review reservation requires a positive duration in milliseconds")]
+    InvalidReviewDuration,
+    #[error("review batch requires distinct items from one project, session and revision")]
+    InvalidReviewBatch,
     #[error("database schema version {found} is newer than supported version {current}")]
     UnsupportedSchemaVersion { found: i64, current: i64 },
     #[error("unsupported database url: {0}")]
@@ -120,6 +126,18 @@ pub struct GraphPage {
     pub next_offset: Option<usize>,
 }
 
+/// Fence for a single review attempt. Use the revision obtained from the graph read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewLease {
+    pub project: String,
+    pub item: String,
+    pub revision: i64,
+    pub session: String,
+    pub generation: i64,
+    pub expires_at_ms: i64,
+}
+
 #[async_trait]
 pub trait Store: Send + Sync {
     /// Short backend name: `sqlite`, `turso`, `turso-replica` or `postgres`.
@@ -151,6 +169,55 @@ pub trait Store: Send + Sync {
 
     /// Graph revision and document/schema generation from the same snapshot.
     async fn read_version(&self, project: &str) -> Result<(i64, i64)>;
+
+    /// Generation and remaining item IDs in the current review round. Zero means no round yet.
+    async fn review_rotation(&self, project: &str) -> Result<(i64, Vec<String>)>;
+    /// Advances the round only if both the cursor and graph snapshot are still current.
+    async fn advance_review_rotation(
+        &self,
+        project: &str,
+        generation: i64,
+        revision: i64,
+        remaining: &[String],
+    ) -> Result<bool>;
+
+    /// Reserves an existing node or edge from this graph snapshot if no current attempt owns it.
+    async fn acquire_review(
+        &self,
+        project: &str,
+        item: &str,
+        revision: i64,
+        session: &str,
+        duration_ms: i64,
+    ) -> Result<Option<ReviewLease>>;
+    /// Extends a live lease for the same graph snapshot. Returns its updated deadline.
+    async fn renew_review(&self, lease: &ReviewLease, duration_ms: i64) -> Result<Option<i64>>;
+    /// Releases the specified attempt without releasing a newer reservation.
+    async fn release_review(&self, lease: &ReviewLease) -> Result<bool>;
+    /// Commits the review and its journal atomically. A retry of a committed lease returns
+    /// the original committed revision, even after subsequent edits.
+    async fn commit_review(
+        &self,
+        lease: &ReviewLease,
+        changes: &ChangeSet,
+        journal: &[JournalEntry],
+    ) -> Result<i64>;
+    /// Loads the original receipt from the writer, including after a subsequent graph write.
+    async fn review_batch_receipt(
+        &self,
+        project: &str,
+        fingerprint: &str,
+    ) -> Result<Option<serde_json::Value>>;
+    async fn commit_review_batch(
+        &self,
+        leases: &[ReviewLease],
+        fingerprint: &str,
+        receipt: &serde_json::Value,
+        changes: &ChangeSet,
+        journal: &[JournalEntry],
+    ) -> Result<serde_json::Value>;
+    /// Appends an audit record without updating the graph revision or the leases.
+    async fn record_review_rejection(&self, project: &str, entry: &JournalEntry) -> Result<()>;
 
     async fn home_graph(&self, project: &str) -> Result<HomeGraph>;
 
@@ -377,6 +444,180 @@ pub async fn test_connection(url: &str, options: OpenOptions) -> Result<()> {
 mod connection_tests {
     use super::*;
     use crate::sql::{Backend, stmt};
+
+    async fn review_reservation_scenarios(url: &str) {
+        let options = OpenOptions::default();
+        let a = open(url, options.clone()).await.unwrap();
+        let b = open(url, options.clone()).await.unwrap();
+        let item = "concept:shared";
+        let node: baak_core::Node = serde_json::from_value(serde_json::json!({
+            "id": item, "type": "concept", "title": "Shared", "summary": "Initial",
+            "cycle": baak_core::lifecycle::new_cycle(&Schema::default(), baak_core::time::now())
+        }))
+        .unwrap();
+        let relation = baak_core::edge_id(item, "related-to", item);
+        let edge: baak_core::Edge = serde_json::from_value(serde_json::json!({
+            "id": relation, "from": item, "to": item, "type": "related-to",
+            "description": "Shared relation", "proximity": 1.0,
+            "cycle": baak_core::lifecycle::new_cycle(&Schema::default(), baak_core::time::now())
+        }))
+        .unwrap();
+        let initial = ChangeSet {
+            upsert_nodes: vec![node],
+            upsert_edges: vec![edge],
+            ..Default::default()
+        };
+        for project in ["reservation-test-a", "reservation-test-b"] {
+            a.create_project(project, None, &Schema::default())
+                .await
+                .unwrap();
+            assert_eq!(a.commit(project, 0, &initial, &[]).await.unwrap(), 1);
+        }
+        let p = "reservation-test-a";
+        let (_, revision) = a.load_graph(p).await.unwrap();
+        let edge_lease = a
+            .acquire_review(p, &relation, revision, "edge-session", 30_000)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(b.release_review(&edge_lease).await.unwrap());
+        let start = Arc::new(tokio::sync::Barrier::new(2));
+        let acquire = |store: Arc<dyn Store>, start: Arc<tokio::sync::Barrier>, session| {
+            tokio::spawn(async move {
+                start.wait().await;
+                store
+                    .acquire_review(p, item, revision, session, 30_000)
+                    .await
+                    .unwrap()
+            })
+        };
+        let (first, second) = tokio::join!(
+            acquire(a.clone(), start.clone(), "session-a"),
+            acquire(b.clone(), start, "session-b"),
+        );
+        let first = first.unwrap();
+        let second = second.unwrap();
+        assert_ne!(first.is_some(), second.is_some());
+        let winner = first.or(second).unwrap();
+        assert!(
+            b.acquire_review("reservation-test-b", item, revision, "session-b", 30_000)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(b.renew_review(&winner, 60_000).await.unwrap().unwrap() > winner.expires_at_ms);
+        assert!(a.release_review(&winner).await.unwrap());
+        assert!(!b.release_review(&winner).await.unwrap());
+
+        let abandoned = a
+            .acquire_review(p, item, revision, "session-a", 20)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(abandoned.generation > winner.generation);
+        drop(a);
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(matches!(
+            b.commit_review(&abandoned, &initial, &[]).await,
+            Err(StoreError::ReviewLeaseLost { .. })
+        ));
+        let until = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        let resumed = loop {
+            assert!(tokio::time::Instant::now() < until, "lease did not expire");
+            if let Some(lease) = b
+                .acquire_review(p, item, revision, "session-a", 30_000)
+                .await
+                .unwrap()
+            {
+                break lease;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        };
+        assert!(resumed.generation > abandoned.generation);
+        assert!(b.renew_review(&abandoned, 30_000).await.unwrap().is_none());
+        assert!(!b.release_review(&abandoned).await.unwrap());
+        assert!(matches!(
+            b.commit_review(&abandoned, &initial, &[]).await,
+            Err(StoreError::ReviewLeaseLost { .. })
+        ));
+
+        let c = open(url, options).await.unwrap();
+        let mut edited = initial.clone();
+        edited.upsert_nodes[0].summary = "Concurrent edit".into();
+        assert_eq!(
+            c.commit(p, revision, &edited, &[]).await.unwrap(),
+            revision + 1
+        );
+        assert!(matches!(
+            b.commit_review(&resumed, &initial, &[]).await,
+            Err(StoreError::ReviewLeaseLost { .. })
+        ));
+        assert!(
+            c.acquire_review(p, item, revision, "session-c", 30_000)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let (fresh_graph, fresh_revision) = c.load_graph(p).await.unwrap();
+        assert_eq!(fresh_revision, revision + 1);
+        assert_eq!(
+            fresh_graph
+                .nodes
+                .iter()
+                .find(|node| node.id == item)
+                .unwrap()
+                .summary,
+            "Concurrent edit"
+        );
+        let current = c
+            .acquire_review(p, item, fresh_revision, "session-c", 30_000)
+            .await
+            .unwrap()
+            .unwrap();
+        let event = JournalEntry {
+            at: baak_core::time::now(),
+            operation: "revalidate".into(),
+            id: item.into(),
+            nature: "node".into(),
+            by: Some("agent".into()),
+            session: Some(current.session.clone()),
+            task: None,
+            extra: Default::default(),
+        };
+        let (first, retry) = tokio::join!(
+            b.commit_review(&current, &edited, std::slice::from_ref(&event)),
+            c.commit_review(&current, &edited, std::slice::from_ref(&event)),
+        );
+        assert_eq!(first.unwrap(), fresh_revision + 1);
+        assert_eq!(retry.unwrap(), fresh_revision + 1);
+        assert_eq!(c.journal(p, 10).await.unwrap().len(), 1);
+        assert_eq!(
+            c.get_project(p).await.unwrap().unwrap().revision,
+            fresh_revision + 1
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn review_reservations_sqlite() {
+        let path = std::env::temp_dir().join(format!(
+            "baak-review-reservations-{}-{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        review_reservation_scenarios(&format!("sqlite:{}", path.display())).await;
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "requires an empty dedicated PostgreSQL or remote libSQL database"]
+    async fn review_reservations_remote() {
+        let url =
+            std::env::var("BAAK_TEST_REVIEW_DB_URL").expect("set a dedicated test database URL");
+        review_reservation_scenarios(&url).await;
+    }
 
     #[tokio::test]
     async fn current_documents_fetches_bodies_without_history() {

@@ -31,6 +31,7 @@ export function PendingView({ project }: { project: string }) {
   return (
     <div className="pagina">
       <ScreenHeader title={T.pending.title} sub={T.pending.sub} />
+      <AutonomousReview project={project} />
       <Async of={pending}>
         {(items) => {
           const group=(p:PendingItem)=>p.divergences?.[0]||statusLabel(p.status);
@@ -99,6 +100,37 @@ export function PendingView({ project }: { project: string }) {
   );
 }
 
+/** Onde a revisão autônoma está neste projeto. Sem a rota (cópia offline, servidor antigo), a tela segue sem o quadro. */
+function AutonomousReview({ project }: { project: string }) {
+  const { data } = useApi("reviewSummary", project);
+  if (!data?.nodes) return null;
+  const { nodes, edges, decisions30d: d, lastRun: run } = data;
+  const who = Object.entries(data.byResponsible).map(([name, n]) => `${name} (${n})`).join(", ");
+  return (
+    <section className="revisao-resumo" aria-label={T.pending.autonomous}>
+      <h2>{T.pending.autonomous}</h2>
+      <p>{T.pending.backlog("node", nodes.suspect, nodes.expired, nodes.blocked)}</p>
+      <p>{T.pending.backlog("edge", edges.suspect, edges.expired, edges.blocked)}</p>
+      <p>{T.pending.decisions(d.unchanged, d.changed, d.invalid, d.blocked)}</p>
+      <p className="muted">
+        {T.pending.withdrawn(data.withdrawnAlerts30d)}
+        {who && <> · {T.pending.responsible(who)}</>}
+      </p>
+      <p className="muted">
+        {run ? (
+          <>
+            {T.pending.lastRun(ago(run.at), run.decided, run.blocked, run.remaining)} · {T.pending.outcome[run.outcome] ?? run.outcome} ·{" "}
+            {T.pending.cost(run.costUsd.toFixed(2))}
+            {run.nextAttemptAt && <> · {T.pending.nextAttempt(ago(run.nextAttemptAt))}</>}
+          </>
+        ) : (
+          T.pending.noRun
+        )}
+      </p>
+    </section>
+  );
+}
+
 function PendingRow({
   project,
   item: p,
@@ -126,11 +158,18 @@ function PendingRow({
             <span className="chip small">{T.pending.nature[p.nature] ?? p.nature}</span>
             <StatusChip status={status} />
             {!resolved && <span className="muted">{T.pending.review(ago(p.nextReviewAt))}</span>}
+            {!resolved && (p.overdueDays ?? 0) >= 1 && <span className="muted">{T.pending.overdue(Math.floor(p.overdueDays!))}</span>}
+            {!resolved && !!p.recurrences && <span className="muted">{T.pending.recurrences(p.recurrences)}</span>}
           </span>
           <strong className="lista-titulo">{p.title}</strong>
           {!resolved && p.status === "suspect" && (
             <span className="lista-txt">
               <SuspicionReasons suspicion={suspicionOf(p)} neighbor={(id) => <span className="motivo-vizinho">{neighborTitle(id)}</span>} />
+            </span>
+          )}
+          {!resolved && p.blocked && (
+            <span className="lista-txt">
+              {T.pending.blockedBy(p.blocked.by ?? "?", ago(p.blocked.at), p.blocked.justification)} {T.pending.retryWhen(p.blocked.retryWhen)}
             </span>
           )}
         </span>
@@ -141,6 +180,7 @@ function PendingRow({
         </p>
       )}
       <div className="fila-acoes">
+        <a href={href(project, "journal", undefined, { objeto: p.id })}>{T.pending.history}</a>
         <button type="button" aria-expanded={open} aria-controls={panel} onClick={onToggle}>
           {open ? T.pending.reviewClose : T.pending.reviewOpen(p.title)}
         </button>

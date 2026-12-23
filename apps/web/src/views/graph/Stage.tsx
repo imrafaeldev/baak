@@ -64,6 +64,33 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
   const chips = useActiveFilters();
   const tabs = useId();
   const pano = usePanorama();
+  const [dismissedCut, setDismissedCut] = useState<string>();
+  const cutKey = `${view.vis.total}:${JSON.stringify(state.filters)}`;
+  const showCut = view.vis.cut && dismissedCut !== cutKey;
+  useEffect(() => {
+    if (!view.vis.cut) setDismissedCut(undefined);
+  }, [view.vis.cut]);
+  const cutNotice = (
+    <div className={`aviso-limite-conteudo ${mobile ? "nota-alcance aviso-limite-movel" : ""}`} role={mobile ? "note" : undefined}>
+      <span className="aviso-limite-texto">
+        {mobile ? T.graph.cutShort(view.vis.total, state.filters.limit) : T.graph.cut(view.vis.total, state.filters.limit)}
+      </span>
+      <div className="aviso-limite-acoes">
+        <button type="button" className="link" onClick={() => actions.setFilters({ limit: view.vis.total })}>
+          {T.graph.showAllNodes}
+        </button>
+        <button
+          type="button"
+          className="icone fantasma aviso-limite-fechar"
+          aria-label={T.graph.dismissCut}
+          title={T.graph.dismissCut}
+          onClick={() => setDismissedCut(cutKey)}
+        >
+          <Icon name="fechar" />
+        </button>
+      </div>
+    </div>
+  );
   return (
     <section className="grafo-centro" aria-label={T.graph.graphLabel}>
       <ActiveChips chips={chips} />
@@ -73,14 +100,10 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       <ContextBar />
       <WorkFocusLine />
       <SavedQueryLine />
-      {view.vis.cut &&
-        (mobile ? (
-          <p className="nota-alcance" role="note">
-            {T.graph.cutShort(view.vis.total, state.filters.limit)}
-          </p>
-        ) : (
+      {showCut &&
+        (mobile ? cutNotice : (
           <div className="aviso-corte">
-            <Notice tone="atencao">{T.graph.cut(view.vis.total, state.filters.limit)}</Notice>
+            <Notice tone="atencao">{cutNotice}</Notice>
           </div>
         ))}
       {densest && !state.analysis && !pano.overview && !community && (

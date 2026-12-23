@@ -17,7 +17,7 @@ use baak_core::{Source, Status};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::{Baak, Result};
+use crate::{Baak, Result, ReviewQueueContext};
 
 pub const ATTENTION_LIMIT: usize = 5;
 /// The flow reminder that closes every briefing, in the language of the process.
@@ -206,18 +206,36 @@ fn repo_of_cwd(root: &Path, cwd: &Path) -> Option<String> {
     }
 }
 
-fn cites_repo(sources: &[Source], repo: &str) -> bool {
-    sources.iter().any(|s| {
-        s.repo.as_deref() == Some(repo)
-            || s.path
-                .as_deref()
-                .is_some_and(|p| p.starts_with(&format!("{repo}/")))
-    })
+fn review_cycle<'a>(graph: &'a baak_core::Graph, id: &str) -> Option<&'a baak_core::Cycle> {
+    graph
+        .node(id)
+        .map(|n| &n.cycle)
+        .or_else(|| graph.edge(id).map(|e| &e.cycle))
+}
+
+fn state_time(state: &Value) -> Timestamp {
+    state["inicio"]
+        .as_str()
+        .and_then(|s| time::parse(s).ok())
+        .unwrap_or_else(time::now)
 }
 
 impl Baak {
-    /// At most 15 lines: project, other projects, recent tasks, attention for the repository and the flow reminder.
+    /// At most 15 lines: projects, recent work, a contextual review batch and the flow reminder.
     pub async fn briefing(&self, cwd: &Path, now: Timestamp) -> Result<String> {
+        Ok(self.briefing_batch(cwd, now, None).await?.0)
+    }
+
+    /// The briefing and the review batch it lists. While `held` (project and ids of the batch
+    /// this session already has) still has undecided items, they are listed again instead of a
+    /// new batch, so a compaction or resume does not abandon them.
+    async fn briefing_batch(
+        &self,
+        cwd: &Path,
+        now: Timestamp,
+        held: Option<(&str, &[String], Timestamp)>,
+    ) -> Result<(String, String, Vec<String>)> {
+        let mut listed = Vec::new();
         let project = self.project_for_dir(cwd).await?;
         let mut lines = vec![baak_core::lf!("baak — projeto {project}", "baak — project {project}")];
         let others: Vec<String> = self
@@ -255,32 +273,59 @@ impl Baak {
                 lines.push(baak_core::lf!("tarefas com atividade (7 d): {}", "tasks with activity (7 d): {}", tasks.join(", ")));
                 lines.extend(self.work_notice(&project, &tasks[0]).await?);
             }
-            if let Ok(root) = self.root(&project).await
-                && let Some(repo) = repo_of_cwd(&root, cwd)
+            let root = self.root(&project).await?;
+            let directory = cwd.canonicalize().ok().and_then(|dir| {
+                let root = root.canonicalize().ok()?;
+                let relative = dir.strip_prefix(root).ok()?;
+                (relative.components().next().is_some()).then(|| relative.to_path_buf())
+            });
+            let context = ReviewQueueContext {
+                task: tasks.first().cloned(),
+                repo: repo_of_cwd(&root, cwd),
+                directory,
+                window_days: 3,
+            };
+            let mut batch = Vec::new();
+            if let Some((held_project, ids, since)) = held
+                && held_project == project
             {
-                let (g, _) = self.evidence_graph(&project).await?;
-                let mut ids = Vec::new();
-                let flag = |st: Status| matches!(st, Status::Suspect | Status::Expired);
-                for n in &g.nodes {
-                    let st = effective_status(&n.cycle, now);
-                    if flag(st) && cites_repo(&n.sources, &repo) {
-                        ids.push(format!("{} ({})", n.id, st.as_str()));
+                batch = self.undecided_reviews(&project, ids, since).await?;
+            }
+            if batch.is_empty() {
+                match self
+                    .next_review_batch(&project, &context, now, ATTENTION_LIMIT)
+                    .await
+                {
+                    Ok(next) => batch = next.into_iter().map(|item| item.id).collect(),
+                    Err(error) => {
+                        tracing::warn!(%project, error = %error, "review batch unavailable")
                     }
                 }
-                for e in &g.edges {
-                    let st = effective_status(&e.cycle, now);
-                    if flag(st) && cites_repo(&e.sources, &repo) {
-                        ids.push(format!("{} ({})", e.id, st.as_str()));
-                    }
+            }
+            if !batch.is_empty() {
+                let (graph, _) = self.graph(&project).await?;
+                lines.push(baak_core::lf!(
+                    "atenção — lote de revisão do projeto ({} itens); resolva antes de encerrar com baak_review_acquire e baak_revalidate 'decisions'",
+                    "attention — project review batch ({} items); settle before finishing with baak_review_acquire and baak_revalidate 'decisions'",
+                    batch.len()
+                ));
+                for id in &batch {
+                    let Some(cycle) = review_cycle(&graph, id) else {
+                        continue;
+                    };
+                    let status = effective_status(cycle, now);
+                    let status = if status == Status::Active {
+                        baak_core::locale::l("próximo do vencimento", "due soon")
+                    } else {
+                        status.as_str()
+                    };
+                    lines.push(format!("  - {id} ({status})"));
                 }
-                if !ids.is_empty() {
-                    lines.push(baak_core::lf!("atenção — {} itens vencidos/suspeitos com fontes em {repo}; confirme na fonte:", "attention — {} expired/suspect items with sources in {repo}; confirm at the source:", ids.len()));
-                    lines.extend(ids.iter().take(ATTENTION_LIMIT).map(|i| format!("  - {i}")));
-                }
+                listed = batch;
             }
         }
         lines.push(reminder().to_string());
-        Ok(lines.join("\n"))
+        Ok((lines.join("\n"), project, listed))
     }
 
     /// Up to three lines about the Work item with the most recent activity: its Change in progress (or the latest
@@ -362,8 +407,53 @@ impl Baak {
         o.entry("inicio").or_insert(json!(time::format(now)));
         o.entry("editou").or_insert(json!(false));
         o.entry("cobrado").or_insert(json!(false));
+        let since = state_time(&st);
+        let held_project = st["lote"]["project"].as_str().map(str::to_owned);
+        let held_ids: Vec<String> =
+            serde_json::from_value(st["lote"]["ids"].clone()).unwrap_or_default();
+        let held = held_project
+            .as_deref()
+            .map(|project| (project, held_ids.as_slice(), since));
+        let (text, project, ids) = self.briefing_batch(cwd, now, held).await?;
+        if !ids.is_empty() {
+            st["lote"] = json!({"project": project, "ids": ids});
+        }
         write_state(host, session, &st);
-        self.briefing(cwd, now).await
+        Ok(text)
+    }
+
+    /// Of `ids`, those still expired or suspect with no `blocked` decision since `since`.
+    /// Decided by the state of each item, whoever wrote and whatever else was recorded.
+    pub async fn undecided_reviews(
+        &self,
+        project: &str,
+        ids: &[String],
+        since: Timestamp,
+    ) -> Result<Vec<String>> {
+        let (graph, _) = self.graph(project).await?;
+        let now = time::now();
+        let blocked: std::collections::HashSet<String> = self
+            .store
+            .journal_range(project, Some(since), None)
+            .await
+            .map_err(crate::store_error)?
+            .into_iter()
+            .filter(|e| e.operation == "review_blocked")
+            .map(|e| e.id)
+            .collect();
+        Ok(ids
+            .iter()
+            .filter(|id| !blocked.contains(*id))
+            .filter(|id| {
+                review_cycle(&graph, id).is_some_and(|cycle| {
+                    matches!(
+                        effective_status(cycle, now),
+                        Status::Suspect | Status::Expired
+                    )
+                })
+            })
+            .cloned()
+            .collect())
     }
 
     /// Marks the edit; returns fast (the agent's tool result cannot wait).
@@ -376,8 +466,9 @@ impl Baak {
         write_state(host, session, &st);
     }
 
-    /// The stop reason, or `None` to let the session stop. Once per session; checks every project
-    /// (the agent may have written to another one through the MCP).
+    /// The stop reason, or `None` to let the session stop. Asked once per session: the review
+    /// batch still undecided and, after edits, knowledge not recorded. What is left stays in
+    /// the project queue.
     pub async fn hook_stop(
         &self,
         host: &str,
@@ -385,25 +476,69 @@ impl Baak {
         continued: bool,
     ) -> Result<Option<String>> {
         let mut st = read_state(host, session);
-        if st.get("editou") != Some(&json!(true))
-            || st.get("cobrado") == Some(&json!(true))
-            || continued
-        {
+        if st.get("cobrado") == Some(&json!(true)) || continued {
             return Ok(None);
         }
-        let since = st
-            .get("inicio")
-            .and_then(Value::as_str)
-            .and_then(|s| time::parse(s).ok())
-            .unwrap_or_else(time::now);
+        let since = state_time(&st);
+        let mut pending = Vec::new();
+        if let Some(project) = st["lote"]["project"].as_str() {
+            let mut ids: Vec<String> =
+                serde_json::from_value(st["lote"]["ids"].clone()).unwrap_or_default();
+            // facts this session used, when the host shares its session id with the MCP server
+            ids.extend(
+                self.store
+                    .usage_reads(project, session)
+                    .await
+                    .unwrap_or_default(),
+            );
+            ids.sort();
+            ids.dedup();
+            // a failed check does not block
+            pending = self
+                .undecided_reviews(project, &ids, since)
+                .await
+                .unwrap_or_default();
+        }
+        let unrecorded = st.get("editou") == Some(&json!(true))
+            && !self.recorded_since(host, session, since).await?;
+        let mut reasons = Vec::new();
+        if !pending.is_empty() {
+            let listed = pending
+                .iter()
+                .take(ATTENTION_LIMIT * 2)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(", ");
+            reasons.push(baak_core::lf!(
+                "Revisões do baak sem decisão ({}): {listed}. Sem pedir confirmação à pessoa, reserve cada uma com baak_review_acquire, confronte com as fontes e grave em baak_revalidate 'decisions' (blocked, com tentativas e quando retomar, se não der para decidir).",
+                "Undecided baak reviews ({}): {listed}. Without asking the person, reserve each with baak_review_acquire, compare it with its sources and record it in baak_revalidate 'decisions' (blocked, with attempts and when to resume, if you cannot decide).",
+                pending.len()
+            ));
+        }
+        if unrecorded {
+            reasons.push(stop_reason(host, session));
+        }
+        if reasons.is_empty() {
+            return Ok(None);
+        }
+        st["cobrado"] = json!(true);
+        write_state(host, session, &st);
+        Ok(Some(reasons.join("\n")))
+    }
+
+    /// Whether this session wrote to any project, or declared it had nothing to record. A write
+    /// of the same host under another session id does not count.
+    async fn recorded_since(&self, host: &str, session: &str, since: Timestamp) -> Result<bool> {
         for p in self.projects().await? {
             let wrote = match self.store.journal_range(&p.name, Some(since), None).await {
-                Ok(entries) => entries.iter().any(|e| e.by.as_deref() == Some(host)),
+                Ok(entries) => entries.iter().any(|e| {
+                    e.by.as_deref() == Some(host)
+                        && e.session
+                            .as_deref()
+                            .is_none_or(|s| s.is_empty() || s == session)
+                }),
                 Err(_) => true, // the check failed: do not block
             };
-            if wrote {
-                return Ok(None);
-            }
             let declared = self
                 .store
                 .sessions(&p.name, 10_000)
@@ -416,13 +551,11 @@ impl Baak {
                     })
                 })
                 .unwrap_or(true);
-            if declared {
-                return Ok(None);
+            if wrote || declared {
+                return Ok(true);
             }
         }
-        st["cobrado"] = json!(true);
-        write_state(host, session, &st);
-        Ok(Some(stop_reason(host, session)))
+        Ok(false)
     }
 
     /// Runs one host hook. Never fails: any problem yields the neutral output.
@@ -665,6 +798,238 @@ mod tests {
         let d = std::env::temp_dir().join(format!("baak-hooks-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    fn review_node(id: &str, ctx: &baak_core::ops::Ctx) -> baak_core::Node {
+        let mut cycle = baak_core::lifecycle::new_cycle(ctx.schema, ctx.now);
+        cycle.next_review_at = ctx.now - chrono::Duration::days(90);
+        serde_json::from_value(json!({
+            "id": id, "type": "concept", "title": id, "summary": id, "cycle": cycle
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn review_queue_root_and_subdir_keep_work_and_prioritize_origins() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let root = dir("review-queue");
+        let subdir = root.join("module");
+        std::fs::create_dir_all(&subdir).unwrap();
+        for cwd in [&root, &subdir] {
+            let baak = baak_with(&[("p", &root)]).await;
+            let meta = WriteMeta {
+                by: Some("agent".into()),
+                task: Some("trab".into()),
+                ..Default::default()
+            };
+            baak.changes_write("p", &meta, false, |tx| tx.create(&input("revisao"), false))
+                .await
+                .unwrap();
+            baak.write("p", &meta, false, |graph, ctx| {
+                let mut upstream = review_node("concept:upstream", ctx);
+                upstream.cycle.status = baak_core::Status::Suspect;
+                upstream.cycle.divergences.push("source changed".into());
+                let mut dependent = review_node("concept:dependent", ctx);
+                dependent.tags.push("task-trab".into());
+                dependent.cycle.status = baak_core::Status::Suspect;
+                dependent
+                    .cycle
+                    .divergences
+                    .push("dependency: concept:upstream".into());
+                let mut soon = review_node("concept:soon", ctx);
+                soon.cycle.next_review_at = ctx.now + chrono::Duration::days(2);
+                let mut local = review_node("concept:local", ctx);
+                local.sources.push(
+                    baak_core::sources::parse_short("code:workspace:module/shared.rs").unwrap(),
+                );
+                let edge: baak_core::Edge = serde_json::from_value(json!({
+                    "id": "concept:dependent|related-to|concept:soon",
+                    "from": dependent.id, "to": soon.id, "type": "related-to",
+                    "description": "linked", "proximity": 0.5, "cycle": dependent.cycle
+                }))
+                .unwrap();
+                graph.nodes.extend([upstream, dependent, soon, local]);
+                graph.edges.push(edge);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            let briefing = baak.briefing(cwd, baak_core::time::now()).await.unwrap();
+            assert!(briefing.contains("active work: trab"), "{briefing}");
+            let origin = briefing
+                .find("  - concept:upstream (suspect)")
+                .expect(&briefing);
+            let dependent = briefing
+                .find("  - concept:dependent (suspect)")
+                .expect(&briefing);
+            assert!(origin < dependent, "{briefing}");
+            assert!(
+                briefing.contains("  - concept:dependent|related-to|concept:soon (suspect)"),
+                "{briefing}"
+            );
+            let soon = briefing.find("  - concept:soon (due soon)").expect(&briefing);
+            let local = briefing.find("  - concept:local (expired)").expect(&briefing);
+            assert_eq!(local < soon, cwd == &subdir, "{briefing}");
+            assert!(briefing.lines().count() <= 15);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn review_session_dispensa() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let root = dir("review-stop");
+        let baak = baak_with(&[("p", &root)]).await;
+        let meta = WriteMeta {
+            by: Some("claude".into()),
+            session: Some("other-session".into()),
+            ..Default::default()
+        };
+        baak.write("p", &meta, false, |graph, ctx| {
+            let mut node = review_node("concept:stale", ctx);
+            node.cycle.status = baak_core::Status::Suspect;
+            node.cycle.divergences.push("source changed".into());
+            graph.nodes.push(node);
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let session = format!("review-stop-{}", std::process::id());
+
+        let start = baak.hook_start("claude", &session, &root).await.unwrap();
+        assert!(start.contains("  - concept:stale (suspect)"), "{start}");
+        // Compaction starts again: the undecided batch is listed again.
+        let again = baak.hook_start("claude", &session, &root).await.unwrap();
+        assert!(again.contains("  - concept:stale (suspect)"), "{again}");
+
+        // Another session of the same host records, and this one declares nothing: neither
+        // settles the batch, and no file was edited.
+        baak.write("p", &meta, false, |graph, ctx| {
+            graph.nodes.push(review_node("concept:unrelated", ctx));
+            Ok(())
+        })
+        .await
+        .unwrap();
+        baak.nothing_to_record(
+            "p",
+            "nothing new",
+            Some("claude".into()),
+            Some("claude".into()),
+            Some(session.clone()),
+        )
+        .await
+        .unwrap();
+        let reason = baak
+            .hook_stop("claude", &session, false)
+            .await
+            .unwrap()
+            .expect("undecided batch");
+        assert!(reason.contains("concept:stale"), "{reason}");
+        assert!(reason.contains("baak_revalidate"), "{reason}");
+        // Asked once: the session is never held in a loop, and the item stays queued.
+        assert_eq!(baak.hook_stop("claude", &session, false).await.unwrap(), None);
+        assert_eq!(
+            baak.undecided_reviews("p", &["concept:stale".into()], baak_core::time::now())
+                .await
+                .unwrap(),
+            ["concept:stale"]
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn review_queue_rotation_resumes_and_reaches_old_items() {
+        let root = dir("review-rotation");
+        // The optional URL must point to an empty disposable database.
+        let url = std::env::var("BAAK_TEST_REVIEW_DB_URL")
+            .unwrap_or_else(|_| format!("sqlite://{}", root.join("baak.db").display()));
+        let store = baak_store::open(&url, Default::default()).await.unwrap();
+        for project in ["a", "b"] {
+            store
+                .create_project(project, root.to_str(), &Default::default())
+                .await
+                .unwrap();
+        }
+        let baak = Baak::new(store);
+        for project in ["a", "b"] {
+            baak.write(project, &WriteMeta::default(), false, |graph, ctx| {
+                for i in 0..40 {
+                    let mut node = review_node(&format!("concept:group-{i:02}"), ctx);
+                    node.tags.push("task-focus".into());
+                    node.cycle.status = baak_core::Status::Suspect;
+                    let dependency = (i + 1) % 40;
+                    node.cycle
+                        .divergences
+                        .push(format!("dependency: concept:group-{dependency:02}"));
+                    graph.nodes.push(node);
+                }
+                graph.nodes.push(review_node("concept:old-unused", ctx));
+                Ok(())
+            })
+            .await
+            .unwrap();
+        }
+        let now = baak_core::time::now();
+        let context = crate::ReviewQueueContext {
+            task: Some("focus".into()),
+            ..Default::default()
+        };
+        let first = baak.next_review_batch("a", &context, now, 3).await.unwrap();
+        assert_eq!(first.len(), 3);
+        let revision = baak.graph("a").await.unwrap().1;
+        drop(baak);
+        // A new connection starts from the persisted cursor instead of the start of the cycle.
+        let baak = Baak::new(baak_store::open(&url, Default::default()).await.unwrap());
+        assert_eq!(baak.graph("a").await.unwrap().1, revision);
+        let other = baak.next_review_batch("b", &context, now, 3).await.unwrap();
+        assert_eq!(
+            other.iter().map(|p| &p.id).collect::<Vec<_>>(),
+            first.iter().map(|p| &p.id).collect::<Vec<_>>()
+        );
+        let mut seen: std::collections::HashSet<_> = first.into_iter().map(|p| p.id).collect();
+        for batch in 0..13 {
+            baak.write("a", &WriteMeta::default(), false, |graph, ctx| {
+                let mut new = review_node(&format!("concept:new-{batch}"), ctx);
+                new.tags.push("task-focus".into());
+                new.cycle.status = baak_core::Status::Suspect;
+                graph.nodes.push(new);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            for item in baak.next_review_batch("a", &context, now, 3).await.unwrap() {
+                assert!(
+                    !item.id.starts_with("concept:new-"),
+                    "new arrival jumped ahead of the round"
+                );
+                assert!(seen.insert(item.id.clone()), "duplicate: {}", item.id);
+            }
+        }
+        assert_eq!(seen.len(), 41);
+        assert!(seen.contains("concept:old-unused"));
+        let other = Baak::new(baak_store::open(&url, Default::default()).await.unwrap());
+        let (left, right) = tokio::join!(
+            baak.next_review_batch("a", &context, now, 3),
+            other.next_review_batch("a", &context, now, 3),
+        );
+        let left = left.unwrap();
+        let right = right.unwrap();
+        assert_eq!(left.len() + right.len(), 6);
+        assert!(
+            left.iter()
+                .all(|item| !right.iter().any(|other| item.id == other.id))
+        );
+        let mut next_round: std::collections::HashSet<_> =
+            left.into_iter().chain(right).map(|item| item.id).collect();
+        for _ in 0..16 {
+            for item in baak.next_review_batch("a", &context, now, 3).await.unwrap() {
+                assert!(next_round.insert(item.id.clone()), "duplicate: {}", item.id);
+            }
+        }
+        assert_eq!(next_round.len(), 54);
+        assert!((0..13).all(|i| next_round.contains(&format!("concept:new-{i}"))));
+        drop((baak, other));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     /// agentes/retomada#aviso-de-sessao#aviso: the Work item with the latest activity, its Change in progress, the

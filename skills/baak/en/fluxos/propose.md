@@ -1,5 +1,7 @@
 # baak:propose — create a Change in TOON + Canvas
 
+For relevant alerts, follow investigation and resumption in [evidence.md](../evidence.md), including without hooks.
+
 This flow only plans. Do not edit code or specs and do not start the implementation in the same answer, even if the
 request says "implement" or "fix": that does not apply here. Implementing is `baak:apply`, in a new request.
 
@@ -18,6 +20,7 @@ request says "implement" or "fix": that does not apply here. Implementing is `ba
 4. Write the contract (`change.toon`, or the same object in JSON) with every field: `id`, `titulo`, `motivacao`,
    `objetivo`, `escopo`, `naoObjetivos`, `design`, `decisoes`, `deltas` and `tarefas`. The keys stay in Portuguese; the
    content is written in the language of the project.
+   Before writing, read `escrita.md` from the baak skill.
    - deltas: `{id, capacidade, operacao: adicionar|modificar|remover|renomear, requisito, nome?, novoNome?, motivo?,
      conteudo: {enunciado with SHALL/MUST/DEVE, cenarios: [{id, nome, passos: ["WHEN ...", "THEN ..."]}], nos, fontes,
      depende}}`. `modificar` carries the complete requirement; a current scenario that leaves goes in

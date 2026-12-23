@@ -1,5 +1,7 @@
 # baak:verify — comprovar, cenário a cenário
 
+Para alertas pertinentes, siga a investigação e retomada em [evidence.md](../evidence.md), inclusive sem hooks.
+
 Este fluxo comprova; não corrige código nem edita o contrato. Se o pedido não disser qual Change verificar e houver
 mais de uma candidata, pergunte qual.
 

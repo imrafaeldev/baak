@@ -12,9 +12,21 @@ pub fn tools() -> Vec<Value> {
         tool("baak_projects", "Projects and session default. linkedOnly returns names/revisions for default and allowed context peers.", json!({"linkedOnly":{"type":"boolean"}}), &[]),
         tool(
             "baak_context",
-            "Active facts and edges, quarantine alerts, gaps. Give query, files (checks hashes), task or group. task also returns work (the Work item: linked Changes, next step and blockers of the featured one, knowledge to review, latest sessions, viewer url), summarized before the nodes when the budget is short (truncated.work). Reuse etag via ifNoneMatch. delta on both calls uses prior zero-based array indexes. also reads authorized projects by query/group only. adaptive uses ratings. selection (1 to 5 node ids) returns instead the question package of the viewer: objects, recorded path, sources with state, revision, gaps, prompt and link; pass question, and since (consultedAt of an earlier package) to mark what changed.",
+            "Active facts and edges, quarantine alerts, gaps. Give query, files (checks hashes), task or group. task also returns work (the Work item: linked Changes, next step and blockers of the featured one, knowledge to review, latest sessions, viewer url), summarized before the nodes when the budget is short (truncated.work). Reuse etag via ifNoneMatch. delta on both calls uses prior zero-based array indexes. also reads authorized projects by query/group only. adaptive uses ratings. selection (1 to 5 node ids) returns instead the question package of the viewer: objects, recorded path, sources with state, revision, gaps, prompt and link; pass question, and since (consultedAt of an earlier package) to mark what changed. Local attention alerts include review evidence and revision. For more investigations, pass the same selectors to baak_review_queue. Acquire explicitly with baak_review_acquire.",
             json!({"query":{"type":"string"},"task":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"budget":{"type":"integer","minimum":500,"maximum":20000},"group":{"type":"string","description":"domain/tag or group from health"},"also":{"type":"array","items":{"type":"string"},"maxItems":3},"delta":{"type":"boolean"},"adaptive":{"type":"boolean"},"ifNoneMatch":{"type":"string"},"selection":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":5},"question":{"type":"string"},"since":{"type":"string"}}),
             &[],
+        ),
+        tool(
+            "baak_review_queue",
+            "Preview the project review queue with causes, sources, dependencies and revisions. Reuse the same filters with nextCursor. This tool does not acquire or renew reservations.",
+            merge(json!({"query":{"type":"string"},"files":{"type":"array","items":{"type":"string"}},"task":{"type":"string"},"group":{"type":"string"},"windowDays":{"type":"integer","minimum":0,"maximum":365}}), page_props()),
+            &[],
+        ),
+        tool(
+            "baak_review_acquire",
+            "Acquire an investigation for the id and revision returned by baak_context or baak_review_queue. Pass session or use BAAK_SESSION. If acquired is false, read the current queue before retrying.",
+            json!({"id":{"type":"string"},"revision":{"type":"integer","minimum":0},"session":{"type":"string"}}),
+            &["id", "revision"],
         ),
         tool(
             "baak_search",
@@ -116,6 +128,23 @@ pub async fn call(server: &Server, p: &str, name: &str, args: &Value) -> Option<
                         if_none_match: arg(args, "ifNoneMatch")?,
                     };
                     baak.read_context_with(p, &query, &files, task.as_deref(), arg(args, "budget")?.unwrap_or(3000), &options).await?
+                }
+                "baak_review_queue" => {
+                    let query = arg::<String>(args, "query")?.unwrap_or_default();
+                    let files = arg::<Vec<String>>(args, "files")?.unwrap_or_default();
+                    let group = arg::<String>(args, "group")?;
+                    let queue = baak_engine::ReviewQueueContext {
+                        task: arg(args, "task")?,
+                        window_days: arg::<u32>(args, "windowDays")?.unwrap_or(7).min(365),
+                        ..Default::default()
+                    };
+                    baak.read_review_queue(p, &queue, &query, &files, group.as_deref(), &ReadOptions::from_args(args)?).await?
+                }
+                "baak_review_acquire" => {
+                    let session = arg::<String>(args, "session")?.or_else(|| server.env.session.clone())
+                        .ok_or_else(|| BaakError::invalid("pass session or set BAAK_SESSION").at("session"))?;
+                    let lease = baak.acquire_review(p, &required::<String>(args, "id")?, required(args, "revision")?, &session).await?;
+                    json!({"acquired": lease.is_some(), "lease": lease})
                 }
                 // grafo-conhecimento/consultas#consulta-salva: the same Baak::run_query as GET /queries/{id}/run and `baak query run`
                 "baak_search" if args.get("saved").is_some_and(|v| !v.is_null()) => {
@@ -239,5 +268,164 @@ fn strip_nulls(v: Value) -> Value {
     match v {
         Value::Object(o) => Value::Object(o.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k, strip_nulls(v))).collect()),
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+    use baak_core::{Status, ops::NewNode, sources};
+    use baak_engine::{Baak, WriteMeta};
+
+    #[tokio::test]
+    #[ignore = "requires the baak-store/turso feature for the SQLite fixture"]
+    async fn review_consulta() {
+        let server = review_server().await;
+        for selector in [
+            json!({"task": "triage"}),
+            json!({"group": "network"}),
+            json!({"query": "Router"}),
+            json!({"files": ["private/review.rs"]}),
+        ] {
+            let mut args = selector.as_object().unwrap().clone();
+            args.insert("budget".into(), json!(500));
+            let context = server.call("baak_context", &json!(args)).await.unwrap();
+            assert!(context.to_string().len() <= 2000);
+            assert_eq!(context["reviewQueue"], "baak_review_queue");
+            assert_eq!(context["nodes"], json!([]));
+            assert_eq!(context["relations"], json!([]));
+            assert!(!context.to_string().contains("assertion under review"));
+            let first = &context["attention"][0];
+            assert!(first["cause"].is_string(), "{context}");
+            assert_eq!(first["evidence"][0]["path"], "private/review.rs");
+            assert!(first["revision"].is_i64());
+            assert!(
+                first["nextAction"]
+                    .as_str()
+                    .unwrap()
+                    .contains("baak_review_acquire")
+            );
+            assert_eq!(first["dependencies"], json!(["module:upstream"]));
+        }
+
+        let context = server
+            .call("baak_context", &json!({"group": "network", "budget": 500}))
+            .await
+            .unwrap();
+        assert!(context["truncated"]["attention"].as_u64().unwrap() > 0);
+        let mut args = json!({"group": "network", "limit": 1});
+        let mut ids = std::collections::HashSet::new();
+        loop {
+            let page = server.call("baak_review_queue", &args).await.unwrap();
+            assert!(ids.insert(page["items"][0]["id"].as_str().unwrap().to_owned()));
+            assert_eq!(page["total"], 8);
+            let Some(cursor) = page.get("nextCursor") else {
+                break;
+            };
+            args["cursor"] = cursor.clone();
+        }
+        assert_eq!(ids.len(), 8);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the baak-store/turso feature for the SQLite fixture"]
+    async fn review_cache() {
+        let server = review_server().await;
+        let args = json!({"group": "network", "delta": true});
+        let before = server.call("baak_context", &args).await.unwrap();
+        let mut conditional = args.clone();
+        conditional["ifNoneMatch"] = before["etag"].clone();
+        assert_eq!(
+            server.call("baak_context", &conditional).await.unwrap(),
+            json!({"unchanged":true,"etag":before["etag"]})
+        );
+        let queue = server.call("baak_review_queue", &args).await.unwrap();
+        let first = &queue["items"][0];
+        let acquire = json!({"id":first["id"], "revision":first["revision"]});
+        let leased = server.call("baak_review_acquire", &acquire).await.unwrap();
+        assert_eq!(leased["acquired"], true);
+        assert_eq!(leased["lease"]["session"], "fixture-session");
+        let rotation = server.baak.store().review_rotation("p").await.unwrap();
+        assert_eq!(server.call("baak_review_queue", &args).await.unwrap(), queue);
+        assert_eq!(
+            server.call("baak_context", &conditional).await.unwrap(),
+            json!({"unchanged":true,"etag":before["etag"]})
+        );
+        assert_eq!(
+            server.baak.store().review_rotation("p").await.unwrap(),
+            rotation
+        );
+        assert_eq!(
+            server.call("baak_review_acquire", &acquire).await.unwrap()["acquired"],
+            false
+        );
+        let mut other = acquire.clone();
+        other["session"] = json!("other-agent");
+        assert_eq!(
+            server.call("baak_review_acquire", &other).await.unwrap()["acquired"],
+            false
+        );
+
+        let delta_args =
+            json!({"group":"network","delta":true,"budget":500,"ifNoneMatch":before["etag"]});
+        let delta = server.call("baak_context", &delta_args).await.unwrap();
+        assert_eq!(delta["deltaFrom"], before["etag"]);
+        assert_eq!(delta["attention"][0], 0);
+
+        let lease: baak_store::ReviewLease = serde_json::from_value(leased["lease"].clone()).unwrap();
+        assert!(server.baak.store().release_review(&lease).await.unwrap());
+        assert_eq!(
+            server.call("baak_review_acquire", &other).await.unwrap()["acquired"],
+            true
+        );
+    }
+
+    async fn review_server() -> Server {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store);
+        baak.create_project("p", None, None).await.unwrap();
+        let meta = WriteMeta {
+            by: Some("fixture".into()),
+            ..Default::default()
+        };
+        for i in 0..8 {
+            baak.add_node(
+                "p",
+                NewNode {
+                    kind: "module".into(),
+                    title: format!("Router {i}"),
+                    summary: "assertion under review".into(),
+                    sources: vec![sources::parse_short("conversation:fixture").unwrap()],
+                    tags: vec!["network".into(), "task-triage".into()],
+                    ..Default::default()
+                },
+                &meta,
+            )
+            .await
+            .unwrap();
+        }
+        baak.write("p", &meta, false, |g, _| {
+            for n in &mut g.nodes {
+                n.sources = vec![sources::parse_short("code:workspace:private/review.rs").unwrap()];
+                n.cycle.status = Status::Suspect;
+                n.cycle
+                    .divergences
+                    .push("dependency: module:upstream".into());
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+        Server::with_env(
+            baak,
+            std::env::current_dir().unwrap(),
+            crate::Env {
+                project: Some("p".into()),
+                session: Some("fixture-session".into()),
+                ..Default::default()
+            },
+        )
     }
 }

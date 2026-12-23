@@ -12,6 +12,7 @@ pub struct LibsqlBackend {
     conn: Mutex<libsql::Connection>,
     name: &'static str,
     replica: bool,
+    primary: Option<Mutex<libsql::Connection>>,
 }
 
 fn err(e: libsql::Error) -> StoreError {
@@ -55,7 +56,7 @@ impl LibsqlBackend {
         let remote = ["libsql://", "https://", "http://", "turso://"]
             .iter()
             .any(|p| url.starts_with(p));
-        let (db, name, replica) = if remote {
+        let (db, name, primary) = if remote {
             let (base, url_token) = split_token(url);
             let base = base.replacen("turso://", "libsql://", 1);
             let token = url_token
@@ -70,11 +71,17 @@ impl LibsqlBackend {
                         std::fs::create_dir_all(parent)
                             .map_err(|e| StoreError::Backend(e.to_string()))?;
                     }
+                    let primary = libsql::Builder::new_remote(base.clone(), token.clone())
+                        .build()
+                        .await
+                        .map_err(err)?
+                        .connect()
+                        .map_err(err)?;
                     let db = libsql::Builder::new_remote_replica(path, base, token)
                         .build()
                         .await
                         .map_err(err)?;
-                    (db, "turso-replica", true)
+                    (db, "turso-replica", Some(Mutex::new(primary)))
                 }
                 None => (
                     libsql::Builder::new_remote(base, token)
@@ -82,7 +89,7 @@ impl LibsqlBackend {
                         .await
                         .map_err(err)?,
                     "turso",
-                    false,
+                    None,
                 ),
             }
         } else {
@@ -109,9 +116,10 @@ impl LibsqlBackend {
                     .await
                     .map_err(err)?,
                 "sqlite",
-                false,
+                None,
             )
         };
+        let replica = primary.is_some();
         if replica {
             db.sync().await.map_err(err)?;
         }
@@ -127,6 +135,7 @@ impl LibsqlBackend {
             conn: Mutex::new(conn),
             name,
             replica,
+            primary,
         })
     }
 }
@@ -170,6 +179,14 @@ impl Backend for LibsqlBackend {
     async fn query(&self, s: Stmt) -> Result<Vec<Row>> {
         let conn = self.conn.lock().await;
         run_query(&conn, s).await
+    }
+
+    async fn query_primary(&self, s: Stmt) -> Result<Vec<Row>> {
+        if let Some(primary) = &self.primary {
+            let conn = primary.lock().await;
+            return run_query(&conn, s).await;
+        }
+        self.query(s).await
     }
 
     async fn execute(&self, s: Stmt) -> Result<u64> {

@@ -20,9 +20,7 @@ use baak_core::time::{self, Timestamp};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
-use crate::changes::{
-    Tx, err, pending_dependencies, require_approval, require_revision, task_of, with,
-};
+use crate::changes::{Tx, err, pending_dependencies, require_revision, task_of, with};
 use crate::harness::adapters::{Adapters, Scope};
 use crate::harness::capabilities::{self, Capabilities, RoleEntry};
 use crate::harness::config::Escalation;
@@ -328,10 +326,21 @@ fn change_situation(c: &Value) -> Option<String> {
     let state = s(&c["estado"], "estado");
     if state != "em-implementacao" {
         return Some(baak_core::lf!(
-            "a Change está '{state}': inicie a implementação (baak_change_start, que aprova a revisão) antes de delegar", "the Change is '{state}': start the implementation (baak_change_start, which approves the revision) before delegating"
+            "a Change está '{state}': inicie a implementação (baak_change_start) antes de delegar", "the Change is '{state}': start the implementation (baak_change_start) before delegating"
         ));
     }
-    require_approval(c).err().map(|e| e.message)
+    None
+}
+
+#[cfg(test)]
+mod approval_tests {
+    use super::*;
+
+    #[test]
+    fn delegation_requires_started_change_not_approval() {
+        assert!(change_situation(&json!({"estado":{"estado":"proposta"}})).is_some());
+        assert!(change_situation(&json!({"estado":{"estado":"em-implementacao"}})).is_none());
+    }
 }
 
 struct Calculation {

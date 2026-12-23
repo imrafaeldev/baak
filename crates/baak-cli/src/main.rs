@@ -162,7 +162,7 @@ async fn run() -> Result<()> {
         options.auth_token = options.auth_token.or(saved.token);
         saved.url
     } else {
-        cli.database_url.unwrap_or(default_url)
+        cli.database_url.clone().unwrap_or(default_url)
     };
     // hooks never break the agent session: a missing database yields the neutral output
     let neutral = cli.command.neutral_output();
@@ -187,6 +187,7 @@ async fn run() -> Result<()> {
         baak: Baak::new(store.clone()).with_env(),
         store,
         project: cli.project.clone(),
+        database_url: cli.database_url.clone(),
     };
     commands::run(&ctx, cli.command).await
 }

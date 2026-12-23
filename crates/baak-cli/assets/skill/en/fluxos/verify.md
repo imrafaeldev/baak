@@ -1,5 +1,7 @@
 # baak:verify — prove it, scenario by scenario
 
+For relevant alerts, follow investigation and resumption in [evidence.md](../evidence.md), including without hooks.
+
 This flow proves; it does not fix code or edit the contract. If the request does not say which Change to verify and
 there is more than one candidate, ask which.
 

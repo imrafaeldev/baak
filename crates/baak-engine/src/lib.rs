@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use baak_core::lifecycle::effective_status;
 use baak_core::ops::{self, Ctx, NewEdge, NewNode, NodePatch};
@@ -15,6 +16,7 @@ use baak_core::{
 use baak_store::{SourceRef, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 mod about;
 mod briefing;
@@ -69,6 +71,7 @@ pub use search::{
 pub type Result<T, E = BaakError> = std::result::Result<T, E>;
 
 const MAX_ATTEMPTS: usize = 3;
+static REVIEW_REJECTIONS: AtomicU64 = AtomicU64::new(0);
 /// Operations one batch accepts (`baak_record`).
 pub const MAX_OPERATIONS: usize = 100;
 
@@ -117,6 +120,137 @@ impl WriteMeta {
             session: self.session.clone(),
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewSubmission {
+    lease: baak_store::ReviewLease,
+    justification: String,
+    #[serde(flatten)]
+    decision: ReviewDecision,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
+enum ReviewDecision {
+    Unchanged {
+        evidence: Vec<ops::ReviewEvidence>,
+    },
+    Changed {
+        evidence: Vec<ops::ReviewEvidence>,
+        correction: Option<ops::ReviewCorrection>,
+    },
+    Invalid {
+        evidence: Vec<ops::ReviewEvidence>,
+        impact: Option<String>,
+    },
+    Blocked {
+        attempts: Vec<String>,
+        #[serde(rename = "retryWhen")]
+        retry_when: String,
+    },
+}
+
+fn review_fingerprint(value: &Value) -> String {
+    format!("{:x}", Sha256::digest(value.to_string().as_bytes()))
+}
+
+fn assess_review(
+    graph: &mut Graph,
+    review: &ReviewSubmission,
+    items: &BTreeSet<&str>,
+    ctx: &Ctx,
+    preview: bool,
+) -> Result<Value> {
+    let lease = &review.lease;
+    let id = lease.item.as_str();
+    let cycle = graph
+        .node(id)
+        .map(|n| &n.cycle)
+        .or_else(|| graph.edge(id).map(|e| &e.cycle));
+    if cycle.is_none_or(|cycle| cycle.status == Status::Obsolete) {
+        return Err(BaakError::conflict("review item is no longer eligible").at("lease"));
+    }
+    let justification = review.justification.trim();
+    if justification.is_empty() {
+        return Err(BaakError::invalid("explain the review decision").at("justification"));
+    }
+    let (result, evidence, correction, impact) = match &review.decision {
+        ReviewDecision::Unchanged { evidence } => (ReviewResult::Unchanged, evidence, None, None),
+        ReviewDecision::Changed {
+            evidence,
+            correction,
+        } => (ReviewResult::Changed, evidence, correction.as_ref(), None),
+        ReviewDecision::Invalid { evidence, impact } => {
+            (ReviewResult::Invalid, evidence, None, impact.as_deref())
+        }
+        ReviewDecision::Blocked {
+            attempts,
+            retry_when,
+        } => {
+            if attempts.is_empty()
+                || attempts.iter().any(|s| s.trim().is_empty())
+                || retry_when.trim().is_empty()
+            {
+                return Err(BaakError::invalid(
+                    "record what was attempted and when to resume the review",
+                ));
+            }
+            let outcome = json!({"result": "blocked", "justification": justification, "attempts": attempts, "retryWhen": retry_when});
+            baak_core::secrets::require_confirmation(&outcome, false, "blocked review")?;
+            return Ok(outcome);
+        }
+    };
+    if evidence.is_empty() {
+        return Err(BaakError::invalid(
+            "the decision needs versioned evidence and a semantic comparison",
+        )
+        .at("evidence"));
+    }
+    let checked = evidence
+        .iter()
+        .enumerate()
+        .map(|(i, proof)| {
+            ops::review_evidence(proof, ctx).map_err(|err| err.within(&format!("evidence[{i}]")))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let sources = checked
+        .iter()
+        .map(|proof| proof.source.clone())
+        .collect::<Vec<_>>();
+    let outcome = ops::apply_review(graph, id, result, justification, &sources, correction, ctx)?;
+    let mut record = json!({"result": result, "justification": justification, "evidence": checked,
+        "correction": correction, "outcome": outcome});
+    if result == ReviewResult::Invalid {
+        if graph
+            .edges
+            .iter()
+            .any(|edge| (edge.from == id || edge.to == id) && items.contains(edge.id.as_str()))
+        {
+            return Err(BaakError::invalid(
+                "an incident relation has its own decision in this batch",
+            )
+            .at("lease"));
+        }
+        let mut affected = outcome.propagated.clone();
+        let mut obsolete = outcome.obsoleted_edges.clone();
+        affected.sort();
+        obsolete.sort();
+        let token = review_fingerprint(
+            &json!({"lease": lease, "affected": affected, "obsolete": obsolete}),
+        );
+        let impact_preview = json!({"token": token, "suspect": affected, "obsolete": obsolete});
+        if !preview && impact != Some(token.as_str()) {
+            return Err(BaakError::new(
+                "REVIEW_IMPACT_REQUIRED",
+                "preview the invalidation and submit the displayed impact token",
+            )
+            .at("impact"));
+        }
+        record["impact"] = impact_preview;
+    }
+    Ok(record)
 }
 
 /// One operation of an atomic batch (`baak_record`).
@@ -191,6 +325,10 @@ pub struct BatchErrors {
     pub errors: Vec<BaakError>,
 }
 
+fn none_yet(count: &u32) -> bool {
+    *count == 0
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingItem {
@@ -210,6 +348,13 @@ pub struct PendingItem {
     pub next_review_at: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub divergences: Vec<String>,
+    /// The last `blocked` decision, while nothing else was decided since: who, when, why and
+    /// when to resume.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<Value>,
+    /// Reviews decided in the last 90 days: the item came back after each of them.
+    #[serde(skip_serializing_if = "none_yet")]
+    pub recurrences: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -250,6 +395,16 @@ pub struct PendingOptions {
     pub domains: Vec<String>,
     /// Agents that wrote the item (creator, last updater, history).
     pub by: Vec<String>,
+}
+
+/// Context soft-prioritizes a project-wide review queue. It never filters out its backlog.
+#[derive(Debug, Clone, Default)]
+pub struct ReviewQueueContext {
+    pub task: Option<String>,
+    pub repo: Option<String>,
+    /// Directory of the session within the project, when narrower than the root.
+    pub directory: Option<std::path::PathBuf>,
+    pub window_days: u32,
 }
 
 /// Filters of [`Baak::neighbors_with`].
@@ -777,6 +932,190 @@ impl Baak {
         .await
     }
 
+    /// Resolves reserved investigations against one snapshot. A preview only stages changes
+    /// in memory. Rejected submissions are audited separately from the graph transaction.
+    pub async fn submit_reviews(
+        &self,
+        project: &str,
+        decisions: &Value,
+        preview: bool,
+        meta: &WriteMeta,
+    ) -> Result<Value> {
+        let identity = json!({"decisions": decisions, "by": meta.by, "session": meta.session, "task": meta.task});
+        let fingerprint = review_fingerprint(&identity);
+        if !preview {
+            if let Some(receipt) = self
+                .store
+                .review_batch_receipt(project, &fingerprint)
+                .await
+                .map_err(store_error)?
+            {
+                return Ok(receipt);
+            }
+        }
+        let result = self
+            .stage_reviews(project, decisions, &identity, &fingerprint, preview, meta)
+            .await;
+        if let Err(err) = &result {
+            if !preview {
+                if let Some(receipt) = self
+                    .store
+                    .review_batch_receipt(project, &fingerprint)
+                    .await
+                    .map_err(store_error)?
+                {
+                    return Ok(receipt);
+                }
+                // Do not persist rejected input, including a digest of any secret it carried.
+                let now = time::now();
+                let attempt = review_fingerprint(&json!([
+                    time::format(now),
+                    std::process::id(),
+                    REVIEW_REJECTIONS.fetch_add(1, Ordering::Relaxed)
+                ]));
+                let entry = JournalEntry {
+                    at: now,
+                    operation: "review_rejected".into(),
+                    id: attempt.clone(),
+                    nature: "review_batch".into(),
+                    by: None,
+                    session: None,
+                    task: None,
+                    extra: BTreeMap::from([("code".into(), json!(err.code))]),
+                };
+                self.store
+                    .record_review_rejection(project, &entry)
+                    .await
+                    .map_err(store_error)?;
+                return Err(err.clone().with("attempt", attempt));
+            }
+        }
+        result
+    }
+
+    async fn stage_reviews(
+        &self,
+        project: &str,
+        decisions: &Value,
+        identity: &Value,
+        fingerprint: &str,
+        preview: bool,
+        meta: &WriteMeta,
+    ) -> Result<Value> {
+        let raw = decisions
+            .as_array()
+            .filter(|v| (1..=MAX_OPERATIONS).contains(&v.len()))
+            .ok_or_else(|| BaakError::invalid("pass between 1 and 100 decisions").at("decisions"))?;
+        let session = meta
+            .session
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| {
+                BaakError::invalid("a review requires the reservation session").at("session")
+            })?;
+        let by = meta
+            .by
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| BaakError::invalid("a review requires an author").at("by"))?;
+        baak_core::secrets::require_confirmation(identity, meta.secret_confirmed, "review batch")?;
+        let reviews = raw
+            .iter()
+            .enumerate()
+            .map(|(i, raw)| {
+                serde_json::from_value::<ReviewSubmission>(raw.clone()).map_err(|_| {
+                    BaakError::invalid("invalid review decision fields").at(format!("decisions[{i}]"))
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let expected = reviews[0].lease.revision;
+        let mut items = BTreeSet::new();
+        for review in &reviews {
+            let lease = &review.lease;
+            if lease.project != project
+                || lease.session != session
+                || lease.revision != expected
+                || !items.insert(lease.item.as_str())
+            {
+                return Err(BaakError::invalid(
+                    "review requires distinct reservations from this project, session and revision",
+                )
+                .at("decisions"));
+            }
+        }
+        let (before, revision) = self.graph(project).await?;
+        if revision != expected {
+            return Err(BaakError::conflict(
+                "read the current graph before acquiring a new review reservation",
+            ));
+        }
+        let schema = self.schema(project).await?;
+        let root = self.root(project).await?;
+        let mut graph = before.clone();
+        let ctx = Ctx {
+            schema: &schema,
+            root: &root,
+            now: time::now(),
+            actor: meta.actor(),
+            secret_confirmed: meta.secret_confirmed,
+        };
+        let mut outcomes = Vec::with_capacity(reviews.len());
+        for (i, review) in reviews.iter().enumerate() {
+            let id = &review.lease.item;
+            let out = assess_review(&mut graph, review, &items, &ctx, preview)
+                .map_err(|err| err.within(&format!("decisions[{i}]")))?;
+            outcomes
+                .push(json!({"id": id, "generation": review.lease.generation, "decision": out}));
+        }
+        let changes = ChangeSet::between(&before, &graph);
+        let receipt = json!({"batch": fingerprint, "by": by, "session": session, "reviewedRevision": revision,
+            "revision": revision + i64::from(!changes.is_empty() && !preview), "at": time::format(ctx.now),
+            "preview": preview, "decisions": outcomes});
+        if preview {
+            return Ok(receipt);
+        }
+        let mut journal = journal_for(&before, &changes, meta, ctx.now);
+        journal.extend(reviews.iter().zip(outcomes).map(|(review, outcome)| {
+            JournalEntry {
+                at: ctx.now,
+                operation: if matches!(review.decision, ReviewDecision::Blocked { .. }) {
+                    "review_blocked"
+                } else {
+                    "revalidate"
+                }
+                .into(),
+                id: review.lease.item.clone(),
+                nature: if before.node(&review.lease.item).is_some() {
+                    "node"
+                } else {
+                    "edge"
+                }
+                .into(),
+                by: meta.by.clone(),
+                session: meta.session.clone(),
+                task: meta.task.clone(),
+                extra: BTreeMap::from([
+                    ("batch".into(), json!(fingerprint)),
+                    ("reviewedRevision".into(), json!(revision)),
+                    ("review".into(), outcome),
+                ]),
+            }
+        }));
+        let leases = reviews
+            .into_iter()
+            .map(|review| review.lease)
+            .collect::<Vec<_>>();
+        self.store
+            .commit_review_batch(&leases, fingerprint, &receipt, &changes, &journal)
+            .await
+            .map_err(|err| match err {
+                StoreError::ReviewLeaseLost { .. } => BaakError::conflict(
+                    "the graph or a reservation changed before the review could commit",
+                ),
+                other => store_error(other),
+            })
+    }
+
     /// Atomic batch: validates every operation and writes all or nothing. On failure the error
     /// lists every problem with its path (`operations[3].sources[0]`). A node created here may not
     /// end the batch without a relation unless its operation says why (`isolatedAllowed`).
@@ -1129,6 +1468,69 @@ impl Baak {
     ) -> Result<Vec<PendingItem>> {
         let (g, _) = self.evidence_graph(project).await?;
         let now = time::now();
+        let mut out = Self::pending_items(&g, options, now);
+        self.populate_pending_usage(project, &mut out).await;
+        self.populate_pending_decisions(project, &mut out, now).await?;
+        // suspect first, then the most overdue, the lowest level, the most used, the id
+        out.sort_by(|(a, oa), (b, ob)| {
+            (a.status != Status::Suspect)
+                .cmp(&(b.status != Status::Suspect))
+                .then(ob.cmp(oa))
+                .then(a.level.cmp(&b.level))
+                .then(b.uses_30d.cmp(&a.uses_30d))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(out.into_iter().map(|(item, _)| item).collect())
+    }
+
+    async fn populate_pending_decisions(
+        &self,
+        project: &str,
+        out: &mut [(PendingItem, i64)],
+        now: Timestamp,
+    ) -> Result<()> {
+        let entries = self
+            .store
+            .journal_range(project, Some(now - chrono::Duration::days(90)), None)
+            .await
+            .map_err(store_error)?;
+        // chronological: a later decision replaces an earlier block
+        let mut decisions: HashMap<&str, (Option<Value>, u32)> = HashMap::new();
+        for entry in &entries {
+            let Some(review) = entry.extra.get("review").map(|r| &r["decision"]) else {
+                continue;
+            };
+            let seen = decisions.entry(entry.id.as_str()).or_default();
+            if entry.operation == "review_blocked" {
+                let mut blocked = review.clone();
+                blocked["by"] = json!(entry.by);
+                blocked["at"] = json!(time::format(entry.at));
+                seen.0 = Some(blocked);
+            } else {
+                *seen = (None, seen.1 + 1);
+            }
+        }
+        for (item, _) in out {
+            if let Some((blocked, recurrences)) = decisions.get(item.id.as_str()) {
+                item.blocked = blocked.clone();
+                item.recurrences = *recurrences;
+            }
+        }
+        Ok(())
+    }
+
+    async fn populate_pending_usage(&self, project: &str, out: &mut [(PendingItem, i64)]) {
+        let uses = self.usage_counts(project, 30).await.unwrap_or_default();
+        for (item, _) in out {
+            item.uses_30d = uses.get(&item.id).copied().unwrap_or(0);
+        }
+    }
+
+    fn pending_items(
+        g: &baak_core::Graph,
+        options: &PendingOptions,
+        now: Timestamp,
+    ) -> Vec<(PendingItem, i64)> {
         let horizon = now + chrono::Duration::days(i64::from(options.window_days));
         let nodes: HashMap<&str, &Node> = g.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
         let tags: Vec<String> = options
@@ -1176,6 +1578,8 @@ impl Baak {
                     overdue_days: (overdue as f64 / 8640.0).round() / 10.0,
                     uses_30d: 0,
                     next_review_at: time::format(c.next_review_at),
+                    blocked: None,
+                    recurrences: 0,
                     divergences: c.divergences.clone(),
                 },
                 overdue,
@@ -1232,20 +1636,7 @@ impl Baak {
                 authors,
             );
         }
-        let uses = self.usage_counts(project, 30).await.unwrap_or_default();
-        for (item, _) in &mut out {
-            item.uses_30d = uses.get(&item.id).copied().unwrap_or(0);
-        }
-        // suspect first, then the most overdue, the lowest level, the most used, the id
-        out.sort_by(|(a, oa), (b, ob)| {
-            (a.status != Status::Suspect)
-                .cmp(&(b.status != Status::Suspect))
-                .then(ob.cmp(oa))
-                .then(a.level.cmp(&b.level))
-                .then(b.uses_30d.cmp(&a.uses_30d))
-                .then_with(|| a.id.cmp(&b.id))
-        });
-        Ok(out.into_iter().map(|(item, _)| item).collect())
+        out
     }
 
     pub async fn stats(&self, project: &str) -> Result<Stats> {
@@ -1308,6 +1699,42 @@ impl Baak {
         self.warm_vectors(project).await
     }
 
+    /// Acquires an investigation for the exact project snapshot shown to the agent.
+    pub async fn acquire_review(
+        &self,
+        project: &str,
+        id: &str,
+        revision: i64,
+        session: &str,
+    ) -> Result<Option<baak_store::ReviewLease>> {
+        if session.trim().is_empty() {
+            return Err(
+                BaakError::invalid("a session is required to acquire a review").at("session"),
+            );
+        }
+        let (graph, current) = self.graph(project).await?;
+        if revision != current {
+            return Err(
+                BaakError::conflict("the project changed since this investigation was read")
+                    .hint("read the current context or review queue"),
+            );
+        }
+        let eligible = graph
+            .node(id)
+            .is_some_and(|n| n.cycle.status != Status::Obsolete)
+            || graph
+                .edges
+                .iter()
+                .any(|e| e.id == id && e.cycle.status != Status::Obsolete);
+        if !eligible {
+            return Err(BaakError::not_found(format!("no reviewable item: {id}")).at("id"));
+        }
+        self.store
+            .acquire_review(project, id, revision, session, 15 * 60 * 1000)
+            .await
+            .map_err(store_error)
+    }
+
     /// Briefing to start a task: relevant nodes, their relations and what needs attention.
     pub async fn context(
         &self,
@@ -1330,7 +1757,7 @@ impl Baak {
         task: Option<&str>,
         budget_tokens: usize,
     ) -> Result<Value> {
-        self.briefing_for(
+        self.investigation_context(
             project,
             query,
             files,

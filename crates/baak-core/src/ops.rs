@@ -931,12 +931,220 @@ pub struct RevalidateOutcome {
     pub withdrawn: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewEvidence {
+    pub source: Source,
+    pub version: String,
+    pub locator: String,
+    pub observation: String,
+    pub comparison: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewCorrection {
+    pub title: Option<String>,
+    pub summary: Option<String>,
+    pub details: Option<String>,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckedReviewEvidence<'a> {
+    pub source: Source,
+    version: &'a str,
+    locator: &'a str,
+    observation: &'a str,
+    comparison: &'a str,
+    local_version_verified: bool,
+}
+
+pub fn review_evidence<'a>(
+    evidence: &'a ReviewEvidence,
+    ctx: &Ctx,
+) -> Result<CheckedReviewEvidence<'a>> {
+    let ReviewEvidence {
+        source,
+        version,
+        locator,
+        observation,
+        comparison,
+    } = evidence;
+    if [version, locator, observation, comparison]
+        .iter()
+        .any(|v| v.trim().is_empty())
+        || text::key(observation) == text::key(comparison)
+        || text::key(version) == text::key(observation)
+    {
+        return Err(BaakError::invalid(
+            "provide the source version, passage, observation, and comparison to the recorded claim",
+        ));
+    }
+    let mut checked = sources::normalize(ctx.root, source, ctx.now).map_err(|_| {
+        BaakError::new(
+            "SOURCE_UNVERIFIABLE",
+            "the evidence source could not be verified",
+        )
+    })?;
+    if source.is_local() {
+        // An agent can reproduce the whole-file digest with `sha256sum`; the digest of a
+        // line range is computed over normalized text that only the baak can produce.
+        let whole = sources::file_hash(&sources::resolve(ctx.root, source), None)
+            .ok()
+            .flatten();
+        let inspected = version.trim().trim_start_matches("sha256:");
+        if ![checked.hash.as_deref(), whole.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|hash| hash.trim_start_matches("sha256:") == inspected)
+        {
+            return Err(BaakError::new(
+                "SOURCE_VERSION_CHANGED",
+                "the evidence no longer matches the inspected source version",
+            )
+            .hint("read the file again; 'version' is 'sha256:' followed by its sha256sum"));
+        }
+    } else {
+        // External content is attributable and reproducible by a reader with access.
+        // Never turn an agent-supplied digest or commit into a locally verified source hash.
+        checked.hash = None;
+        checked.commit = None;
+    }
+    Ok(CheckedReviewEvidence {
+        source: checked,
+        version,
+        locator,
+        observation,
+        comparison,
+        local_version_verified: source.is_local(),
+    })
+}
+
+pub fn apply_review(
+    graph: &mut Graph,
+    id: &str,
+    result: ReviewResult,
+    justification: &str,
+    evidence: &[Source],
+    correction: Option<&ReviewCorrection>,
+    ctx: &Ctx,
+) -> Result<RevalidateOutcome> {
+    let Some(correction) = correction else {
+        return revalidate_with_sources(
+            graph,
+            id,
+            result,
+            Some(justification),
+            Some(evidence),
+            ctx,
+        );
+    };
+    let changed =
+        || BaakError::invalid("correction must change the recorded statement").at("correction");
+    if result != ReviewResult::Changed {
+        return Err(
+            BaakError::invalid("only a changed review can correct a statement").at("correction"),
+        );
+    }
+    if let Some(node) = graph.node(id) {
+        let differs = correction
+            .title
+            .as_deref()
+            .is_some_and(|v| v.trim() != node.title)
+            || correction
+                .summary
+                .as_deref()
+                .is_some_and(|v| v.trim() != node.summary)
+            || correction.details.as_deref().is_some_and(|v| {
+                Some(v.trim()).filter(|s| !s.is_empty()) != node.details.as_deref()
+            });
+        if correction.description.is_some() || !differs {
+            return Err(changed());
+        }
+        let out = update_node(
+            graph,
+            id,
+            NodePatch {
+                title: correction.title.clone(),
+                summary: correction.summary.clone(),
+                details: correction.details.clone(),
+                note: Some(justification.into()),
+                ..NodePatch::default()
+            },
+            ctx,
+        )?;
+        let node = graph.node_mut(id).expect("updated node");
+        node.sources = sources::merge(&node.sources, evidence);
+        return Ok(RevalidateOutcome {
+            nature: Some(Nature::Node),
+            propagated: out.propagated,
+            warnings: out.warnings,
+            ..Default::default()
+        });
+    }
+    let edge = graph
+        .edge_mut(id)
+        .ok_or_else(|| BaakError::not_found("review item not found"))?;
+    let description = correction
+        .description
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty() && *v != edge.description);
+    if correction.title.is_some() || correction.summary.is_some() || correction.details.is_some() {
+        return Err(changed());
+    }
+    edge.description = description.ok_or_else(changed)?.into();
+    revalidate_with_sources(graph, id, result, Some(justification), Some(evidence), ctx)
+}
+
 /// Revalidates a node or edge, refreshes source hashes and propagates the outcome.
 pub fn revalidate(
     graph: &mut Graph,
     id: &str,
     result: ReviewResult,
     note: Option<&str>,
+    ctx: &Ctx,
+) -> Result<RevalidateOutcome> {
+    revalidate_with_sources(graph, id, result, note, None, ctx)
+}
+
+/// Applies one lifecycle decision with evidence already normalized for this review.
+/// The sources after a review backed by evidence. A local source that no longer exists is
+/// retired (the journal keeps it): kept, the next source check would suspect the item again,
+/// however many times it were investigated. An invalidated claim keeps everything it cited.
+fn settled_sources(
+    ctx: &Ctx,
+    recorded: &[Source],
+    evidence: &[Source],
+    result: ReviewResult,
+) -> Vec<Source> {
+    if result == ReviewResult::Invalid {
+        return sources::merge(recorded, evidence);
+    }
+    let current: Vec<Source> = recorded
+        .iter()
+        .filter_map(|source| {
+            let mut located = source.clone();
+            match sources::verify(ctx.root, source) {
+                sources::SourceState::Removed => return None,
+                sources::SourceState::Moved(lines) => located.lines = Some(lines),
+                sources::SourceState::Changed => {}
+                _ => return Some(located),
+            }
+            Some(sources::normalize(ctx.root, &located, ctx.now).unwrap_or(located))
+        })
+        .collect();
+    sources::merge(&current, evidence)
+}
+
+fn revalidate_with_sources(
+    graph: &mut Graph,
+    id: &str,
+    result: ReviewResult,
+    note: Option<&str>,
+    evidence: Option<&[Source]>,
     ctx: &Ctx,
 ) -> Result<RevalidateOutcome> {
     let nature = graph
@@ -966,7 +1174,9 @@ pub fn revalidate(
     match nature {
         Nature::Node => {
             let node = graph.node_mut(id).expect("exists");
-            if result != ReviewResult::Invalid {
+            if let Some(evidence) = evidence {
+                node.sources = settled_sources(ctx, &node.sources, evidence, result);
+            } else if result != ReviewResult::Invalid {
                 node.sources = refresh(&node.sources)?;
             }
             lifecycle::revalidate(
@@ -981,7 +1191,9 @@ pub fn revalidate(
         }
         Nature::Edge => {
             let edge = graph.edge_mut(id).expect("exists");
-            if result != ReviewResult::Invalid {
+            if let Some(evidence) = evidence {
+                edge.sources = settled_sources(ctx, &edge.sources, evidence, result);
+            } else if result != ReviewResult::Invalid {
                 edge.sources = refresh(&edge.sources)?;
             }
             lifecycle::revalidate(

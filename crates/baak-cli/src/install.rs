@@ -41,6 +41,7 @@ const SKILL_FILES: &[(&str, &str)] = skill_files!["";
     "changes.md",
     "evidence.md",
     "visual-review.md",
+    "escrita.md",
     "fluxos/apply.md",
     "fluxos/archive.md",
     "fluxos/config.md",
@@ -61,6 +62,7 @@ const SKILL_FILES_EN: &[(&str, &str)] = skill_files!["en/";
     "changes.md",
     "evidence.md",
     "visual-review.md",
+    "escrita.md",
     "fluxos/apply.md",
     "fluxos/archive.md",
     "fluxos/config.md",
@@ -502,6 +504,7 @@ impl Ctx<'_> {
             "claude" => Some(self.dirs.home.join(".claude/skills/baak")),
             "codex" => Some(self.dirs.home.join(".codex/skills/baak")),
             "cursor" => Some(self.dirs.home.join(".cursor/skills/baak")),
+            "opencode" => Some(self.dirs.xdg_config.join("opencode/skills/baak")),
             _ => None,
         }
     }
@@ -1011,6 +1014,26 @@ mod setup_tests {
             assert!(config.contains("BAAK_LANG = \"en-US\""));
         } else if std::env::var_os("BAAK_LANG").is_none() {
             assert!(config.contains("BAAK_LANG = \"en-US\""));
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn investigation_skill_installs_and_updates_for_all_hosts_without_hooks() {
+        let root = std::env::temp_dir().join(format!("baak-install-investigation-{}", std::process::id()));
+        let options = Options {
+            targets: TARGETS.iter().map(|s| s.to_string()).collect(), project_dir: None, project: None,
+            database_url: None, force: false, dry_run: false,
+            binary: PathBuf::from("/tmp/baak"), dirs: Some(Dirs::under(&root)), hooks_off: true,
+        };
+        let mut context = Ctx::new(&options);
+        for target in TARGETS {
+            context.install_skill(target).unwrap();
+            let dir = context.skill_dir(target).unwrap();
+            assert!(std::fs::read_to_string(dir.join("evidence.md")).unwrap().contains("baak_review_acquire"));
+            std::fs::write(dir.join("evidence.md"), "old").unwrap();
+            context.install_skill(target).unwrap();
+            assert!(std::fs::read_to_string(dir.join("evidence.md")).unwrap().contains("baak_review_acquire"));
         }
         std::fs::remove_dir_all(root).unwrap();
     }

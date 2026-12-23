@@ -2,7 +2,7 @@
 
 Create a canvas when the answer gains from visual structure: a system's composition, message order, cause and effect, states, a conditional decision, before/after, comparison, evolution, code that backs a claim. For long questions ("from the concept to the edge cases") use a **deep collection** (`canvas_deep` tracks it).
 
-Plan before the DSL: the reader's question and a one-sentence answer that already teaches; the decisive relation (part/whole, transformation, contrast, cause, condition, time, dependency) picks the visual pattern, not variety; measured values (comparison, trend, share, correlation, distribution) go in a `visual` chart with `unidade` and checked numbers; a concrete example from the sources or marked as illustration.
+Plan before the DSL: the reader's question and a one-sentence answer that already teaches; the decisive relation (part/whole, transformation, contrast, cause, condition, time, dependency) picks the visual pattern, not variety; measured values (comparison, trend, share, correlation, distribution) go in a `visual` chart with `unidade` and checked numbers; a concrete example from the sources or marked as illustration. Before writing the canvas texts, read [escrita.md](escrita.md).
 
 - Only the DSL of [`canvas.md`](canvas.md). Never HTML, CSS, JS, free SVG or coordinates: the layout belongs to the baak.
 - `nos` links the canvas to the graph nodes it explains; `fontes` uses the same notation as node sources.

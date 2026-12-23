@@ -1,7 +1,9 @@
 //! Use cases beyond the basic graph writes: documents (canvases, specs, Changes), merge and
 //! retype, synonyms, journal summaries, session audit, health, maintenance and tasks.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
+use std::path::Path;
 
 use baak_core::lifecycle::{self, effective_status};
 use baak_core::merge::{self, MergeOutcome};
@@ -17,12 +19,218 @@ use baak_store::StoreError;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::{Baak, MAX_ATTEMPTS, Result, WriteMeta, journal_for, store_error};
+use crate::{
+    Baak, MAX_ATTEMPTS, PendingItem, PendingOptions, Result, ReviewQueueContext, WriteMeta,
+    journal_for, store_error,
+};
 
 pub const CANVAS_KIND: &str = "legacy/canvas";
 pub const SPEC_KIND: &str = "legacy/specs";
 pub const CHANGE_KIND: &str = "legacy/changes";
 const ID_MAP: (&str, &str) = ("legacy", "id-map");
+
+impl Baak {
+    /// Delivers a page and advances the project's rotation. A round snapshots the pending IDs
+    /// so repeated arrivals cannot indefinitely postpone items already waiting for their turn.
+    /// Delivery is separate from revalidation and from the acquisition of an investigation.
+    pub async fn next_review_batch(
+        &self,
+        project: &str,
+        context: &ReviewQueueContext,
+        now: Timestamp,
+        limit: usize,
+    ) -> Result<Vec<PendingItem>> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let root = self.root(project).await?;
+        for _ in 0..MAX_ATTEMPTS {
+            let (graph, revision) = self.evidence_graph(project).await?;
+            let (generation, remaining) = self
+                .store
+                .review_rotation(project)
+                .await
+                .map_err(store_error)?;
+            let mut candidates = Self::pending_items(
+                &graph,
+                &PendingOptions {
+                    window_days: context.window_days,
+                    ..Default::default()
+                },
+                now,
+            );
+            let wanted: HashSet<&str> = remaining.iter().map(String::as_str).collect();
+            if candidates
+                .iter()
+                .any(|(p, _)| wanted.contains(p.id.as_str()))
+            {
+                candidates.retain(|(p, _)| wanted.contains(p.id.as_str()));
+            }
+            if candidates.is_empty() && remaining.is_empty() {
+                return Ok(Vec::new());
+            }
+            let order = review_order(&graph, &candidates, &root, context);
+            let (page, rest) = order.split_at(limit.min(order.len()));
+            let remaining: Vec<_> = rest.iter().map(|&i| candidates[i].0.id.clone()).collect();
+            if self
+                .store
+                .advance_review_rotation(project, generation, revision, &remaining)
+                .await
+                .map_err(store_error)?
+            {
+                let mut page: Vec<_> = page.iter().map(|&i| candidates[i].clone()).collect();
+                self.populate_pending_usage(project, &mut page).await;
+                return Ok(page.into_iter().map(|(item, _)| item).collect());
+            }
+        }
+        Err(BaakError::conflict("review queue changed concurrently").hint("retry the review batch"))
+    }
+}
+
+fn review_order(
+    graph: &Graph,
+    candidates: &[(PendingItem, i64)],
+    root: &Path,
+    context: &ReviewQueueContext,
+) -> Vec<usize> {
+    let mut neighbours: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut cycles = HashMap::new();
+    let mut frontier = BinaryHeap::new();
+    let mut distance = HashMap::new();
+    let task = context.task.as_deref().and_then(text::task_tag);
+    let directory = context.directory.as_ref().map(|dir| root.join(dir));
+    let mut add = |id, cycle, srcs: &[baak_core::Source], task_item| {
+        cycles.insert(id, cycle);
+        let local = |s: &&baak_core::Source| s.is_local();
+        let score = if task_item {
+            Some(0usize)
+        } else if directory.as_ref().is_some_and(|dir| {
+            srcs.iter()
+                .filter(local)
+                .any(|s| sources::resolve(root, s).starts_with(dir))
+        }) {
+            Some(1)
+        } else if context.repo.as_ref().is_some_and(|repo| {
+            srcs.iter().filter(local).any(|s| {
+                s.repo.as_ref() == Some(repo)
+                    || s.path
+                        .as_ref()
+                        .is_some_and(|p| Path::new(p).starts_with(repo))
+            })
+        }) {
+            Some(2)
+        } else {
+            None
+        };
+        if let Some(score) = score {
+            distance.insert(id, score);
+            frontier.push(Reverse((score, id)));
+        }
+    };
+    for node in graph
+        .nodes
+        .iter()
+        .filter(|n| n.cycle.status != Status::Obsolete)
+    {
+        add(
+            node.id.as_str(),
+            &node.cycle,
+            &node.sources,
+            task.as_ref().is_some_and(|t| node.tags.contains(t)),
+        );
+    }
+    for edge in graph
+        .edges
+        .iter()
+        .filter(|e| e.cycle.status != Status::Obsolete)
+    {
+        let id = edge.id.as_str();
+        add(id, &edge.cycle, &edge.sources, false);
+        for endpoint in [&edge.from, &edge.to] {
+            neighbours.entry(endpoint.as_str()).or_default().push(id);
+            neighbours.entry(id).or_default().push(endpoint);
+        }
+    }
+
+    let mut origins = HashMap::<&str, Vec<&str>>::new();
+    let mut affected = HashMap::<&str, usize>::new();
+    for (&id, &cycle) in &cycles {
+        let mut causes = lifecycle::suspicion_origins(cycle);
+        causes.extend(
+            cycle
+                .divergences
+                .iter()
+                .filter_map(|d| d.strip_prefix(lifecycle::DEPENDENCY_PREFIX)),
+        );
+        causes.sort_unstable();
+        causes.dedup();
+        for &origin in &causes {
+            *affected.entry(origin).or_default() += 1;
+            neighbours.entry(id).or_default().push(origin);
+            neighbours.entry(origin).or_default().push(id);
+        }
+        origins.insert(id, causes);
+    }
+    while let Some(Reverse((score, id))) = frontier.pop() {
+        if distance.get(id) != Some(&score) {
+            continue;
+        }
+        for &other in neighbours.get(id).into_iter().flatten() {
+            let next = score + 2;
+            if distance.get(other).is_none_or(|&d| next < d) {
+                distance.insert(other, next);
+                frontier.push(Reverse((next, other)));
+            }
+        }
+    }
+    let score = |i: usize| {
+        let (item, overdue) = &candidates[i];
+        let id = item.id.as_str();
+        let cycle = cycles[id];
+        let cause = match item.status {
+            Status::Suspect if !lifecycle::own_divergences(cycle).is_empty() => 0,
+            Status::Suspect => 1,
+            Status::Expired => 2,
+            _ => 3,
+        };
+        (
+            distance.get(id).copied().unwrap_or(usize::MAX),
+            cause,
+            Reverse(affected.get(id).copied().unwrap_or(0)),
+            Reverse(*overdue),
+            cycle.created_at,
+            id,
+        )
+    };
+    let mut ranked: Vec<_> = (0..candidates.len()).collect();
+    ranked.sort_unstable_by_key(|&i| score(i));
+    let index: HashMap<_, _> = ranked
+        .iter()
+        .map(|&i| (candidates[i].0.id.as_str(), i))
+        .collect();
+    let mut seen = HashSet::new();
+    let mut ordered = Vec::with_capacity(ranked.len());
+    // Post-order visits the causes before their dependents. Mark on entry to break cycles
+    // at the same ranked item every time, without recursion on large graphs.
+    for i in ranked {
+        let mut stack = vec![(i, false)];
+        while let Some((current, exiting)) = stack.pop() {
+            if exiting {
+                ordered.push(current);
+            } else if seen.insert(current) {
+                stack.push((current, true));
+                let id = candidates[current].0.id.as_str();
+                let mut deps: Vec<_> = origins[id]
+                    .iter()
+                    .filter_map(|o| index.get(o).copied())
+                    .collect();
+                deps.sort_unstable_by_key(|&i| Reverse(score(i)));
+                stack.extend(deps.into_iter().map(|i| (i, false)));
+            }
+        }
+    }
+    ordered
+}
 
 pub fn canvas_path(id: &str) -> String {
     format!("canvas/{id}.json")
@@ -818,6 +1026,73 @@ impl Baak {
         }))
     }
 
+    /// Where the autonomous review of a project stands. The backlog is counted from the same
+    /// queue `pending` returns, so the totals match it, nodes and relations apart. Alerts
+    /// withdrawn because their origin was confirmed are counted apart from decisions.
+    pub async fn review_summary(&self, project: &str) -> Result<Value> {
+        let pending = self.pending(project).await?;
+        let backlog = |nature: baak_core::Nature| {
+            let of = |keep: &dyn Fn(&PendingItem) -> bool| {
+                pending
+                    .iter()
+                    .filter(|i| i.nature == nature && keep(i))
+                    .count()
+            };
+            json!({
+                "expired": of(&|i| i.status == Status::Expired),
+                "suspect": of(&|i| i.status == Status::Suspect),
+                "blocked": of(&|i| i.blocked.is_some()),
+                "recurring": of(&|i| i.recurrences > 0),
+                "oldestOverdueDays": pending.iter().filter(|i| i.nature == nature)
+                    .map(|i| i.overdue_days).fold(0.0_f64, f64::max),
+            })
+        };
+        let entries = self
+            .store
+            .journal_range(
+                project,
+                Some(time::now() - chrono::Duration::days(30)),
+                None,
+            )
+            .await
+            .map_err(store_error)?;
+        let mut decisions: BTreeMap<&str, usize> = ["unchanged", "changed", "invalid", "blocked"]
+            .map(|k| (k, 0))
+            .into();
+        let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut withdrawn = 0;
+        for entry in &entries {
+            let Some(review) = entry.extra.get("review").map(|r| &r["decision"]) else {
+                continue;
+            };
+            if let Some(count) = review["result"].as_str().and_then(|r| decisions.get_mut(r)) {
+                *count += 1;
+            }
+            *by.entry(entry.by.as_deref().unwrap_or(baak_core::UNKNOWN_AUTHOR))
+                .or_default() += 1;
+            withdrawn += review["outcome"]["withdrawn"]
+                .as_array()
+                .map_or(0, Vec::len);
+        }
+        let last_run = entries
+            .iter()
+            .rev()
+            .find(|e| e.operation == "review_run")
+            .map(|e| {
+                let mut run: serde_json::Map<String, Value> = e.extra.clone().into_iter().collect();
+                run.insert("at".into(), json!(time::format(e.at)));
+                Value::Object(run)
+            });
+        Ok(json!({
+            "nodes": backlog(baak_core::Nature::Node),
+            "edges": backlog(baak_core::Nature::Edge),
+            "decisions30d": decisions,
+            "byResponsible": by,
+            "withdrawnAlerts30d": withdrawn,
+            "lastRun": last_run,
+        }))
+    }
+
     /// Authorship, review backlog, never-reviewed items, obsolete candidates, hubs and usage (most
     /// used items, nodes unread for 90 days, frequent search gaps).
     pub async fn health(&self, project: &str) -> Result<Value> {
@@ -903,6 +1178,7 @@ impl Baak {
         if let (Some(r), Value::Object(u)) = (report.as_object_mut(), usage) {
             r.extend(u);
         }
+        report["autonomousReview"] = self.review_summary(project).await?;
         Ok(report)
     }
 

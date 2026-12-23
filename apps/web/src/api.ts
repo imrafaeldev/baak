@@ -328,6 +328,27 @@ export interface PendingItem {
   status: Status;
   nextReviewAt: string;
   divergences?: string[];
+  overdueDays?: number;
+  /** Última decisão `blocked`, enquanto nada mais for decidido. */
+  blocked?: { by?: string; at: string; justification: string; retryWhen: string };
+  /** Revisões decididas nos últimos 90 dias: o item voltou depois de cada uma. */
+  recurrences?: number;
+}
+
+export interface ReviewBacklog {
+  expired: number;
+  suspect: number;
+  blocked: number;
+  recurring: number;
+}
+
+export interface ReviewSummary {
+  nodes: ReviewBacklog;
+  edges: ReviewBacklog;
+  decisions30d: { unchanged: number; changed: number; invalid: number; blocked: number };
+  byResponsible: Record<string, number>;
+  withdrawnAlerts30d: number;
+  lastRun: null | { at: string; outcome: string; decided: number; blocked: number; remaining: number; costUsd: number; nextAttemptAt: string | null };
 }
 
 export interface JournalEntry {
@@ -1887,6 +1908,7 @@ export const api = {
   searchReport: (project: string, q: string, limit = 20, f: SearchFilters = {}, signal?: AbortSignal) =>
     json<SearchReport>(`${p(project)}/search`, { ...searchQuery(q, limit, { mode: "auto", ...f }), facets: true }, undefined, signal),
   pending: (project: string) => json<PendingItem[]>(`${p(project)}/pending`),
+  reviewSummary: (project: string) => json<ReviewSummary>(`${p(project)}/review-summary`),
   /** `objeto`: só os eventos de um nó (e das relações diretas), relação, Change ou requisito (`capacidade#requisito`). */
   journal: (project: string, opts: { limit?: number; since?: string; until?: string; objeto?: string } = {}) => json<JournalEntry[]>(`${p(project)}/journal`, opts),
   documents: (project: string, kind?: string) => json<DocumentMeta[]>(`${p(project)}/documents`, { kind }),

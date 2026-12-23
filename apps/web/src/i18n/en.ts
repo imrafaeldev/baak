@@ -142,6 +142,24 @@ export function applyEnglishScreens(T: Catalog, statusLabels: Record<string, str
     notInQueue: (id: string) => `${id} is no longer in this view's queue: it was already reviewed, left the filter, or does not exist.`,
     reviewed: (title: string, status: string) => `${title} was reviewed and left the queue: it is now ${status}.`,
     reviewedHint: "The row stays in place until you leave the screen, so you keep your position in the queue.",
+    autonomous: "Autonomous review",
+    backlog: (kind: "node" | "edge", suspect: number, expired: number, blocked: number) =>
+      `${kind === "node" ? "Nodes" : "Relations"}: ${suspect} suspect, ${expired} expired, ${blocked} blocked`,
+    decisions: (unchanged: number, changed: number, invalid: number, blocked: number) =>
+      `Decisions in 30 days: ${unchanged} confirmed, ${changed} corrected, ${invalid} invalidated, ${blocked} blocked`,
+    withdrawn: (n: number) => `Alerts withdrawn without a new review: ${n}`,
+    responsible: (list: string) => `By reviewer: ${list}`,
+    lastRun: (ago: string, decided: number, blocked: number, remaining: number) =>
+      `Last round ${ago}: ${decided} decided, ${blocked} blocked, ${remaining} left`,
+    outcome: { reviewed: "complete", incomplete: "incomplete", failed: "failed", offline: "project unreachable", "no-executor": "no executor" } as Record<string, string>,
+    cost: (usd: string) => `cost US$ ${usd}`,
+    nextAttempt: (ago: string) => `next attempt ${ago}`,
+    noRun: "No periodic round in the last 30 days. Turn it on with `baak review configure`.",
+    overdue: (days: number) => `${days} ${days === 1 ? "day" : "days"} overdue`,
+    recurrences: (n: number) => `came back ${n} ${n === 1 ? "time" : "times"}`,
+    blockedBy: (by: string, ago: string, why: string) => `Blocked by ${by} ${ago}: ${why}`,
+    retryWhen: (when: string) => `Resume when: ${when}`,
+    history: "See history",
   });
   Object.assign(T.changeNext, {
     title: "Next step",
@@ -420,6 +438,8 @@ function englishGraph(T: Catalog): void {
     cut: (total: number, limit: number) =>
       `${fmt(total)} nodes match the filters; showing the ${fmt(limit)} with the highest degree. Refine with filters or search to see the rest.`,
     cutShort: (total: number, limit: number) => `Showing ${fmt(limit)} of ${fmt(total)} nodes, by highest degree.`,
+    showAllNodes: "Show all nodes anyway",
+    dismissCut: "Dismiss node limit notice",
     densest: "Showing the most connected region.",
     seeAll: "Show all",
     sideLabel: "Exploration and filters",

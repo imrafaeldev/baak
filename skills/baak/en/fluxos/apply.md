@@ -1,5 +1,7 @@
 # baak:apply — implement the Change (you are the orchestrator)
 
+For relevant alerts, follow investigation and resumption in [evidence.md](../evidence.md), including without hooks.
+
 Implementing does not depend on approval: do not ask "do you approve revision N?" and do not call `baak_change_approve`
 (approval is only a record, made whenever the person wants).
 

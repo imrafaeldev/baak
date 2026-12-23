@@ -1,5 +1,7 @@
 # baak:archive — conclude the Change and consolidate it into the specs
 
+For relevant alerts, follow investigation and resumption in [evidence.md](../evidence.md), including without hooks.
+
 Say which Change and which revision you will conclude. If the request does not say and more than one is in
 implementation, ask.
 

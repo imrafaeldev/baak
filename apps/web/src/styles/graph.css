@@ -578,6 +578,48 @@ input.switch:focus-visible {
 .aviso-corte {
   padding: 6px 10px 0;
 }
+.aviso-limite-conteudo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.aviso-limite-texto {
+  flex: 1;
+  min-width: 0;
+}
+.aviso-limite-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.aviso-limite-acoes .link,
+.aviso-limite-fechar {
+  min-height: 32px;
+}
+.aviso-limite-fechar {
+  min-width: 32px;
+  width: 32px;
+  padding: 4px;
+}
+.aviso-limite-movel {
+  flex-wrap: wrap;
+}
+.aviso-limite-movel .aviso-limite-texto {
+  flex-basis: 100%;
+}
+.aviso-limite-movel .aviso-limite-acoes {
+  width: 100%;
+  justify-content: flex-end;
+}
+.aviso-limite-movel .aviso-limite-acoes button {
+  min-height: 44px;
+}
+.aviso-limite-movel .aviso-limite-fechar {
+  min-width: 44px;
+  width: 44px;
+}
 /* barra de contexto da investigação (GRA-03) */
 .barra-contexto {
   display: flex;

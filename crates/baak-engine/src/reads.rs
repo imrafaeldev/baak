@@ -91,7 +91,7 @@ impl Baak {
                 .await;
         }
         let briefing = self
-            .briefing_for(project, query, files, task, budget_tokens, options)
+            .investigation_context(project, query, files, task, budget_tokens, options)
             .await?;
         // Alerts and cache hits are not evidence delivered to the caller.
         let mut ids = ids_in(&briefing["nodes"]);

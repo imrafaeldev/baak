@@ -1620,6 +1620,25 @@ section.warn {
 .fila-acoes button {
   min-height: 40px;
 }
+.fila-acoes a {
+  align-self: center;
+  margin-right: auto;
+  padding: 10px 4px;
+}
+.revisao-resumo {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-p);
+  font-size: 13px;
+}
+.revisao-resumo h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.revisao-resumo p {
+  margin: 2px 0;
+}
 .fila-revisado {
   margin: 0 6px 8px;
   padding: 8px 10px;

@@ -1,5 +1,7 @@
 # baak:explore — investigar e discutir, sem implementar
 
+Para alertas pertinentes, siga a investigação e retomada em [evidence.md](../evidence.md), inclusive sem hooks.
+
 Neste fluxo você **não edita código, não cria nem revisa Changes e não altera specs**. É leitura e conversa; a única escrita permitida está no passo 6.
 
 1. `baak_context` com `query` = a ideia em poucas palavras (e `files`, se souber).

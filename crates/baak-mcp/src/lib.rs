@@ -21,7 +21,11 @@ pub const PROTOCOL_VERSION: &str = "2025-06-18";
 pub const PROTOCOL_VERSIONS: [&str; 3] = [PROTOCOL_VERSION, "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "baak é o grafo de conhecimento deste workspace. Antes de explorar código, use baak_context \
-(e baak_search/baak_neighbors para aprofundar); confirme na fonte o que vier em 'attention' (vencido ou suspeito). \
+(e baak_search/baak_neighbors para aprofundar). O que vier em 'attention' (vencido ou suspeito) e tiver relação \
+com o pedido é seu para resolver antes de responder, sem pedir confirmação à pessoa: reserve com \
+baak_review_acquire, confronte a afirmação com as fontes (código, testes, documentos, histórico do Git) e grave o \
+desfecho em baak_revalidate 'decisions' (unchanged, changed ou invalid com evidência; blocked com as tentativas e \
+quando retomar, se não der para decidir). baak_update_node e baak_record não encerram um alerta. \
 Ao terminar, registre o que aprendeu com baak_record (um lote atômico) ou com baak_add_node e baak_link; se a sessão \
 não deixou nada que valha registro, chame baak_nothing_to_record. Para explicar algo visualmente, crie um canvas \
 com canvas_create (DSL JSON, nunca HTML) ligado aos nós do grafo em 'nodes'; corrija os erros pelo 'code', \
@@ -30,7 +34,11 @@ canvas_open devolve a URL do canvas no visualizador local. Há vários projetos 
 'project', vale o do diretório da sessão; passe 'project' em qualquer ferramenta para ler ou gravar em outro.";
 
 const INSTRUCTIONS_EN: &str = "Baak is this workspace's knowledge graph. Before exploring code, call baak_context \
-(and baak_search or baak_neighbors for details), and verify expired or suspect attention items against their sources. \
+(and baak_search or baak_neighbors for details). Expired or suspect 'attention' items related to the request are \
+yours to settle before answering, without asking the person to confirm: reserve each with baak_review_acquire, \
+compare the claim with its sources (code, tests, documents, Git history) and record the outcome in baak_revalidate \
+'decisions' (unchanged, changed or invalid with evidence; blocked with your attempts and when to resume if you \
+cannot decide). baak_update_node and baak_record do not settle an alert. \
 At the end, record what you learned with baak_record, or baak_add_node and baak_link. If nothing merits recording, \
 call baak_nothing_to_record. For visual explanations create a canvas linked to graph nodes using canvas_create \
 with the JSON DSL, not HTML. Correct errors using code, path, and hint. Update a canvas with its current revision \
@@ -78,6 +86,20 @@ pub struct Server {
     cwd: PathBuf,
     env: Env,
     hub: std::sync::Arc<resources::Hub>,
+    reviews: std::sync::Mutex<Reviews>,
+}
+
+/// Alerts this server process (one per agent session) delivered or saw acquired, by project.
+/// It is what closes the review loop in hosts without hooks.
+struct Reviews {
+    since: baak_core::time::Timestamp,
+    projects: std::collections::BTreeMap<String, Delivered>,
+}
+
+#[derive(Default, Clone)]
+struct Delivered {
+    ids: std::collections::BTreeSet<String>,
+    leases: std::collections::BTreeMap<String, baak_store::ReviewLease>,
 }
 
 pub(crate) fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -298,6 +320,10 @@ impl Server {
             cwd,
             env,
             hub: resources::Hub::new(),
+            reviews: std::sync::Mutex::new(Reviews {
+                since: baak_core::time::now(),
+                projects: Default::default(),
+            }),
         }
     }
 
@@ -378,7 +404,64 @@ impl Server {
         };
         match r {
             Ok(v) if v.get("errors").is_some() => Err(v),
+            Ok(mut v) => {
+                self.follow_reviews(&project, name, &mut v).await;
+                Ok(v)
+            }
             other => to_value(other),
+        }
+    }
+
+    /// Notes the alerts a read delivered and the leases acquired; when the agent records or
+    /// declares nothing to record, adds to the reply what is still undecided. The reply to
+    /// `baak_nothing_to_record` ends the session, so it also releases its unfinished leases.
+    async fn follow_reviews(&self, project: &str, name: &str, reply: &mut Value) {
+        match name {
+            "baak_context" | "baak_review_acquire" => {
+                let ids = reply["attention"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|alert| alert["id"].as_str());
+                let lease: Option<baak_store::ReviewLease> =
+                    serde_json::from_value(reply["lease"].clone()).ok();
+                let mut reviews = self.reviews.lock().expect("reviews");
+                let seen = reviews.projects.entry(project.into()).or_default();
+                seen.ids.extend(ids.map(str::to_owned));
+                if let Some(lease) = lease {
+                    seen.ids.insert(lease.item.clone());
+                    seen.leases.insert(lease.item.clone(), lease);
+                }
+            }
+            "baak_record" | "baak_nothing_to_record" => {
+                let (since, seen) = {
+                    let reviews = self.reviews.lock().expect("reviews");
+                    let seen = reviews.projects.get(project).cloned();
+                    (reviews.since, seen.unwrap_or_default())
+                };
+                if seen.ids.is_empty() || !reply.is_object() {
+                    return;
+                }
+                let ids: Vec<String> = seen.ids.into_iter().collect();
+                let Ok(pending) = self.baak.undecided_reviews(project, &ids, since).await else {
+                    return;
+                };
+                if pending.is_empty() {
+                    return;
+                }
+                if name == "baak_nothing_to_record" {
+                    for lease in pending.iter().filter_map(|id| seen.leases.get(id)) {
+                        // best effort: an unreleased lease expires on its own
+                        let _ = self.baak.store().release_review(lease).await;
+                    }
+                }
+                reply["pendingReviews"] = json!({
+                    "total": pending.len(),
+                    "ids": pending.iter().take(10).collect::<Vec<_>>(),
+                    "nextAction": "Before finishing, settle these without asking the person: baak_review_acquire, compare with the sources, then baak_revalidate 'decisions' ('blocked' if you cannot decide).",
+                });
+            }
+            _ => {}
         }
     }
 

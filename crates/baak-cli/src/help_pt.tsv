@@ -357,3 +357,29 @@ Node to simulate	Nó a simular
 remove or change	remove ou change
 Changed fields, for a change (repeatable or comma separated)	Campos alterados, numa alteração (repetível ou separado por vírgulas)
 Also builds the proposal draft and validates it, still without writing	Também monta o rascunho da proposta e o valida, ainda sem gravar
+Agent that investigates	Agente que investiga
+Allows investigations again	Volta a permitir investigações
+Hours between rounds	Horas entre as rodadas
+Installs the timer that runs `baak review run` (systemd, user units)	Instala o timer que executa `baak review run` (systemd, unidades do usuário)
+Investigates one round of every registered project	Investiga uma rodada de cada projeto registrado
+Items per batch	Itens por lote
+Lists what would be investigated, without calling the executor or reserving items	Lista o que seria investigado, sem chamar o executor nem reservar itens
+Longest time one batch may take, in seconds	Tempo máximo de um lote, em segundos
+Model passed to the executor	Modelo informado ao executor
+Only these projects (repeatable or comma separated)	Só estes projetos (repetível ou separado por vírgula)
+Periodic review of expired and suspect knowledge by an agent, without a session	Revisão periódica do conhecimento vencido e suspeito por um agente, sem sessão
+Program and arguments of the custom executor, as a JSON array; `{prompt}` is replaced	Programa e argumentos do executor próprio, em um array JSON; `{prompt}` é substituído
+Projects investigated at the same time	Projetos investigados ao mesmo tempo
+Projects left out (repeatable or comma separated; replaces the list)	Projetos deixados de fora (repetível ou separado por vírgula; substitui a lista)
+Removes the timer	Remove o timer
+Sets the executor and the limits; only the options given change	Define o executor e os limites; só muda o que for informado
+Shows the settings and the last round of each project	Mostra a configuração e a última rodada de cada projeto
+Shows the unit files without writing or activating them	Mostra os arquivos de unidade sem gravar nem ativar
+Spending limit of one batch, in US dollars	Limite de gasto de um lote, em dólares
+Spending limit of one day, in US dollars	Limite de gasto de um dia, em dólares
+Stops new investigations until `resume`	Interrompe novas investigações até o `resume`
+Turns the review off	Desliga a revisão
+Turns the review on. It sends project content to the executor's model provider	Liga a revisão. Ela envia conteúdo do projeto ao provedor do modelo do executor
+Writes the unit files without calling systemctl	Grava os arquivos de unidade sem chamar o systemctl
+Accounts for every item of the backlog recorded when its recovery started	Presta contas de cada item do passivo anotado quando a recuperação começou
+Recovers the backlog: keeps taking batches until each project has nothing left to try or the day's budget is spent	Recupera o passivo: segue pegando lotes até cada projeto não ter mais o que tentar ou o orçamento do dia acabar

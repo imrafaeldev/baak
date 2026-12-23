@@ -1,5 +1,7 @@
 # baak:config — models and efforts per harness
 
+For relevant alerts, follow investigation and resumption in [evidence.md](../evidence.md), including without hooks.
+
 1. Call `baak_config_open` (CLI: `baak config open`). It starts (or reuses) the local panel on 127.0.0.1 and tries to
    open the browser.
 2. Show the user the returned URL. If `opened` is false, tell them they need to open it by hand. If the call fails,

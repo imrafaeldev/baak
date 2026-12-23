@@ -1,5 +1,7 @@
 # baak:archive — concluir a Change e consolidar nas specs
 
+Para alertas pertinentes, siga a investigação e retomada em [evidence.md](../evidence.md), inclusive sem hooks.
+
 Diga qual Change e qual revisão vai concluir. Se o pedido não disser e houver mais de uma em implementação, pergunte.
 
 1. `baak_change_get` e `baak_change_next`: a Change precisa estar `em-implementacao`, sem conflito bloqueante e com as

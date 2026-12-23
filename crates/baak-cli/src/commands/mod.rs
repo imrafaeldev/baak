@@ -20,6 +20,7 @@ mod hooks;
 mod maintenance;
 mod project;
 mod query;
+mod review;
 pub(crate) mod serve;
 pub(crate) mod setup;
 mod tasks;
@@ -31,6 +32,8 @@ pub struct Ctx {
     pub store: Arc<dyn Store>,
     /// The global `--project` (`--projeto`): when absent, the project of the working directory.
     pub project: Option<String>,
+    /// `--database-url` or `BAAK_DATABASE_URL`, when given: what child processes must use too.
+    pub database_url: Option<String>,
 }
 
 impl Ctx {
@@ -239,6 +242,8 @@ pub enum Command {
     #[command(flatten)]
     Hooks(hooks::Cmd),
     #[command(flatten)]
+    Review(review::Cmd),
+    #[command(flatten)]
     Setup(setup::Cmd),
 }
 
@@ -267,6 +272,7 @@ pub async fn run(ctx: &Ctx, cmd: Command) -> Result<()> {
         Command::Ui(c) => ui::run(c).await,
         Command::Maintenance(c) => maintenance::run(ctx, c).await,
         Command::Hooks(c) => hooks::run(ctx, c).await,
+        Command::Review(c) => review::run(ctx, c).await,
         Command::Setup(_) => unreachable!("setup commands run before the store is opened"),
     }
 }

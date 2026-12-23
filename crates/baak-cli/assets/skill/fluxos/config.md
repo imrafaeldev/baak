@@ -1,5 +1,7 @@
 # baak:config — modelos e esforços por harness
 
+Para alertas pertinentes, siga a investigação e retomada em [evidence.md](../evidence.md), inclusive sem hooks.
+
 1. Chame `baak_config_open` (CLI: `baak config open`). Ele inicia (ou reaproveita) o painel local em 127.0.0.1 e tenta
    abrir o navegador.
 2. Mostre ao usuário a URL devolvida. Se `opened` vier falso, diga que ele precisa abri-la à mão. Se a chamada

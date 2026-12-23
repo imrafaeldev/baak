@@ -160,11 +160,260 @@ impl Budget {
     }
 }
 
-fn alert(id: &str, cycle: &Cycle, now: Timestamp) -> Value {
-    json!({"id":id,"status":effective_status(cycle,now),"divergences":cycle.divergences})
+fn alert(
+    id: &str,
+    cycle: &Cycle,
+    evidence: &[Source],
+    endpoints: Option<(&str, &str)>,
+    now: Timestamp,
+    revision: Option<i64>,
+) -> Value {
+    let status = effective_status(cycle, now);
+    let Some(revision) = revision else {
+        // Linked projects authorize the briefing, without sharing their source references.
+        return json!({"id":id,"status":status,"divergences":[]});
+    };
+    let mut dependencies = lifecycle::suspicion_origins(cycle);
+    dependencies.extend(
+        cycle
+            .divergences
+            .iter()
+            .filter_map(|d| d.strip_prefix(lifecycle::DEPENDENCY_PREFIX)),
+    );
+    dependencies.extend(endpoints.into_iter().flat_map(|(from, to)| [from, to]));
+    dependencies.sort_unstable();
+    dependencies.dedup();
+    let cause = match status {
+        Status::Suspect if !lifecycle::own_divergences(cycle).is_empty() => "divergence",
+        Status::Suspect if !dependencies.is_empty() => "dependency",
+        Status::Suspect => "suspicion",
+        Status::Expired => "review-overdue",
+        _ => "review-due-soon",
+    };
+    json!({
+        "id": id, "status": status, "divergences": cycle.divergences,
+        "cause": cause, "dependencies": dependencies, "evidence": evidence,
+        "revision": revision, "nextReviewAt": time::format(cycle.next_review_at),
+        "nextAction": "Run baak_review_acquire, check the sources, then record the outcome in baak_revalidate 'decisions'."
+    })
+}
+
+/// The same alert without its detail, for budgets the full one does not fit.
+fn short_alert(full: &Value) -> Value {
+    let mut short = json!({"id": full["id"], "status": full["status"]});
+    if full.get("cause").is_some() {
+        short["cause"] = full["cause"].clone();
+        short["revision"] = full["revision"].clone();
+        short["nextAction"] = json!("baak_review_acquire");
+    }
+    short
+}
+
+fn group_nodes(graph: &mut Graph, group: Option<&str>, now: Timestamp, investigation: bool) {
+    if let Some(path) = group.filter(|s| s.starts_with('@')) {
+        if investigation
+            && let Some((kind, anchor)) = path[1..].split_once('/')
+            && matches!(
+                kind,
+                "depends-on" | "implements" | "consumes" | "part-of" | "calls"
+            )
+        {
+            // Existing cluster identifiers still locate their assertions when a member
+            // or relation becomes quarantined. Rendering still checks status separately.
+            let mut members: HashSet<_> = graph
+                .edges
+                .iter()
+                .filter(|e| {
+                    e.kind == kind
+                        && e.to == anchor
+                        && e.from != e.to
+                        && e.cycle.status != Status::Obsolete
+                })
+                .map(|e| e.from.as_str())
+                .collect();
+            if !members.is_empty() {
+                members.insert(anchor);
+            }
+            graph
+                .nodes
+                .retain(|node| members.contains(node.id.as_str()));
+        } else {
+            crate::insights::select_cluster(graph, path, now);
+        }
+    } else if group.is_some() {
+        graph.nodes.retain(|n| member(n, group));
+    }
+}
+
+fn candidate_ids(
+    graph: &Graph,
+    schema: &Schema,
+    query: &str,
+    citations: &[Vec<String>],
+    task_tag: Option<&str>,
+    group: Option<&str>,
+    now: Timestamp,
+) -> (Vec<String>, Vec<search::SearchHit>) {
+    let ids = citations
+        .iter()
+        .flatten()
+        .cloned()
+        .chain(
+            graph
+                .nodes
+                .iter()
+                .filter(|n| {
+                    task_tag.is_some_and(|tag| n.tags.iter().any(|t| t == tag))
+                        || (task_tag.is_none()
+                            && group.is_some()
+                            && citations.is_empty()
+                            && query.trim().is_empty())
+                })
+                .map(|n| n.id.clone()),
+        )
+        .collect();
+    let hits = if query.trim().is_empty() {
+        Vec::new()
+    } else {
+        search::search(
+            graph,
+            schema,
+            query,
+            &SearchOptions {
+                limit: 12,
+                without_cutoff: true,
+                ..Default::default()
+            },
+            now,
+        )
+    };
+    (ids, hits)
 }
 
 impl Baak {
+    /// A project-scoped view of the review rotation. Previewing any page leaves the round
+    /// and existing reservations untouched.
+    pub async fn read_review_queue(
+        &self,
+        project: &str,
+        queue: &crate::ReviewQueueContext,
+        query: &str,
+        files: &[String],
+        group: Option<&str>,
+        read: &crate::response::ReadOptions,
+    ) -> Result<Value> {
+        let (mut graph, revision) = self.graph(project).await?;
+        let schema = self.schema(project).await?;
+        let root = self.root(project).await?;
+        let now = time::now();
+        let files: Vec<_> = files.iter().map(|path| path.replace('\\', "/")).collect();
+        crate::insights::quarantine(&mut graph, now, &schema);
+        let citations = inspect(&mut graph, &schema, &root, &files, now);
+        let (generation, remaining) = self
+            .store
+            .review_rotation(project)
+            .await
+            .map_err(crate::store_error)?;
+        let rotation: HashMap<_, _> = remaining
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.as_str(), i))
+            .collect();
+        let mut selection = graph.clone();
+        group_nodes(&mut selection, group, now, true);
+        let task = queue.task.as_deref().and_then(baak_core::text::task_tag);
+        let (selected, hits) = candidate_ids(
+            &selection,
+            &schema,
+            query,
+            &citations,
+            task.as_deref(),
+            group,
+            now,
+        );
+        let selected: HashSet<_> = selected
+            .into_iter()
+            .chain(hits.into_iter().map(|h| h.id))
+            .collect();
+        let nodes: HashMap<_, _> = graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        let edges: HashMap<_, _> = graph.edges.iter().map(|e| (e.id.as_str(), e)).collect();
+        let matches_files = |sources: &[Source]| {
+            sources
+                .iter()
+                .any(|s| files.iter().any(|f| matches_file(s, f, &root)))
+        };
+        let mut pending = Self::pending_items(
+            &graph,
+            &crate::PendingOptions {
+                window_days: queue.window_days,
+                ..Default::default()
+            },
+            now,
+        );
+        pending.sort_by_cached_key(|(item, _)| {
+            let relevant = if let Some(n) = nodes.get(item.id.as_str()) {
+                selected.contains(&n.id)
+            } else {
+                let e = edges[item.id.as_str()];
+                selected.contains(&e.from) || selected.contains(&e.to) || matches_files(&e.sources)
+            };
+            (
+                !relevant,
+                rotation
+                    .get(item.id.as_str())
+                    .copied()
+                    .unwrap_or(usize::MAX),
+                item.status != Status::Suspect,
+                item.next_review_at.clone(),
+                item.id.clone(),
+            )
+        });
+        // The position is valid only against the same project, round and ordered items.
+        // A clock transition or changed file can affect a page without a graph write.
+        let digest = Sha256::digest(
+            serde_json::to_vec(&(
+                project,
+                revision,
+                generation,
+                pending.iter().map(|(item, _)| &item.id).collect::<Vec<_>>(),
+            ))
+            .unwrap(),
+        );
+        let page_revision = i64::from_be_bytes(digest[..8].try_into().unwrap());
+        let read = crate::response::ReadOptions {
+            limit: Some(read.limit.unwrap_or(10).clamp(1, 50)),
+            ..read.clone()
+        };
+        let offset = crate::response::cursor_position(&read, page_revision)?;
+        let limit = read.limit.unwrap_or_default();
+        let total = pending.len();
+        let items = pending
+            .into_iter()
+            .skip(offset)
+            .take(limit)
+            .map(|(item, _)| {
+                let id = item.id.as_str();
+                if let Some(n) = nodes.get(id) {
+                    alert(id, &n.cycle, &n.sources, None, now, Some(revision))
+                } else {
+                    let e = edges[id];
+                    alert(
+                        id,
+                        &e.cycle,
+                        &e.sources,
+                        Some((&e.from, &e.to)),
+                        now,
+                        Some(revision),
+                    )
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut out = crate::response::page(Vec::new(), &read, page_revision, offset, Some(total))
+            .into_value();
+        out["items"] = json!(crate::response::apply_items(&items, &read));
+        Ok(out)
+    }
+
     pub(crate) async fn briefing_for(
         &self,
         project: &str,
@@ -173,6 +422,34 @@ impl Baak {
         task: Option<&str>,
         budget_tokens: usize,
         options: &ContextOptions,
+    ) -> Result<Value> {
+        self.briefing_projection(project, query, files, task, budget_tokens, options, false)
+            .await
+    }
+
+    pub(crate) async fn investigation_context(
+        &self,
+        project: &str,
+        query: &str,
+        files: &[String],
+        task: Option<&str>,
+        budget_tokens: usize,
+        options: &ContextOptions,
+    ) -> Result<Value> {
+        self.briefing_projection(project, query, files, task, budget_tokens, options, true)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn briefing_projection(
+        &self,
+        project: &str,
+        query: &str,
+        files: &[String],
+        task: Option<&str>,
+        budget_tokens: usize,
+        options: &ContextOptions,
+        investigation: bool,
     ) -> Result<Value> {
         let task = task.map(str::trim).filter(|t| !t.is_empty());
         let task_tag = task.and_then(baak_core::text::task_tag);
@@ -197,12 +474,16 @@ impl Baak {
         if let Some(group) = group {
             out["group"] = json!(group)
         }
+        if investigation {
+            out["reviewQueue"] = json!("baak_review_queue");
+        }
         let mut budget = Budget {
             left: limit.checked_sub(out.to_string().len()).ok_or_else(|| {
                 BaakError::invalid("shorten context inputs or raise budget").at("budget")
             })?,
         };
-        let (mut g, _) = self.graph(project).await?;
+        let (mut g, revision) = self.graph(project).await?;
+        let revision = investigation.then_some(revision);
         let schema = self.schema(project).await?;
         let now = time::now();
         // the Work item comes before the nodes: what to do next matters more than what is known
@@ -218,8 +499,12 @@ impl Baak {
             if work.to_string().len() + 10 > budget.left / 2 {
                 work_cut += summarize_work(&mut work, true);
             }
-            budget.left = budget.left.saturating_sub(work.to_string().len() + 10);
-            out["work"] = work;
+            if let Some(left) = budget.left.checked_sub(work.to_string().len() + 9) {
+                budget.left = left;
+                out["work"] = work;
+            } else {
+                work_cut += 1;
+            }
         }
         let files_normalized: Vec<_> = files.iter().map(|f| f.replace('\\', "/")).collect();
         let root = if files.is_empty() {
@@ -229,40 +514,23 @@ impl Baak {
         };
         crate::insights::quarantine(&mut g, now, &schema);
         let citations = inspect(&mut g, &schema, &root, &files_normalized, now);
-        if let Some(path) = group.filter(|s| s.starts_with('@')) {
-            crate::insights::select_cluster(&mut g, path, now);
-        } else if group.is_some() {
-            g.nodes.retain(|n| member(n, group))
-        }
+        group_nodes(&mut g, group, now, investigation);
         let index: HashMap<_, _> = g.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-        let mut ids: Vec<_> = citations.iter().flatten().cloned().collect();
-        if !query.trim().is_empty() {
-            let mut hits = search::search(
-                &g,
-                &schema,
-                query,
-                &SearchOptions {
-                    limit: 12,
-                    without_cutoff: true,
-                    ..Default::default()
-                },
-                now,
-            );
-            if options.adaptive {
-                self.rank_by_feedback(project, &mut hits, &index, now).await;
-            }
-            ids.extend(hits.into_iter().map(|h| h.id));
+        let (mut ids, mut hits) = candidate_ids(
+            &g,
+            &schema,
+            query,
+            &citations,
+            task_tag.as_deref(),
+            group,
+            now,
+        );
+        if options.adaptive {
+            self.rank_by_feedback(project, &mut hits, &index, now).await;
         }
-        if let Some(tag) = &task_tag {
-            ids.extend(
-                g.nodes
-                    .iter()
-                    .filter(|n| n.tags.contains(tag))
-                    .map(|n| n.id.clone()),
-            );
-        } else if group.is_some() && files.is_empty() && query.trim().is_empty() {
-            ids.extend(g.nodes.iter().map(|n| n.id.clone()));
-        }
+        let task_and_group = ids.split_off(citations.iter().map(Vec::len).sum());
+        ids.extend(hits.into_iter().map(|h| h.id));
+        ids.extend(task_and_group);
         let mut seen = HashSet::new();
         let mut active = Vec::new();
         let mut warnings = Vec::new();
@@ -276,9 +544,35 @@ impl Baak {
             match effective_status(&n.cycle, now) {
                 Status::Active => active.push(n),
                 Status::Obsolete => (),
-                _ => warnings.push(alert(id, &n.cycle, now)),
+                _ => warnings.push(alert(id, &n.cycle, &n.sources, None, now, revision)),
             }
         }
+        for e in &g.edges {
+            if !matches!(
+                effective_status(&e.cycle, now),
+                Status::Suspect | Status::Expired
+            ) {
+                continue;
+            }
+            let cited = investigation
+                && e.sources
+                    .iter()
+                    .any(|s| files_normalized.iter().any(|f| matches_file(s, f, &root)));
+            let related = index.contains_key(e.from.as_str())
+                && index.contains_key(e.to.as_str())
+                && (seen.contains(e.from.as_str()) || seen.contains(e.to.as_str()));
+            if cited || related {
+                warnings.push(alert(
+                    &e.id,
+                    &e.cycle,
+                    &e.sources,
+                    Some((&e.from, &e.to)),
+                    now,
+                    revision,
+                ));
+            }
+        }
+
         let mut hidden = 0;
         let reserve = if active.is_empty() {
             0
@@ -286,7 +580,18 @@ impl Baak {
             budget.left * 3 / 4
         };
         for w in warnings {
-            if !budget.push(&mut out["attention"], w, reserve) {
+            let short = short_alert(&w);
+            if budget.push(&mut out["attention"], w, reserve) {
+                continue;
+            }
+            // Knowing that an item needs review matters more than its detail, and the first
+            // one may use the space reserved for nodes: no budget silences every alert.
+            let none_yet = out["attention"].as_array().is_some_and(Vec::is_empty);
+            if !budget.push(
+                &mut out["attention"],
+                short,
+                if none_yet { 0 } else { reserve },
+            ) {
                 hidden += 1
             }
         }
@@ -298,18 +603,21 @@ impl Baak {
             budget.left / 5
         };
         for n in active {
-            let source = n
-                .sources
-                .iter()
-                .find(|s| files_normalized.iter().any(|f| matches_file(s, f, &root)))
-                .or_else(|| n.sources.first())
-                .map(|s| {
-                    if s.is_local() {
-                        s.label()
-                    } else {
-                        json!(s.kind).as_str().unwrap_or_default().to_owned()
-                    }
-                });
+            let source = investigation
+                .then(|| {
+                    n.sources
+                        .iter()
+                        .find(|s| files_normalized.iter().any(|f| matches_file(s, f, &root)))
+                        .or_else(|| n.sources.first())
+                        .map(|s| {
+                            if s.is_local() {
+                                s.label()
+                            } else {
+                                json!(s.kind).as_str().unwrap_or_default().to_owned()
+                            }
+                        })
+                })
+                .flatten();
             let compact = json!({
                 "id": n.id, "type": n.kind, "title": n.title, "summary": n.summary,
                 "status": "active", "domain": n.domain, "source": source
@@ -340,13 +648,10 @@ impl Baak {
             if !index.contains_key(e.from.as_str()) || !index.contains_key(e.to.as_str()) {
                 continue;
             }
-            if effective_status(&e.cycle, now) != Status::Active {
-                if !budget.push(&mut out["attention"], alert(&e.id, &e.cycle, now), 0) {
-                    hidden += 1;
-                }
-                continue;
-            }
-            if !trusted(&e.from) || !trusted(&e.to) {
+            if effective_status(&e.cycle, now) != Status::Active
+                || !trusted(&e.from)
+                || !trusted(&e.to)
+            {
                 continue;
             }
             let edge = json!({
@@ -527,6 +832,165 @@ mod tests {
     use baak_core::ops::{NewEdge, NewNode};
 
     #[tokio::test]
+    async fn review_alert_survives_a_tight_budget() {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        let baak = Baak::new(store);
+        baak.create_project("p", None, None).await.unwrap();
+        let meta = WriteMeta {
+            by: Some("fixture".into()),
+            ..Default::default()
+        };
+        for i in 0..12 {
+            baak.add_node(
+                "p",
+                NewNode {
+                    kind: "module".into(),
+                    title: format!("Router {i}"),
+                    summary: format!("Router {i} validates every request before forwarding it."),
+                    sources: vec![sources::parse_short("conversation:fixture").unwrap()],
+                    ..Default::default()
+                },
+                &meta,
+            )
+            .await
+            .unwrap();
+        }
+        baak.write("p", &meta, false, |graph, _| {
+            let node = graph.node_mut("module:router-3").unwrap();
+            node.cycle.status = Status::Suspect;
+            node.cycle
+                .divergences
+                .push(format!("source changed: {}", "very/long/path/".repeat(40)));
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+        let out = baak
+            .read_context("p", "Router", &[], None, 500)
+            .await
+            .unwrap();
+
+        assert_eq!(out["attention"][0]["id"], "module:router-3");
+        assert_eq!(out["attention"][0]["nextAction"], "baak_review_acquire");
+        assert_eq!(out["truncated"]["attention"], 0);
+        assert!(!out["nodes"].as_array().unwrap().is_empty());
+        assert!(out.to_string().len() <= 2000);
+    }
+
+    #[tokio::test]
+    async fn review_cache_linked_context_keeps_sources_local() {
+        let store = baak_store::open("sqlite::memory:", Default::default())
+            .await
+            .unwrap();
+        let mut baak = Baak::new(store);
+        baak.context_links.push(("p".into(), "linked".into()));
+        for name in ["p", "linked", "other"] {
+            baak.create_project(name, None, None).await.unwrap();
+        }
+        let meta = WriteMeta {
+            by: Some("fixture".into()),
+            ..Default::default()
+        };
+        for title in ["Gateway", "Router"] {
+            baak.add_node(
+                "linked",
+                NewNode {
+                    kind: "module".into(),
+                    title: title.into(),
+                    summary: "A component in the network".into(),
+                    sources: vec![sources::parse_short("conversation:fixture").unwrap()],
+                    tags: vec!["network".into()],
+                    ..Default::default()
+                },
+                &meta,
+            )
+            .await
+            .unwrap();
+        }
+        baak.write("linked", &meta, false, |graph, _| {
+            for node in &mut graph.nodes {
+                node.sources =
+                    vec![sources::parse_short("code:workspace:private/linked.rs").unwrap()];
+            }
+            let router = graph.node_mut("module:router").unwrap();
+            router.cycle.status = Status::Suspect;
+            router
+                .cycle
+                .divergences
+                .push("source changed: private/linked.rs".into());
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let local = baak
+            .read_context_with(
+                "linked",
+                "",
+                &[],
+                None,
+                3000,
+                &ContextOptions {
+                    group: Some("network".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            local["attention"][0]["evidence"][0]["path"],
+            "private/linked.rs"
+        );
+
+        let mut options = ContextOptions {
+            group: Some("network".into()),
+            also: vec!["linked".into()],
+            ..Default::default()
+        };
+        let linked = baak
+            .read_context_with("p", "", &[], None, 3000, &options)
+            .await
+            .unwrap();
+        assert_eq!(
+            linked["projects"]["linked"]["nodes"][0]["id"],
+            "module:gateway"
+        );
+        assert_eq!(
+            linked["projects"]["linked"]["attention"][0]["id"],
+            "module:router"
+        );
+        assert!(!linked.to_string().contains("private/linked.rs"));
+        options.if_none_match = linked["etag"].as_str().map(str::to_owned);
+        assert_eq!(
+            baak.read_context_with("p", "", &[], None, 3000, &options)
+                .await
+                .unwrap(),
+            json!({"unchanged": true, "etag": linked["etag"]})
+        );
+        options.also = vec!["other".into()];
+        assert!(
+            baak.read_context_with("p", "", &[], None, 3000, &options)
+                .await
+                .is_err()
+        );
+
+        // The linked read neither takes a lease nor changes the review rotation.
+        let revision = local["attention"][0]["revision"].as_i64().unwrap();
+        assert_eq!(
+            baak.store().review_rotation("linked").await.unwrap(),
+            (0, vec![])
+        );
+        assert!(
+            baak.acquire_review("linked", "module:router", revision, "fixture-session")
+                .await
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
     async fn expiry_invalidates_context_and_projection_cannot_hide_quarantine() {
         let store = baak_store::open("sqlite::memory:", Default::default())
             .await
@@ -576,13 +1040,13 @@ mod tests {
             ..Default::default()
         };
         let initial = baak
-            .briefing_for("p", "", &[], None, 500, &options)
+            .investigation_context("p", "", &[], None, 500, &options)
             .await
             .unwrap();
         assert_eq!(initial["relations"].as_array().unwrap().len(), 1);
         options.if_none_match = initial["etag"].as_str().map(String::from);
         assert_eq!(
-            baak.briefing_for("p", "", &[], None, 500, &options)
+            baak.investigation_context("p", "", &[], None, 500, &options)
                 .await
                 .unwrap()["unchanged"],
             true
@@ -594,7 +1058,7 @@ mod tests {
         .await
         .unwrap();
         let stale = baak
-            .briefing_for("p", "", &[], None, 500, &options)
+            .investigation_context("p", "", &[], None, 500, &options)
             .await
             .unwrap();
         assert_eq!(stale["relations"], json!([]));
@@ -608,7 +1072,7 @@ mod tests {
         .await
         .unwrap();
         let result = baak
-            .briefing_for("p", "", &[], None, 500, &options)
+            .investigation_context("p", "", &[], None, 500, &options)
             .await
             .unwrap();
         assert_eq!(result["nodes"].as_array().unwrap().len(), 1);

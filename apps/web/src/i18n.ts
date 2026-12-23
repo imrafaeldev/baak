@@ -357,6 +357,8 @@ export const T = {
     cut: (total: number, limit: number) =>
       `${fmt(total)} nós atendem aos filtros; exibindo os ${fmt(limit)} de maior grau. Refine com filtros ou com a busca para ver o restante.`,
     cutShort: (total: number, limit: number) => `Exibindo ${fmt(limit)} de ${fmt(total)} nós, os de maior grau.`,
+    showAllNodes: "Ver todos os nós mesmo assim",
+    dismissCut: "Fechar aviso de limite",
     densest: "Mostrando a região mais conectada.",
     seeAll: "Ver tudo",
     // barra lateral
@@ -1055,6 +1057,24 @@ export const T = {
     notInQueue: (id: string) => `${id} não está mais na fila desta visão: já foi revisado, saiu do filtro ou não existe.`,
     reviewed: (title: string, status: string) => `${title} foi revisado e saiu da fila: agora está ${status}.`,
     reviewedHint: "A linha fica neste lugar até você sair da tela, para não perder a posição na fila.",
+    autonomous: "Revisão autônoma",
+    backlog: (kind: "node" | "edge", suspect: number, expired: number, blocked: number) =>
+      `${kind === "node" ? "Nós" : "Relações"}: ${suspect} suspeitos, ${expired} vencidos, ${blocked} bloqueados`,
+    decisions: (unchanged: number, changed: number, invalid: number, blocked: number) =>
+      `Decisões em 30 dias: ${unchanged} confirmadas, ${changed} corrigidas, ${invalid} invalidadas, ${blocked} bloqueadas`,
+    withdrawn: (n: number) => `Alertas retirados sem nova revisão: ${n}`,
+    responsible: (list: string) => `Por responsável: ${list}`,
+    lastRun: (ago: string, decided: number, blocked: number, remaining: number) =>
+      `Última rodada ${ago}: ${decided} decididos, ${blocked} bloqueados, ${remaining} restantes`,
+    outcome: { reviewed: "concluída", incomplete: "incompleta", failed: "falhou", offline: "projeto inacessível", "no-executor": "sem executor" } as Record<string, string>,
+    cost: (usd: string) => `custo US$ ${usd}`,
+    nextAttempt: (ago: string) => `próxima tentativa ${ago}`,
+    noRun: "Nenhuma rodada periódica nos últimos 30 dias. Ative com `baak review configure`.",
+    overdue: (days: number) => `atrasado há ${days} ${days === 1 ? "dia" : "dias"}`,
+    recurrences: (n: number) => `voltou ${n} ${n === 1 ? "vez" : "vezes"}`,
+    blockedBy: (by: string, ago: string, why: string) => `Bloqueado por ${by} ${ago}: ${why}`,
+    retryWhen: (when: string) => `Retomar quando: ${when}`,
+    history: "Ver histórico",
   },
   // GOV-02: próximo passo da Change por revisão, com pré-condições do motor e handoff para a CLI
   changeNext: {

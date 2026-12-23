@@ -2,7 +2,7 @@
 
 Crie um canvas quando a resposta ganha com estrutura visual: a composição de um sistema, a ordem das mensagens, causa e efeito, estados, uma decisão condicional, antes e depois, comparação, evolução, código que sustenta uma afirmação. Para perguntas longas ("do conceito aos casos de borda"), use uma **coleção profunda** (`canvas_deep` acompanha).
 
-Planeje antes da DSL: a pergunta do leitor e uma resposta de uma frase que já ensina; a relação decisiva (parte e todo, transformação, contraste, causa, condição, tempo, dependência) escolhe o padrão visual, não a variedade; valores medidos (comparação, tendência, participação, correlação, distribuição) vão num gráfico `visual` com `unidade` e números conferidos; um exemplo concreto tirado das fontes ou marcado como ilustração.
+Planeje antes da DSL: a pergunta do leitor e uma resposta de uma frase que já ensina; a relação decisiva (parte e todo, transformação, contraste, causa, condição, tempo, dependência) escolhe o padrão visual, não a variedade; valores medidos (comparação, tendência, participação, correlação, distribuição) vão num gráfico `visual` com `unidade` e números conferidos; um exemplo concreto tirado das fontes ou marcado como ilustração. Antes de escrever os textos do canvas, leia [escrita.md](escrita.md).
 
 - Só a DSL de [`canvas.md`](canvas.md). Nunca HTML, CSS, JS, SVG livre ou coordenadas: o layout é do baak.
 - `nos` liga o canvas aos nós do grafo que ele explica; `fontes` usa a mesma notação das fontes dos nós.

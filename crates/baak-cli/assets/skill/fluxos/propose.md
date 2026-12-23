@@ -1,5 +1,7 @@
 # baak:propose — criar uma Change em TOON + Canvas
 
+Para alertas pertinentes, siga a investigação e retomada em [evidence.md](../evidence.md), inclusive sem hooks.
+
 Este fluxo só planeja. Não edite código nem specs e não comece a implementação na mesma resposta, mesmo que o pedido
 diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:apply`, num novo pedido.
 
@@ -17,6 +19,7 @@ diga "implemente" ou "corrija": isso não vale para cá. Implementar é `baak:ap
    e do que é proposta. Conflito com spec vigente se mostra ao usuário, não se decide em silêncio.
 4. Escreva o contrato (`change.toon`, ou o mesmo objeto em JSON) com todos os campos: `id`, `titulo`, `motivacao`,
    `objetivo`, `escopo`, `naoObjetivos`, `design`, `decisoes`, `deltas` e `tarefas`.
+   Antes de redigir, leia `escrita.md` da skill baak.
    - deltas: `{id, capacidade, operacao: adicionar|modificar|remover|renomear, requisito, nome?, novoNome?, motivo?,
      conteudo: {enunciado com SHALL/MUST/DEVE, cenarios: [{id, nome, passos: ["WHEN ...", "THEN ..."]}], nos, fontes,
      depende}}`. `modificar` leva o requisito completo; cenário vigente que sai vai em `cenariosRemovidos`.

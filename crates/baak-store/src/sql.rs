@@ -10,7 +10,10 @@ use baak_core::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::{Document, DocumentMeta, GraphPage, Result, SourceRef, Store, StoreError, UsageEntry, UsageSession, UsageTotal};
+use crate::{
+    Document, DocumentMeta, GraphPage, Result, ReviewLease, SourceRef, Store, StoreError,
+    UsageEntry, UsageSession, UsageTotal,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Val {
@@ -93,6 +96,9 @@ pub trait Backend: Send + Sync {
     fn dialect(&self) -> Dialect;
     async fn execute_script(&self, sql: &str) -> Result<()>;
     async fn query(&self, s: Stmt) -> Result<Vec<Row>>;
+    async fn query_primary(&self, s: Stmt) -> Result<Vec<Row>> {
+        self.query(s).await
+    }
     async fn execute(&self, s: Stmt) -> Result<u64>;
     /// Runs `guard` and then `stmts` in one transaction; rolls back and returns `false` unless
     /// `guard` affected exactly one row.
@@ -103,18 +109,124 @@ pub trait Backend: Send + Sync {
     }
 }
 
+// Kept here because IA-02's scope is limited to the store source files.
+const REVIEW_RESERVATIONS_MIGRATION: &str = "
+    CREATE TABLE IF NOT EXISTS review_reservations (
+        project TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE,
+        item TEXT NOT NULL,
+        revision BIGINT NOT NULL,
+        session TEXT NOT NULL,
+        generation BIGINT NOT NULL,
+        expires_at_ms BIGINT NOT NULL,
+        PRIMARY KEY (project, item)
+    );
+    CREATE TABLE IF NOT EXISTS review_receipts (
+        project TEXT NOT NULL REFERENCES projects(name) ON DELETE CASCADE,
+        item TEXT NOT NULL,
+        revision BIGINT NOT NULL,
+        session TEXT NOT NULL,
+        generation BIGINT NOT NULL,
+        PRIMARY KEY (project, item, generation)
+    );";
+
 const MIGRATIONS_SQLITE: &[(i64, &str)] = &[
     (1, include_str!("../migrations/sqlite/0001_init.sql")),
     (2, include_str!("../migrations/sqlite/0002_usage.sql")),
-    (3, include_str!("../migrations/sqlite/0003_read_versions.sql")),
+    (
+        3,
+        include_str!("../migrations/sqlite/0003_read_versions.sql"),
+    ),
     (4, include_str!("../migrations/sqlite/0004_sync.sql")),
+    (
+        5,
+        include_str!("../migrations/sqlite/0005_review_rotation.sql"),
+    ),
+    (6, REVIEW_RESERVATIONS_MIGRATION),
+    (7, include_str!("../migrations/0007_review_batches.sql")),
 ];
 const MIGRATIONS_POSTGRES: &[(i64, &str)] = &[
     (1, include_str!("../migrations/postgres/0001_init.sql")),
     (2, include_str!("../migrations/postgres/0002_usage.sql")),
-    (3, include_str!("../migrations/postgres/0003_read_versions.sql")),
+    (
+        3,
+        include_str!("../migrations/postgres/0003_read_versions.sql"),
+    ),
     (4, include_str!("../migrations/postgres/0004_sync.sql")),
+    (
+        5,
+        include_str!("../migrations/postgres/0005_review_rotation.sql"),
+    ),
+    (6, REVIEW_RESERVATIONS_MIGRATION),
+    (7, include_str!("../migrations/0007_review_batches.sql")),
 ];
+
+// Use the writer's clock to fence processes even when their host clocks differ.
+macro_rules! sqlite_clock {
+    () => {
+        "CAST(unixepoch('subsec') * 1000 AS BIGINT)"
+    };
+}
+macro_rules! postgres_clock {
+    () => {
+        "CAST(floor(extract(epoch FROM clock_timestamp()) * 1000) AS BIGINT)"
+    };
+}
+macro_rules! acquire_review_sql {
+    ($clock:expr) => { concat!(
+        "INSERT INTO review_reservations (project, item, revision, session, generation, expires_at_ms)
+         SELECT name, ?, revision, ?, 1, ", $clock,
+        " + ? FROM projects WHERE name = ? AND revision = ?
+         AND (EXISTS (SELECT 1 FROM nodes WHERE project = projects.name AND id = ?)
+           OR EXISTS (SELECT 1 FROM edges WHERE project = projects.name AND id = ?))
+         ON CONFLICT (project, item) DO UPDATE SET
+           revision = excluded.revision, session = excluded.session,
+           generation = review_reservations.generation + 1, expires_at_ms = ", $clock, " + ?
+         WHERE review_reservations.revision < excluded.revision
+            OR (review_reservations.revision = excluded.revision
+                AND review_reservations.expires_at_ms <= ", $clock, ")
+         RETURNING generation, expires_at_ms"
+    ) };
+}
+macro_rules! renew_review_sql {
+    ($clock:expr, $maximum:literal) => { concat!(
+        "UPDATE review_reservations SET expires_at_ms = ", $maximum, "(expires_at_ms, ", $clock,
+        " + ?) WHERE project = ? AND item = ? AND revision = ? AND session = ? AND generation = ?
+         AND expires_at_ms > ", $clock,
+        " AND EXISTS (SELECT 1 FROM projects WHERE name = review_reservations.project AND revision = review_reservations.revision)
+         RETURNING expires_at_ms"
+    ) };
+}
+macro_rules! commit_review_sql {
+    ($clock:expr, $lock:literal) => {
+        concat!(
+            "UPDATE projects SET revision = revision + 1 WHERE name = ? AND revision = ?
+         AND EXISTS (SELECT 1 FROM review_reservations
+          WHERE project = ? AND item = ? AND revision = ? AND session = ? AND generation = ?
+          AND expires_at_ms > ",
+            $clock,
+            $lock,
+            ")"
+        )
+    };
+}
+
+fn review_duration(duration_ms: i64) -> Result<Val> {
+    // Bound the addition to a realistic Unix timestamp without arithmetic overflow.
+    (1..=i64::MAX / 2)
+        .contains(&duration_ms)
+        .then(|| duration_ms.into())
+        .ok_or(StoreError::InvalidReviewDuration)
+}
+
+fn review_key(lease: &ReviewLease) -> Vec<Val> {
+    vec![
+        lease.project.clone().into(),
+        lease.item.clone().into(),
+        lease.revision.into(),
+        lease.session.clone().into(),
+        lease.generation.into(),
+    ]
+}
 
 pub struct SqlStore<B: Backend> {
     backend: B,
@@ -248,10 +360,368 @@ fn task_stmt(project: &str, t: &Task) -> Result<Stmt> {
     ))
 }
 
+fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry]) -> Result<Vec<Stmt>> {
+    let mut stmts = Vec::new();
+    for id in &cs.delete_edges {
+        stmts.push(stmt(
+            "DELETE FROM edges WHERE project = ? AND id = ?",
+            vec![project.into(), id.clone().into()],
+        ));
+        stmts.push(stmt(
+            "DELETE FROM item_sources WHERE project = ? AND item_id = ?",
+            vec![project.into(), id.clone().into()],
+        ));
+    }
+    for id in &cs.delete_nodes {
+        stmts.push(stmt(
+            "DELETE FROM nodes WHERE project = ? AND id = ?",
+            vec![project.into(), id.clone().into()],
+        ));
+        stmts.push(stmt(
+            "DELETE FROM item_sources WHERE project = ? AND item_id = ?",
+            vec![project.into(), id.clone().into()],
+        ));
+    }
+    for n in &cs.upsert_nodes {
+        stmts.push(node_stmt(project, n)?);
+        source_stmts(project, &n.id, Nature::Node, &n.sources, &mut stmts)?;
+    }
+    for e in &cs.upsert_edges {
+        stmts.push(edge_stmt(project, e)?);
+        source_stmts(project, &e.id, Nature::Edge, &e.sources, &mut stmts)?;
+    }
+    for id in &cs.delete_tasks {
+        stmts.push(stmt(
+            "DELETE FROM tasks WHERE project = ? AND id = ?",
+            vec![project.into(), id.clone().into()],
+        ));
+    }
+    for t in &cs.upsert_tasks {
+        stmts.push(task_stmt(project, t)?);
+    }
+    let now = ts(time::now());
+    for d in &cs.put_documents {
+        stmts.push(stmt(
+            "INSERT INTO documents (project, kind, id, content_type, body, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (project, kind, id) DO UPDATE SET content_type = excluded.content_type, body = excluded.body, updated_at = excluded.updated_at",
+            vec![project.into(), d.kind.clone().into(), d.id.clone().into(), d.content_type.clone().into(), d.body.clone().into(), now.clone()],
+        ));
+    }
+    for (kind, id) in &cs.delete_documents {
+        stmts.push(stmt(
+            "DELETE FROM documents WHERE project = ? AND kind = ? AND id = ?",
+            vec![project.into(), kind.clone().into(), id.clone().into()],
+        ));
+    }
+    for j in journal {
+        stmts.push(stmt(
+            "INSERT INTO journal (project, at, operation, item_id, nature, agent, session, task, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            vec![
+                project.into(),
+                ts(j.at),
+                j.operation.clone().into(),
+                j.id.clone().into(),
+                j.nature.clone().into(),
+                j.by.clone().into(),
+                j.session.clone().into(),
+                j.task.clone().into(),
+                to_json(j)?,
+            ],
+        ));
+    }
+    Ok(stmts)
+}
+
 #[async_trait]
 impl<B: Backend> Store for SqlStore<B> {
     fn backend(&self) -> &'static str {
         self.backend.name()
+    }
+
+    async fn review_rotation(&self, project: &str) -> Result<(i64, Vec<String>)> {
+        let rows = self
+            .backend
+            .query(stmt(
+                "SELECT generation, remaining FROM review_rotation WHERE project = ?",
+                vec![project.into()],
+            ))
+            .await?;
+        match rows.first() {
+            Some(row) => Ok((
+                row[0]
+                    .int()
+                    .ok_or_else(|| StoreError::Corrupt("review generation".into()))?,
+                from_json(&row[1], "review rotation")?,
+            )),
+            None => Ok((0, Vec::new())),
+        }
+    }
+
+    async fn advance_review_rotation(
+        &self,
+        project: &str,
+        generation: i64,
+        revision: i64,
+        remaining: &[String],
+    ) -> Result<bool> {
+        let body = to_json(&remaining)?;
+        let changed = if generation == 0 {
+            self.backend
+                .execute(stmt(
+                    "INSERT INTO review_rotation (project, generation, remaining)
+                 SELECT name, 1, ? FROM projects WHERE name = ? AND revision = ?
+                 ON CONFLICT (project) DO NOTHING",
+                    vec![body, project.into(), revision.into()],
+                ))
+                .await?
+        } else {
+            self.backend
+                .execute(stmt(
+                    "UPDATE review_rotation SET generation = generation + 1, remaining = ?
+                 WHERE project = ? AND generation = ?
+                 AND EXISTS (SELECT 1 FROM projects WHERE name = ? AND revision = ?)",
+                    vec![
+                        body,
+                        project.into(),
+                        generation.into(),
+                        project.into(),
+                        revision.into(),
+                    ],
+                ))
+                .await?
+        };
+        if changed == 1 {
+            self.backend.after_write().await?;
+        }
+        Ok(changed == 1)
+    }
+
+    async fn acquire_review(
+        &self,
+        project: &str,
+        item: &str,
+        revision: i64,
+        session: &str,
+        duration_ms: i64,
+    ) -> Result<Option<ReviewLease>> {
+        let duration = review_duration(duration_ms)?;
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => acquire_review_sql!(sqlite_clock!()),
+            Dialect::Postgres => acquire_review_sql!(postgres_clock!()),
+        };
+        let rows = self
+            .backend
+            .query_primary(stmt(
+                sql,
+                vec![
+                    item.into(),
+                    session.into(),
+                    duration.clone(),
+                    project.into(),
+                    revision.into(),
+                    item.into(),
+                    item.into(),
+                    duration,
+                ],
+            ))
+            .await?;
+        let Some(row) = rows.first() else {
+            return Ok(None);
+        };
+        self.backend.after_write().await?;
+        Ok(Some(ReviewLease {
+            project: project.into(),
+            item: item.into(),
+            revision,
+            session: session.into(),
+            generation: row[0]
+                .int()
+                .ok_or_else(|| StoreError::Corrupt("review generation".into()))?,
+            expires_at_ms: row[1]
+                .int()
+                .ok_or_else(|| StoreError::Corrupt("review deadline".into()))?,
+        }))
+    }
+
+    async fn renew_review(&self, lease: &ReviewLease, duration_ms: i64) -> Result<Option<i64>> {
+        let duration = review_duration(duration_ms)?;
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => renew_review_sql!(sqlite_clock!(), "max"),
+            Dialect::Postgres => renew_review_sql!(postgres_clock!(), "greatest"),
+        };
+        let mut params = vec![duration];
+        params.extend(review_key(lease));
+        let rows = self.backend.query_primary(stmt(sql, params)).await?;
+        let Some(row) = rows.first() else {
+            return Ok(None);
+        };
+        self.backend.after_write().await?;
+        row[0]
+            .int()
+            .map(Some)
+            .ok_or_else(|| StoreError::Corrupt("review deadline".into()))
+    }
+
+    async fn release_review(&self, lease: &ReviewLease) -> Result<bool> {
+        let count = self
+            .backend
+            .execute(stmt(
+                "UPDATE review_reservations SET expires_at_ms = 0
+             WHERE project = ? AND item = ? AND revision = ? AND session = ? AND generation = ?
+               AND expires_at_ms > 0",
+                review_key(lease),
+            ))
+            .await?;
+        if count == 1 {
+            self.backend.after_write().await?;
+        }
+        Ok(count == 1)
+    }
+
+    async fn commit_review(
+        &self,
+        lease: &ReviewLease,
+        changes: &ChangeSet,
+        journal: &[JournalEntry],
+    ) -> Result<i64> {
+        // PostgreSQL must lock the qualifying reservation so it cannot be released or replaced
+        // between the fence check and the graph commit. SQLite serializes the entire write.
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => commit_review_sql!(sqlite_clock!(), ""),
+            Dialect::Postgres => commit_review_sql!(postgres_clock!(), " FOR UPDATE"),
+        };
+        let mut params = vec![lease.project.clone().into(), lease.revision.into()];
+        params.extend(review_key(lease));
+        let mut writes = commit_stmts(&lease.project, changes, journal)?;
+        writes.push(stmt(
+            "INSERT INTO review_receipts (project, item, revision, session, generation)
+             VALUES (?, ?, ?, ?, ?)",
+            review_key(lease),
+        ));
+        writes.push(stmt(
+            "UPDATE review_reservations SET expires_at_ms = 0
+             WHERE project = ? AND item = ? AND revision = ? AND session = ? AND generation = ?",
+            review_key(lease),
+        ));
+        if self.backend.atomic(stmt(sql, params), writes).await? {
+            self.backend.after_write().await?;
+            return Ok(lease.revision + 1);
+        }
+        let receipt = self
+            .backend
+            .query_primary(stmt(
+                "SELECT 1 FROM review_receipts
+             WHERE project = ? AND item = ? AND revision = ? AND session = ? AND generation = ?",
+                review_key(lease),
+            ))
+            .await?;
+        if receipt.is_empty() {
+            return Err(StoreError::ReviewLeaseLost {
+                project: lease.project.clone(),
+                item: lease.item.clone(),
+            });
+        }
+        self.backend.after_write().await?;
+        Ok(lease.revision + 1)
+    }
+
+    async fn review_batch_receipt(
+        &self,
+        project: &str,
+        fingerprint: &str,
+    ) -> Result<Option<serde_json::Value>> {
+        let rows = self
+            .backend
+            .query_primary(stmt(
+                "SELECT receipt FROM review_batches WHERE project = ? AND fingerprint = ?",
+                vec![project.into(), fingerprint.into()],
+            ))
+            .await?;
+        rows.first()
+            .map(|row| from_json(&row[0], "review batch receipt"))
+            .transpose()
+    }
+
+    async fn commit_review_batch(
+        &self,
+        leases: &[ReviewLease],
+        fingerprint: &str,
+        receipt: &serde_json::Value,
+        changes: &ChangeSet,
+        journal: &[JournalEntry],
+    ) -> Result<serde_json::Value> {
+        let Some(first) = leases.first() else {
+            return Err(StoreError::InvalidReviewBatch);
+        };
+        let mut items = std::collections::BTreeMap::new();
+        for lease in leases {
+            if lease.project != first.project
+                || lease.revision != first.revision
+                || lease.session != first.session
+                || items.insert(&lease.item, lease).is_some()
+            {
+                return Err(StoreError::InvalidReviewBatch);
+            }
+        }
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => concat!(
+                "UPDATE projects SET revision = revision + ? WHERE name = ? AND revision = ?
+                 AND NOT EXISTS (SELECT 1 FROM json_each(?) AS l WHERE NOT EXISTS (
+                   SELECT 1 FROM review_reservations r WHERE r.project = projects.name
+                   AND r.revision = projects.revision AND r.session = ?
+                   AND r.item = json_extract(l.value, '$.item')
+                   AND r.generation = json_extract(l.value, '$.generation')
+                   AND r.expires_at_ms > ", sqlite_clock!(), "))"),
+            Dialect::Postgres => concat!(
+                "UPDATE projects SET revision = revision + ? WHERE name = ? AND revision = ?
+                 AND NOT EXISTS (SELECT 1 FROM jsonb_to_recordset(?) AS l(item TEXT, generation BIGINT)
+                 WHERE NOT EXISTS (SELECT 1 FROM review_reservations r WHERE r.project = projects.name
+                   AND r.revision = projects.revision AND r.session = ?
+                   AND r.item = l.item AND r.generation = l.generation
+                   AND r.expires_at_ms > ", postgres_clock!(), " FOR UPDATE))"),
+        };
+        let increment = i64::from(!changes.is_empty());
+        let keys: Vec<_> = items.into_values().collect();
+        let params = vec![
+            increment.into(),
+            first.project.clone().into(),
+            first.revision.into(),
+            to_json(&keys)?,
+            first.session.clone().into(),
+        ];
+        let mut writes = commit_stmts(&first.project, changes, journal)?;
+        for lease in keys {
+            writes.push(stmt(
+                "UPDATE review_reservations SET expires_at_ms = 0
+                 WHERE project = ? AND item = ? AND revision = ? AND session = ? AND generation = ?",
+                review_key(lease),
+            ));
+        }
+        writes.push(stmt(
+            "INSERT INTO review_batches (project, fingerprint, receipt) VALUES (?, ?, ?)",
+            vec![
+                first.project.clone().into(),
+                fingerprint.into(),
+                receipt.to_string().into(),
+            ],
+        ));
+        if self.backend.atomic(stmt(sql, params), writes).await? {
+            self.backend.after_write().await?;
+            return Ok(receipt.clone());
+        }
+        self.review_batch_receipt(&first.project, fingerprint)
+            .await?
+            .ok_or_else(|| StoreError::ReviewLeaseLost {
+                project: first.project.clone(),
+                item: first.item.clone(),
+            })
+    }
+
+    async fn record_review_rejection(&self, project: &str, entry: &JournalEntry) -> Result<()> {
+        for write in commit_stmts(project, &ChangeSet::default(), std::slice::from_ref(entry))? {
+            self.backend.execute(write).await?;
+        }
+        self.backend.after_write().await
     }
 
     async fn migrate(&self) -> Result<()> {
@@ -623,74 +1093,7 @@ impl<B: Backend> Store for SqlStore<B> {
         cs: &ChangeSet,
         journal: &[JournalEntry],
     ) -> Result<i64> {
-        let mut stmts = Vec::new();
-        for id in &cs.delete_edges {
-            stmts.push(stmt(
-                "DELETE FROM edges WHERE project = ? AND id = ?",
-                vec![project.into(), id.clone().into()],
-            ));
-            stmts.push(stmt(
-                "DELETE FROM item_sources WHERE project = ? AND item_id = ?",
-                vec![project.into(), id.clone().into()],
-            ));
-        }
-        for id in &cs.delete_nodes {
-            stmts.push(stmt(
-                "DELETE FROM nodes WHERE project = ? AND id = ?",
-                vec![project.into(), id.clone().into()],
-            ));
-            stmts.push(stmt(
-                "DELETE FROM item_sources WHERE project = ? AND item_id = ?",
-                vec![project.into(), id.clone().into()],
-            ));
-        }
-        for n in &cs.upsert_nodes {
-            stmts.push(node_stmt(project, n)?);
-            source_stmts(project, &n.id, Nature::Node, &n.sources, &mut stmts)?;
-        }
-        for e in &cs.upsert_edges {
-            stmts.push(edge_stmt(project, e)?);
-            source_stmts(project, &e.id, Nature::Edge, &e.sources, &mut stmts)?;
-        }
-        for id in &cs.delete_tasks {
-            stmts.push(stmt(
-                "DELETE FROM tasks WHERE project = ? AND id = ?",
-                vec![project.into(), id.clone().into()],
-            ));
-        }
-        for t in &cs.upsert_tasks {
-            stmts.push(task_stmt(project, t)?);
-        }
-        let now = ts(time::now());
-        for d in &cs.put_documents {
-            stmts.push(stmt(
-                "INSERT INTO documents (project, kind, id, content_type, body, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (project, kind, id) DO UPDATE SET content_type = excluded.content_type, body = excluded.body, updated_at = excluded.updated_at",
-                vec![project.into(), d.kind.clone().into(), d.id.clone().into(), d.content_type.clone().into(), d.body.clone().into(), now.clone()],
-            ));
-        }
-        for (kind, id) in &cs.delete_documents {
-            stmts.push(stmt(
-                "DELETE FROM documents WHERE project = ? AND kind = ? AND id = ?",
-                vec![project.into(), kind.clone().into(), id.clone().into()],
-            ));
-        }
-        for j in journal {
-            stmts.push(stmt(
-                "INSERT INTO journal (project, at, operation, item_id, nature, agent, session, task, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                vec![
-                    project.into(),
-                    ts(j.at),
-                    j.operation.clone().into(),
-                    j.id.clone().into(),
-                    j.nature.clone().into(),
-                    j.by.clone().into(),
-                    j.session.clone().into(),
-                    j.task.clone().into(),
-                    to_json(j)?,
-                ],
-            ));
-        }
+        let mut stmts = commit_stmts(project, cs, journal)?;
         let guard = stmt(
             "UPDATE projects SET revision = revision + 1 WHERE name = ? AND revision = ?",
             vec![project.into(), Val::Int(expected)],
