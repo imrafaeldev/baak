@@ -11,7 +11,7 @@ use baak_core::norms::{conformance, impact, presentation};
 use baak_core::toon;
 use serde_json::{Value, json};
 
-use super::{FINAL, Tx, err, presentation_state};
+use super::{FINAL, Tx, effective_origin, err, presentation_state};
 use crate::{Baak, Result, WriteMeta};
 
 /// Sections `baak_change_get` can return.
@@ -31,6 +31,7 @@ pub const SECTIONS: &[&str] = &[
     "verificacao",
     "consolidacao",
     "evidencias",
+    "efeitos",
     "historico",
 ];
 
@@ -64,6 +65,21 @@ fn has_verification(st: &Value) -> bool {
         && st
             .get("verificacao")
             .is_some_and(|v| v.is_object() && v.get("hash") == st.get("hash"))
+}
+
+/// `{id: {por, confirmacao, em}}` of the assumptions a person confirmed and that still hold; `None` without any. It
+/// goes beside the contract, never inside it: a contract read here may come back in a revision.
+fn confirmed_decisions(contract: &Value, st: &Value, only: Option<&[String]>) -> Option<Value> {
+    let found: serde_json::Map<String, Value> = arr(contract, "decisoes")
+        .iter()
+        .filter(|d| only.is_none_or(|refs| refs.contains(&format!("decisao:{}", s(d, "id")))))
+        .filter_map(|d| {
+            let c = effective_origin(d, st).confirmed?;
+            let shown = json!({"por": c["por"], "confirmacao": c["confirmacao"], "em": c["em"]});
+            Some((s(d, "id").to_string(), shown))
+        })
+        .collect();
+    (!found.is_empty()).then_some(Value::Object(found))
 }
 
 fn blocking(conflicts: &[Value]) -> usize {
@@ -217,6 +233,19 @@ impl Tx {
             }
             Ok(head)
         };
+        let whole = opts.items.is_empty() && opts.sections.is_empty();
+        if (whole || !opts.items.is_empty() || opts.sections.iter().any(|x| x == "decisoes"))
+            && let Some(found) = confirmed_decisions(
+                contract,
+                st,
+                (!opts.items.is_empty()).then_some(opts.items.as_slice()),
+            )
+        {
+            head["decisoesConfirmadas"] = found;
+        }
+        if whole && !arr(st, "efeitos").is_empty() {
+            head["efeitos"] = st["efeitos"].clone();
+        }
         if !opts.items.is_empty() {
             let mut data = serde_json::Map::new();
             for r in &opts.items {
@@ -273,7 +302,9 @@ impl Tx {
                     "aprovacao" | "verificacao" | "consolidacao" => {
                         st.get(sec).cloned().unwrap_or(Value::Null)
                     }
-                    "evidencias" | "historico" => st.get(sec).cloned().unwrap_or(json!([])),
+                    "evidencias" | "efeitos" | "historico" => {
+                        st.get(sec).cloned().unwrap_or(json!([]))
+                    }
                     other => contract.get(other).cloned().unwrap_or(Value::Null),
                 };
                 data.insert(sec.clone(), v);

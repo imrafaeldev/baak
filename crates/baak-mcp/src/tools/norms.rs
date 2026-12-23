@@ -80,7 +80,7 @@ pub fn tools() -> Vec<Value> {
         tool("baak_change_list", "Changes with revision, progress, presentation, phase and blocking conflicts; 'state' (a state or a list) filters.", json!({"state": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}}), &[]),
         tool(
             "baak_change_get",
-            "Reads a Change whole (compact), by 'sections' (motivacao, objetivo, escopo, naoObjetivos, design, dependencias, decisoes, deltas, tarefas, estado, progresso, aprovacao, verificacao, consolidacao, evidencias, historico) or by 'items' (delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id>, decisao:<id>); 'revision' reads the history; 'format' toon returns TOON.",
+            "Reads a Change whole (compact), by 'sections' (motivacao, objetivo, escopo, naoObjetivos, design, dependencias, decisoes, deltas, tarefas, estado, progresso, aprovacao, verificacao, consolidacao, evidencias, efeitos, historico) or by 'items' (delta:<id>, requisito:<cap>#<req>, cenario:<cap>#<req>#<scn>, tarefa:<id>, decisao:<id>); 'revision' reads the history; 'format' toon returns TOON.",
             json!({"id": {"type": "string"}, "sections": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
                    "items": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
                    "revision": {"type": "integer"}, "format": {"type": "string", "enum": ["json", "toon"]}}),

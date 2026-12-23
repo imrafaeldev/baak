@@ -4169,6 +4169,33 @@ mod decision_tests {
         assert_eq!(s(entries[0], "decisao"), "cache");
         assert_eq!(s(entries[0], "em"), s(record, "em"));
 
+        // whoever reads the Change sees the confirmation beside the contract, which stays as written
+        let read = async |sections: &[&str], items: &[&str]| {
+            let own = |l: &[&str]| l.iter().map(|x| x.to_string()).collect();
+            let opts = crate::changes::ReadOptions {
+                id: "um".into(),
+                sections: own(sections),
+                items: own(items),
+                ..Default::default()
+            };
+            e.baak.change_read("p", &opts).await.unwrap()
+        };
+        let shown = json!({"cache": {"por": "Ana", "confirmacao": "sim, pode", "em": record["em"]}});
+        let all = read(&[], &[]).await;
+        assert_eq!(all["decisoesConfirmadas"], shown);
+        assert_eq!(all["contrato"], after["contrato"]);
+        assert_eq!(read(&["decisoes"], &[]).await["decisoesConfirmadas"], shown);
+        assert_eq!(
+            read(&[], &["decisao:cache"]).await["decisoesConfirmadas"],
+            shown
+        );
+        for other in [
+            read(&[], &["decisao:dele"]).await,
+            read(&["objetivo"], &[]).await,
+        ] {
+            assert!(other.get("decisoesConfirmadas").is_none(), "{other}");
+        }
+
         // repeating it changes nothing
         let again = confirm(&e, "um", 1, "cache").await.unwrap();
         assert_eq!(again["alreadyConfirmed"], true);
@@ -4603,6 +4630,16 @@ mod effect_tests {
         assert_eq!(after["contrato"], before["contrato"]);
         assert_eq!(history(&after, "registrar-efeito")[0]["efeito"], "ef-1");
         assert_eq!(note(&e).await, Some(json!(["ef-1"])));
+        // reading the Change tells what the effect is, not only its id
+        for sections in [vec![], vec!["efeitos".to_string()]] {
+            let opts = crate::changes::ReadOptions {
+                id: "um".into(),
+                sections,
+                ..Default::default()
+            };
+            let read = e.baak.change_read("p", &opts).await.unwrap();
+            assert_eq!(read["efeitos"], json!([recorded]));
+        }
 
         // same description and places: another writer, another order of the sources, other content in the file
         std::fs::write(e.root.join("app.rs"), "fn main() {}\nfn other() {}\n").unwrap();

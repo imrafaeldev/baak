@@ -191,23 +191,27 @@ pub fn run_command(
             "",
         ));
     };
-    let root = crate::platform::plain_path(&root.canonicalize().unwrap_or_else(|_| root.to_path_buf()));
+    let root =
+        crate::platform::plain_path(&root.canonicalize().unwrap_or_else(|_| root.to_path_buf()));
     let cwd = match dir {
         Some(d) if !d.is_empty() => {
             let joined = root.join(d);
             // resolve `..` lexically when the directory does not exist (so it cannot be used to leave the workspace)
-            joined.canonicalize().map(|p| crate::platform::plain_path(&p)).unwrap_or_else(|_| {
-                let mut out = std::path::PathBuf::new();
-                for c in joined.components() {
-                    match c {
-                        std::path::Component::ParentDir => {
-                            out.pop();
+            joined
+                .canonicalize()
+                .map(|p| crate::platform::plain_path(&p))
+                .unwrap_or_else(|_| {
+                    let mut out = std::path::PathBuf::new();
+                    for c in joined.components() {
+                        match c {
+                            std::path::Component::ParentDir => {
+                                out.pop();
+                            }
+                            other => out.push(other),
                         }
-                        other => out.push(other),
                     }
-                }
-                out
-            })
+                    out
+                })
         }
         _ => root.clone(),
     };
@@ -337,7 +341,7 @@ pub fn no_test_ran(command: &[String], output: &str, exit_code: Option<i32>) -> 
             Runner::Node => node_report(&lines, command),
             Runner::Vitest => vitest_report(&lines),
             Runner::Jest => jest_report(&lines),
-            Runner::Playwright => playwright_report(&lines),
+            Runner::Playwright => playwright_report(&lines, command),
         })
         .collect();
     !reports.iter().any(|r| r.ran || r.failed)
@@ -710,14 +714,38 @@ fn go_report(lines: &[&str]) -> Report {
     report
 }
 
+/// The command line a script runner printed before running it: npm writes `> cmd`, pnpm and yarn `$ cmd`, `sh -x`
+/// `+ cmd` and make only `cmd`. `program` is the one looked for; a bare line has to start with it.
+fn printed_command(line: &str, program: &[&str]) -> Option<Vec<String>> {
+    let shown = ["> ", "$ ", "+ "].iter().find_map(|p| line.strip_prefix(p));
+    let all = words(shown.unwrap_or(line));
+    let is_program = |w: &String| program.contains(&program_name(w).as_str());
+    let found = if shown.is_some() {
+        all.iter().any(is_program)
+    } else {
+        all.first().is_some_and(is_program)
+    };
+    found.then_some(all)
+}
+
 /// The count block of `node --test` (spec and TAP reporters). With a name filter, a file where nothing matched is
-/// still listed, and counted, as one passed "test" named after the file.
+/// still listed, and counted, as one passed "test" named after the file. The filter may be in the script that the
+/// command runs: then every `node --test` the script runner printed needs one.
 fn node_report(lines: &[&str], command: &[String]) -> Report {
-    let filtered = command.iter().any(|a| {
-        a.starts_with("--test-name-pattern")
-            || a.starts_with("--test-skip-pattern")
-            || a == "--test-only"
-    });
+    let has_filter = |args: &[String]| {
+        args.iter().flat_map(|a| a.split_whitespace()).any(|a| {
+            a.starts_with("--test-name-pattern")
+                || a.starts_with("--test-skip-pattern")
+                || a == "--test-only"
+        })
+    };
+    let mut printed = lines
+        .iter()
+        .filter_map(|l| printed_command(l, &["node", "nodejs"]))
+        .filter(|args| args.iter().any(|a| a == "--test"))
+        .peekable();
+    let filtered =
+        has_filter(command) || (printed.peek().is_some() && printed.all(|args| has_filter(&args)));
     let mut counts = std::collections::HashMap::new();
     for line in lines {
         if let Some(c) = NODE_COUNT.captures(line) {
@@ -800,7 +828,31 @@ fn jest_report(lines: &[&str]) -> Report {
     report
 }
 
-fn playwright_report(lines: &[&str]) -> Report {
+/// With `--pass-with-no-tests` and nothing to run, playwright ends with 0 and prints nothing, while a run always
+/// opens with a header. The silence counts only right after the command that has the option.
+fn playwright_silent(lines: &[&str], command: &[String]) -> bool {
+    let allows_none = |args: &[String]| {
+        args.iter()
+            .flat_map(|a| a.split_whitespace())
+            .any(|a| a == "--pass-with-no-tests")
+    };
+    let printed = lines.iter().rposition(|l| {
+        printed_command(l, &["playwright"]).is_some_and(|args| args.iter().any(|a| a == "test"))
+    });
+    let (allowed, rest) = match printed {
+        Some(at) => (
+            allows_none(command) || allows_none(&words(lines[at])),
+            &lines[at + 1..],
+        ),
+        None => (
+            allows_none(command) && recognize(command) == [Runner::Playwright],
+            lines,
+        ),
+    };
+    allowed && rest.iter().all(|l| l.trim().is_empty())
+}
+
+fn playwright_report(lines: &[&str], command: &[String]) -> Report {
     let mut report = Report::default();
     let (mut header, mut none_found, mut skipped, mut other_error) = (false, false, false, false);
     for line in lines {
@@ -823,7 +875,7 @@ fn playwright_report(lines: &[&str]) -> Report {
     report.failed |= (header || none_found) && other_error;
     if none_found {
         report.nothing = Some(&[0, 1]);
-    } else if header && skipped && !report.ran {
+    } else if (header && skipped && !report.ran) || (!header && playwright_silent(lines, command)) {
         report.nothing = Some(&[0]);
     }
     report
@@ -1790,6 +1842,23 @@ ok 1 - a.test.js
         let failed = format!("✖ a.test.js (45.05089ms)\n{}", node_summary(1, 0, 1, 0));
         by_exit_code("node --test --test-name-pattern=nada", &failed, 1);
         by_exit_code("node server.js", "ℹ tests 0\n", 0);
+        // the filter is in the script: the script runner prints the command before running it
+        let filtered = "node --test --test-name-pattern=nada";
+        for (command, shown) in [
+            ("npm test", format!("\n> app@1.0.0 test\n> {filtered}\n\n")),
+            ("pnpm run test", format!("$ {filtered}\n")),
+            ("make test", format!("{filtered}\n")),
+        ] {
+            nothing_ran(command, &format!("{shown}{files}"), 0);
+            by_exit_code(command, &format!("{shown}{passed}"), 0);
+        }
+        by_exit_code("npm test", &format!("> node --test\n\n{files}"), 0);
+        // one of the commands has no filter: its files are scripts that ran
+        by_exit_code(
+            "npm test",
+            &format!("> {filtered}\n{files}> node --test\n{files}"),
+            0,
+        );
     }
 
     const VITEST_PASSED: &str = " RUN  v5.1.2 /w/vit
@@ -1889,6 +1958,20 @@ Running 1 test using 1 worker
             "SyntaxError: a.spec.js: Missing semicolon. (2:6)\n\n   at a.spec.js:2\n\nError: No tests found\n",
             1,
         );
+        // --pass-with-no-tests prints nothing when there is nothing to run
+        let allowed = "playwright test --pass-with-no-tests -g nada";
+        nothing_ran(allowed, "\n", 0);
+        nothing_ran("npm run e2e", &format!("\n> e2e\n> {allowed}\n\n\n"), 0);
+        by_exit_code(allowed, PLAYWRIGHT_PASSED, 0);
+        by_exit_code(
+            "npm run e2e",
+            &format!("> {allowed}\n{PLAYWRIGHT_PASSED}"),
+            0,
+        );
+        by_exit_code(allowed, "\n", 1);
+        by_exit_code("playwright test", "\n", 0);
+        by_exit_code("npm run e2e", "\n> e2e\n> playwright test\n\n", 0);
+        by_exit_code("npm run e2e -- --pass-with-no-tests", "\n", 0);
     }
 
     #[test]
