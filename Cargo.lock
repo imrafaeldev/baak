@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "baak-cli"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1686,7 +1686,7 @@ dependencies = [
 
 [[package]]
 name = "baak-core"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "chrono",
  "regex",
@@ -1699,7 +1699,7 @@ dependencies = [
 
 [[package]]
 name = "baak-engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "chrono",
  "baak-core",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "baak-legacy"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "base64 0.22.1",
  "baak-core",
@@ -1730,7 +1730,7 @@ dependencies = [
 
 [[package]]
 name = "baak-mcp"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "baak-core",
  "baak-engine",
@@ -1743,7 +1743,7 @@ dependencies = [
 
 [[package]]
 name = "baak-server"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "axum 0.8.9",
  "chrono",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "baak-store"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "async-trait",
  "deadpool-postgres",
