@@ -11,8 +11,7 @@ the app, the local service and the `baak` command. Rust and Node.js are not need
 | Debian 12+, Ubuntu 22.04+ | `BAAK_<version>_amd64.deb` | open it, or `sudo apt install ./BAAK_*.deb` |
 | Fedora | `Baak-<version>-1.x86_64.rpm` | open it, or `sudo dnf install ./Baak-*.rpm` |
 | Windows 10 and 11 | `BAAK_<version>_x64-setup.exe` | open it; no administrator rights needed |
-| macOS 11+, Apple silicon | `BAAK_<version>_aarch64.dmg` | open it and drag Baak to Applications |
-| macOS 11+, Intel | `BAAK_<version>_x64.dmg` | open it and drag Baak to Applications |
+| macOS 11+ | `BAAK_<version>_x64.dmg` | open it and drag Baak to Applications. On Apple silicon, accept installing Rosetta if macOS asks |
 
 ## First run
 
