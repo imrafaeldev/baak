@@ -523,16 +523,21 @@ impl Baak {
                     .at("id")
                     .hint("list them with baak_change_list")
             })?;
-        let state = self
+        let mut state = self
             .json_document(project, CHANGE_KIND, &format!("changes/{id}/estado.json"))
-            .await?;
-        let manifest = self
+            .await?
+            .unwrap_or(Value::Null);
+        let mut manifest = self
             .json_document(
                 project,
                 CHANGE_KIND,
                 &format!("changes/{id}/manifesto.json"),
             )
-            .await?;
+            .await?
+            .unwrap_or(Value::Null);
+        if state.is_object() && manifest.is_object() {
+            crate::changes::restore_revision(&mut state, &mut manifest);
+        }
         let has_canvas = self
             .store
             .get_document(project, CHANGE_KIND, &format!("changes/{id}/canvas.json"))

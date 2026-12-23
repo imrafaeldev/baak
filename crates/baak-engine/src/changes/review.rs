@@ -1,7 +1,7 @@
 //! Review after a Change concludes (changes#revisao-apos-conclusao).
 //!
 //! Archiving consolidates the deltas into the specs but does not say what else the work may have made stale. At
-//! conclusion the transaction records, in the Change state (`revisao`), the files the Change touched (the scope of its
+//! conclusion the transaction records, in the Change state (`aRevisar`), the files the Change touched (the scope of its
 //! tasks and the sources of its evidence) and what cites them: the nodes whose sources are those files, requirements
 //! of other capabilities that cite those nodes, and evidence of other open Changes taken from the same files. The list
 //! is informative: it never blocks concluding.
@@ -61,7 +61,7 @@ fn cited<'a>(files: &'a BTreeSet<String>, repo: Option<&str>, path: &str) -> Opt
 }
 
 impl Tx {
-    /// The review list of the Change `c` at its conclusion (`estado.revisao`).
+    /// The review list of the Change `c` at its conclusion (`estado.aRevisar`).
     pub(crate) fn review_list(&self, c: &Value) -> Result<Value> {
         let files = touched_files(c);
         let cid = s(&c["contrato"], "id").to_string();
@@ -183,7 +183,7 @@ impl Baak {
             .collect();
         let mut out: Vec<(String, Value)> = Vec::new();
         for c in &changes {
-            let review = &c["estado"]["revisao"];
+            let review = &c["estado"]["aRevisar"];
             let listed = arr(review, "itens");
             if s(&c["estado"], "estado") != "concluida" || listed.is_empty() {
                 continue;

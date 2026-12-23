@@ -370,9 +370,11 @@ impl Tx {
                 state["estado"] = canonical.into();
             }
         }
+        let mut manifest = self.json_doc(&format!("{p}/manifesto.json"))?;
+        restore_revision(&mut state, &mut manifest);
         Ok(json!({
             "contrato": contract, "estado": state,
-            "canvas": self.json_doc(&format!("{p}/canvas.json"))?, "manifesto": self.json_doc(&format!("{p}/manifesto.json"))?,
+            "canvas": self.json_doc(&format!("{p}/canvas.json"))?, "manifesto": manifest,
         }))
     }
 
@@ -1072,12 +1074,34 @@ fn effect_key(effect: &Value) -> (&str, BTreeSet<String>) {
     (s(effect, "descricao"), places.collect())
 }
 
-/// The number of the current revision. The conclusion keeps its review list in `estado.revisao`, so a concluded
-/// Change holds the number in its consolidation.
-fn normative_revision(state: &Value) -> Option<i64> {
-    state["revisao"]
+/// Up to 0.6.0 concluding a Change wrote its review list over the revision number (state, manifest and the history
+/// entry of the conclusion), and the proofs then read as from another revision. Gives the number back and moves the
+/// list to `aRevisar`. Applied when reading, so what is stored needs no migration.
+pub(crate) fn restore_revision(state: &mut Value, manifest: &mut Value) {
+    if !state["revisao"].is_object() {
+        return;
+    }
+    let number = state["consolidacao"]["revisao"]
         .as_i64()
-        .or_else(|| state["consolidacao"]["revisao"].as_i64())
+        .or_else(|| {
+            arr(manifest, "revisoes")
+                .iter()
+                .filter_map(|r| r["revisao"].as_i64())
+                .max()
+        })
+        .unwrap_or(1);
+    let list = std::mem::replace(&mut state["revisao"], number.into());
+    if state["aRevisar"].is_null() {
+        state["aRevisar"] = list;
+    }
+    if manifest["revisao"].is_object() {
+        manifest["revisao"] = number.into();
+    }
+    for entry in state["historico"].as_array_mut().into_iter().flatten() {
+        if entry["revisao"].is_object() {
+            entry["revisao"] = number.into();
+        }
+    }
 }
 
 fn open_effects(state: &Value) -> Vec<&Value> {
@@ -1754,7 +1778,7 @@ impl Tx {
         let c = self.read_change(cid)?;
         let st = &c["estado"];
         let state = s(st, "estado");
-        let revision = normative_revision(st).unwrap_or(0);
+        let revision = st["revisao"].as_i64().unwrap_or(0);
         let author = arr(st, "historico")
             .iter()
             .find(|h| s(h, "operacao") == "criar")
@@ -2387,10 +2411,6 @@ impl Tx {
         revision: Option<i64>,
         effects: &Value,
     ) -> Result<Value> {
-        // the entries recorded here carry the number; the review list goes back before writing
-        let review = c["estado"]["revisao"].clone();
-        let number = normative_revision(&c["estado"]);
-        c["estado"]["revisao"] = number.into();
         require_revision(&c, revision)?;
         let mut st = c["estado"].take();
         let before = st.clone();
@@ -2401,7 +2421,6 @@ impl Tx {
             .filter(|(now, was)| now != was)
             .map(|(now, _)| now["id"].clone())
             .collect();
-        st["revisao"] = review;
         let list = arr(&st, "efeitos").to_vec();
         c["estado"] = st;
         if !resolved.is_empty() {
@@ -2817,7 +2836,7 @@ impl Tx {
             .collect();
         c["estado"]["consolidacao"] = json!({"em": self.now, "por": self.by, "sessao": self.session, "revisao": revision, "antes": before, "specs": spec_revs});
         // what the work may have made stale (informative, never blocks): changes#revisao-apos-conclusao
-        c["estado"]["revisao"] = self.review_list(&c)?;
+        c["estado"]["aRevisar"] = self.review_list(&c)?;
         // after the review list, which is about what already existed
         let decisions = self.record_decisions(&c);
         if let Some(report) = decisions.as_ref().filter(|r| !only_uninformed(r)) {
@@ -2835,7 +2854,7 @@ impl Tx {
                 c["estado"]["consolidacao"].clone(),
             ),
             "review",
-            c["estado"]["revisao"].clone(),
+            c["estado"]["aRevisar"].clone(),
         );
         let out = with_decisions(out, decisions);
         Ok(Ok(with_open_effects(out, &c["estado"])))
@@ -4351,6 +4370,69 @@ mod decision_tests {
         );
         assert_eq!((s(d, "por"), s(d, "confirmacao")), ("Ana", "sim, pode"));
         assert!(!s(d, "confirmadaEm").is_empty());
+    }
+
+    /// The conclusion keeps the revision number, so its proofs still count; a Change stored by 0.6.0, with the review
+    /// list over the number, reads the same.
+    #[tokio::test]
+    async fn concluding_keeps_the_revision_number_and_older_records_are_restored() {
+        let e = env("revisao-preservada").await;
+        let i = input(contract("um", "contadores", json!([])));
+        write(&e, |tx| tx.create(&i, false)).await.unwrap();
+        prove(&e, "um").await;
+        write(&e, |tx| tx.archive("um", Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+
+        // as stored, before anything is restored by the reading
+        let stored = e
+            .baak
+            .changes_read("p", |tx| tx.json_doc("changes/um/estado.json"))
+            .await
+            .unwrap();
+        assert_eq!(stored["revisao"], 1);
+        let done = change(&e, "um").await;
+        assert_eq!(done["estado"]["revisao"], 1);
+        assert_eq!(done["manifesto"]["revisao"], 1);
+        assert_eq!(history(&done, "concluir")[0]["revisao"], 1);
+        assert!(done["estado"]["aRevisar"]["itens"].is_array());
+        let proved = |m: &Value| {
+            arr(m, "cenarios")
+                .iter()
+                .find(|x| s(x, "ref") == SCENARIO)
+                .map(|x| s(x, "estado").to_string())
+        };
+        let matrix = |e: &Env| {
+            let baak = e.baak.clone();
+            async move {
+                baak.changes_read("p", |tx| tx.conformance("um"))
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(proved(&matrix(&e).await).as_deref(), Some("aprovado"));
+
+        // what 0.6.0 left stored
+        let (mut state, mut manifest) = (done["estado"].clone(), done["manifesto"].clone());
+        let list = state.as_object_mut().unwrap().remove("aRevisar").unwrap();
+        state["revisao"] = list.clone();
+        manifest["revisao"] = list.clone();
+        for entry in state["historico"].as_array_mut().unwrap() {
+            if entry["operacao"] == "concluir" {
+                entry["revisao"] = list.clone();
+            }
+        }
+        write(&e, |tx| {
+            tx.put("changes/um/estado.json", state.to_string());
+            tx.put("changes/um/manifesto.json", manifest.to_string());
+            Ok(())
+        })
+        .await
+        .unwrap();
+        assert_eq!(change(&e, "um").await, done);
+        assert_eq!(proved(&matrix(&e).await).as_deref(), Some("aprovado"));
+        assert_eq!(e.baak.change("p", "um").await.unwrap()["state"], done["estado"]);
     }
 
     /// changes/decisoes#origem#antiga
