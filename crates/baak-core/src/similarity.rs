@@ -1,4 +1,4 @@
-//! Near-duplicate scoring, ported from `baaklib/similaridade.py`.
+//! Near-duplicate scoring.
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 

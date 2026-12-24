@@ -386,7 +386,7 @@ impl Server {
     /// Runs one tool; `Ok` is the JSON result, `Err` a JSON error payload.
     pub async fn call(&self, name: &str, args: &Value) -> Result<Value, Value> {
         // nomes e argumentos em português (do servidor em Python) valem como apelidos
-        let name = compat::tool_name(name);
+        let name = &*compat::tool_name(name);
         let args = &compat::translate_args(name, args);
         let to_value = |r: Result<Value, BaakError>| r.map_err(|e| json!({"error": e}));
         // `baak_projects` is the only tool without a project

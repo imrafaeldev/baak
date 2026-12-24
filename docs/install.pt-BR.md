@@ -8,10 +8,10 @@ o aplicativo, o serviço local e o comando `baak`. Não é preciso ter Rust nem 
 
 | Sistema | Arquivo | Como instalar |
 | --- | --- | --- |
-| Debian 12+, Ubuntu 22.04+ | `BAAK_<versão>_amd64.deb` | abra o arquivo, ou `sudo apt install ./BAAK_*.deb` |
+| Debian 12+, Ubuntu 22.04+ | `Baak_<versão>_amd64.deb` | abra o arquivo, ou `sudo apt install ./Baak_*.deb` |
 | Fedora | `Baak-<versão>-1.x86_64.rpm` | abra o arquivo, ou `sudo dnf install ./Baak-*.rpm` |
-| Windows 10 e 11 | `BAAK_<versão>_x64-setup.exe` | abra o arquivo; não exige administrador |
-| macOS 11+ | `BAAK_<versão>_x64.dmg` | abra e arraste o Baak para Aplicativos. Em Mac com chip Apple, aceite instalar o Rosetta se o macOS pedir |
+| Windows 10 e 11 | `Baak_<versão>_x64-setup.exe` | abra o arquivo; não exige administrador |
+| macOS 11+ | `Baak_<versão>_x64.dmg` | abra e arraste o Baak para Aplicativos. Em Mac com chip Apple, aceite instalar o Rosetta se o macOS pedir |
 
 ## Primeiro uso
 

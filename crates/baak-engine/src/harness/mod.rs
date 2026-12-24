@@ -1,5 +1,5 @@
 //! Configuration of the agent harnesses (Codex, Claude Code and OpenCode): per-role profiles, capabilities discovered
-//! on the machine, native agents and commands, and the state the local panel shows (port of `scripts/baaklib/harness`).
+//! on the machine, native agents and commands, and the state the local panel shows.
 //!
 //! The configuration is local to the machine (`$BAAK_CONFIG_DIR`, else `$XDG_CONFIG_HOME/baak`, else `~/.config/baak`),
 //! apart from the versioned project data, and never stores credentials: authentication is each harness's own.

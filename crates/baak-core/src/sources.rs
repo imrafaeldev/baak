@@ -178,21 +178,11 @@ pub fn resolve(root: &Path, s: &Source) -> PathBuf {
     resolve_with_tool_root(root, s, tool_root().as_deref())
 }
 
-/// Repository containing the bundled baak sources, when it can be discovered.
+/// Repository of baak itself, when `BAAK_TOOL_REPO` names it.
 pub fn tool_root() -> Option<PathBuf> {
     std::env::var_os("BAAK_TOOL_REPO")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::current_exe()
-                .ok()?
-                .ancestors()
-                .find(|dir| {
-                    dir.join("scripts/baaklib/fontes.py").is_file()
-                        && dir.join("scripts/baak.py").is_file()
-                })
-                .map(Path::to_path_buf)
-        })
 }
 
 fn resolve_with_tool_root(root: &Path, s: &Source, tool_root: Option<&Path>) -> PathBuf {
@@ -200,9 +190,7 @@ fn resolve_with_tool_root(root: &Path, s: &Source, tool_root: Option<&Path>) -> 
     // Historical sources may have moved with the tool rather than the project.
     if !path.exists() && (s.kind == SourceKind::Doc || s.repo.as_deref() == Some("workspace")) {
         let rel = s.path.as_deref().unwrap_or("");
-        let tool = rel.starts_with("scripts/baaklib/")
-            || rel.starts_with("knowledge/viewer/")
-            || rel == "scripts/baak.py"
+        let tool = rel.starts_with("knowledge/viewer/")
             || rel == "knowledge/schema.json";
         if let (true, Some(repo)) = (tool, tool_root) {
             return repo.join(rel);

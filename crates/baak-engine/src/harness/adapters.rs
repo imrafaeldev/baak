@@ -919,6 +919,12 @@ impl Adapters {
         } else {
             self.transaction(harness, &destination, &changes)?
         };
+        for (path, text) in &changes {
+            // the folder of a removed file goes with it only when nothing else is in there
+            if let (None, Some(parent)) = (text, path.parent().filter(|parent| *parent != destination)) {
+                let _ = fs::remove_dir(parent);
+            }
+        }
         let mut manifest = Manifest {
             harness: harness.into(),
             scope: scope.as_str().into(),

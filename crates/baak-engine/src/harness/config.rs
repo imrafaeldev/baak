@@ -195,11 +195,12 @@ impl ConfigStore {
         if let Some(dir) = &self.env.baak_config_dir {
             return resolve_path(&expand_user(dir, &self.env.home));
         }
-        self.env
+        let base = self
+            .env
             .xdg_config_home
             .clone()
-            .unwrap_or_else(|| self.env.home.join(".config"))
-            .join("baak")
+            .unwrap_or_else(|| self.env.home.join(".config"));
+        base.join("baak")
     }
 
     pub fn path(&self) -> PathBuf {

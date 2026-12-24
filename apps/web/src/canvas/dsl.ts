@@ -1,6 +1,5 @@
 // Lista dos tipos aceitos pela DSL do canvas. A fonte da verdade é o validador
-// (crates/baak-core/src/canvas_dsl.rs e scripts/baaklib/canvas_dsl.py + canvas_visuais.py + canvas_norma.py);
-// o teste `dsl.test.ts` lê esses arquivos e falha se esta lista divergir deles.
+// (crates/baak-core/src/canvas_dsl.rs).
 
 export const BLOCK_TYPES = [
   "markdown",

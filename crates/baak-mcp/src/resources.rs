@@ -46,15 +46,20 @@ fn bad_uri(uri: &str) -> BaakError {
     .at("uri")
 }
 
+/// What follows the scheme.
+fn path_of(uri: &str) -> Option<&str> {
+    uri.strip_prefix("baak://")
+}
+
 /// The project named by a `baak://<project>/...` URI, when it has that shape.
 pub(crate) fn project_of(uri: &str) -> Option<&str> {
-    let rest = uri.strip_prefix("baak://")?;
+    let rest = path_of(uri)?;
     let (project, _) = rest.split_once('/')?;
     (!project.is_empty()).then_some(project)
 }
 
 pub(crate) fn parse(uri: &str) -> Result<Uri, BaakError> {
-    let rest = uri.strip_prefix("baak://").ok_or_else(|| bad_uri(uri))?;
+    let rest = path_of(uri).ok_or_else(|| bad_uri(uri))?;
     let (project, rest) = rest.split_once('/').ok_or_else(|| bad_uri(uri))?;
     if project.is_empty() {
         return Err(bad_uri(uri));

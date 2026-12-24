@@ -2,6 +2,8 @@
 //! em português, valem como apelidos dos nomes em inglês. Os apelidos não aparecem em
 //! `tools/list`; esta é a única tabela deles.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value};
 
 /// Nome antigo (português) → nome atual (inglês) de cada ferramenta renomeada.
@@ -197,11 +199,11 @@ const ARGS: &[(&str, &str)] = &[
 ];
 
 /// A ferramenta em inglês que atende `name` (o próprio nome quando não é um apelido).
-pub fn tool_name(name: &str) -> &str {
-    TOOLS
-        .iter()
-        .find(|(old, _)| *old == name)
-        .map_or(name, |(_, new)| new)
+pub fn tool_name(name: &str) -> Cow<'_, str> {
+    match TOOLS.iter().find(|(old, _)| *old == name) {
+        Some((_, new)) => Cow::Borrowed(new),
+        None => Cow::Borrowed(name),
+    }
 }
 
 /// O nome atual do argumento antigo `key` na ferramenta `tool`; `None` quando não é um apelido.

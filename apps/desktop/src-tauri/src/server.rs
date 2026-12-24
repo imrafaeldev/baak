@@ -156,7 +156,7 @@ fn free_port() -> Option<u16> {
 }
 
 fn is_baak(port: u16) -> bool {
-    get(port, "/api/health").is_some_and(|r| r.contains("\"backend\"") && r.contains("\"version\""))
+    get(port, "/api/health").is_some_and(|r| r.contains("\"app\":\"baak\""))
 }
 
 /// Whether the installation language is English.
@@ -221,7 +221,9 @@ mod tests {
 
     #[test]
     fn only_a_baak_server_is_reused() {
-        assert!(is_baak(answer(r#"{"ok":true,"backend":"sqlite","version":"0.3.0"}"#)));
+        assert!(is_baak(answer(r#"{"ok":true,"app":"baak","backend":"sqlite","version":"0.8.0"}"#)));
+        // another service answering in the same format: another port is used
+        assert!(!is_baak(answer(r#"{"ok":true,"backend":"sqlite","version":"0.7.2"}"#)));
         assert!(!is_baak(answer("<html>another program</html>")));
     }
 

@@ -145,7 +145,7 @@ struct DocQuery {
 
 async fn health(State(baak): State<Baak>) -> Json<serde_json::Value> {
     Json(
-        json!({ "ok": true, "backend": baak.store().backend(), "version": env!("CARGO_PKG_VERSION") }),
+        json!({ "ok": true, "app": "baak", "backend": baak.store().backend(), "version": env!("CARGO_PKG_VERSION") }),
     )
 }
 

@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 
@@ -13,6 +13,8 @@ const temp = mkdtempSync(join(tmpdir(), "baak-setup-"));
 const env = {
   ...process.env,
   HOME: join(temp, "home"),
+  // com uma pasta pessoal vazia, o OpenCode da máquina insiste por 20 s atrás de provedores e deixa um serviço aberto
+  PATH: process.env.PATH.split(delimiter).filter((dir) => !existsSync(join(dir, "opencode"))).join(delimiter),
   CODEX_HOME: join(temp, "home", ".codex"),
   XDG_CONFIG_HOME: join(temp, "xdg-config"),
   BAAK_CONFIG_DIR: join(temp, "config"),

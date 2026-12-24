@@ -2,7 +2,7 @@
   "name": "baak-web",
   "private": true,
   "license": "MIT",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "type": "module",
   "description": "baak UI: installable PWA for mobile and the Tauri desktop webview.",
   "scripts": {
