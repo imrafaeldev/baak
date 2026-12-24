@@ -48,9 +48,9 @@
   "resumoMaximo": 280,
   "dominios": [
     {
-      "id": "carteira",
-      "nome": "Carteira e pagamentos",
-      "descricao": "Saldos, ledger, saques, depósitos, pagamentos e bônus creditados na carteira."
+      "id": "pagamentos",
+      "nome": "Pagamentos",
+      "descricao": "Cobranças, reembolsos, conciliação e notas fiscais."
     },
     {
       "id": "catalogo-e-pedidos",
@@ -58,24 +58,24 @@
       "descricao": "Produtos, preços, estoque, carrinho e pedidos."
     },
     {
-      "id": "jogadores-e-acesso",
-      "nome": "Jogadores e acesso",
-      "descricao": "Cadastro de jogadores, autenticação, sessões e identidade."
+      "id": "clientes-e-acesso",
+      "nome": "Clientes e acesso",
+      "descricao": "Cadastro de clientes, autenticação, sessões e identidade."
     },
     {
       "id": "governanca-e-produtos",
       "nome": "Governança e produtos",
-      "descricao": "Controle Global, compliance, control plane, operadores e habilitação de produtos."
+      "descricao": "Regras internas, permissões, auditoria e habilitação de produtos."
     },
     {
       "id": "plataforma",
       "nome": "Plataforma e experiência",
-      "descricao": "Gateway, bibliotecas comuns, CMS, notificações, relatórios e frontends."
+      "descricao": "Bibliotecas comuns, notificações, relatórios e interfaces."
     },
     {
       "id": "infraestrutura",
       "nome": "Infraestrutura e ambiente",
-      "descricao": "Ambientes local e remoto, Docker, Kafka, bancos, build, deploy e runbooks."
+      "descricao": "Ambientes, filas, bancos, build, deploy e runbooks."
     },
     {
       "id": "conhecimento",

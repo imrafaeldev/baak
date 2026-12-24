@@ -540,6 +540,10 @@ schema: unknown field in a relation contract: {}	schema: campo desconhecido no c
 use inversa, de and para	use inversa, de e para	use inversa, de and para
 schema: 'inversa' must be a kebab-case id	schema: 'inversa' deve ser um id em kebab-case	schema: 'inversa' must be a kebab-case id
 schema: '{}' must be a list of node types	schema: '{}' deve ser uma lista de tipos de nó	schema: '{}' must be a list of node types
+schema: invalid layout: {}	schema: layout inválido: {}	schema: invalid layout: {}
+schema: a layout folder must be a relative path inside the project	schema: uma pasta do layout deve ser um caminho relativo dentro do projeto	schema: a layout folder must be a relative path inside the project
+the project has no layout to seed from	o projeto não tem um layout de onde semear	the project has no layout to seed from
+say where the repositories and the documentation live: baak project set-layout <project> --repos-dir <folder> --docs-dir <folder> --platform <title>	diga onde ficam os repositórios e a documentação: baak project set-layout <projeto> --repos-dir <pasta> --docs-dir <pasta> --platform <título>	say where the repositories and the documentation live: baak project set-layout <project> --repos-dir <folder> --docs-dir <folder> --platform <title>
 schema: unknown node type in ontologia: {}	schema: tipo de nó desconhecido em ontologia: {}	schema: unknown node type in ontologia: {}
 invalid instant in validity: {}	instante inválido na validade: {}	invalid instant in validity: {}
 use an ISO date, like 2026-12-22 or 2026-12-22T10:00:00Z	use uma data ISO, como 2026-12-22 ou 2026-12-22T10:00:00Z	use an ISO date, like 2026-12-22 or 2026-12-22T10:00:00Z

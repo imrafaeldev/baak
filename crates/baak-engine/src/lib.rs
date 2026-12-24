@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use baak_core::lifecycle::effective_status;
@@ -440,6 +440,8 @@ pub struct Baak {
     store: Arc<dyn Store>,
     /// Directory sources resolve against, overriding the project's root (`BAAK_ROOT`).
     root_override: Option<PathBuf>,
+    /// Folder of the repositories of each project, as its schema was last read.
+    repos_dirs: Arc<RwLock<HashMap<String, Option<String>>>>,
 }
 
 /// How an edge came to be recorded (grafo-conhecimento/confianca#natureza-da-relacao): maintained by the structural
@@ -708,6 +710,7 @@ impl Baak {
         Self {
             store,
             root_override: None,
+            repos_dirs: Default::default(),
             deltas: Default::default(),
             context_links: Vec::new(),
         }
@@ -801,7 +804,24 @@ impl Baak {
     }
 
     pub async fn schema(&self, project: &str) -> Result<Schema> {
-        self.store.get_schema(project).await.map_err(store_error)
+        let schema = self.store.get_schema(project).await.map_err(store_error)?;
+        self.repos_dirs
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(project.to_string(), schema.layout().repos_dir);
+        Ok(schema)
+    }
+
+    /// Changes the `layout` of the project schema: where its repositories and documentation live.
+    pub async fn set_layout(&self, project: &str, layout: &baak_core::schema::Layout) -> Result<Schema> {
+        let mut schema = self.schema(project).await?;
+        schema.set_layout(layout);
+        schema.validate()?;
+        self.store
+            .put_schema(project, &schema)
+            .await
+            .map_err(store_error)?;
+        self.schema(project).await
     }
 
     pub async fn graph(&self, project: &str) -> Result<(Graph, i64)> {
@@ -809,7 +829,29 @@ impl Baak {
     }
 
     /// Directory sources resolve against: the override (`BAAK_ROOT` via [`Baak::with_env`]), else the project's root, else the cwd.
+    /// It also tells the sources where the repositories of that directory live.
     pub async fn root(&self, project: &str) -> Result<PathBuf> {
+        let root = self.root_dir(project).await?;
+        let known = self
+            .repos_dirs
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(project)
+            .cloned();
+        let dir = match known {
+            Some(dir) => dir,
+            // an override also answers for a project that was never registered
+            None => self
+                .schema(project)
+                .await
+                .ok()
+                .and_then(|schema| schema.layout().repos_dir),
+        };
+        baak_core::sources::set_repos_dir(&root, dir.as_deref());
+        Ok(root)
+    }
+
+    async fn root_dir(&self, project: &str) -> Result<PathBuf> {
         if let Some(r) = &self.root_override {
             return Ok(r.clone());
         }

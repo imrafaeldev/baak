@@ -44,7 +44,7 @@ try {
   const work = "trab-cel";
   execFileSync(baak, ["task", "link", work, "--node", id(3, 0), "--node", id(3, 2), ...db, "--project", project, "--by", "test"], { stdio: "ignore" });
 
-  server = spawn(baak, ["serve", "--addr", addr, "--web", "apps/web/dist", ...db], { stdio: "ignore" });
+  server = spawn(baak, ["serve", "--addr", addr, "--web", "apps/web/dist", ...db], { stdio: "ignore", env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "" } });
   for (let i = 0; i < 100; i++) {
     if (await fetch(`http://${addr}/`).then((r) => r.ok, () => false)) break;
     await sleep(100);

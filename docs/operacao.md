@@ -132,6 +132,19 @@ anterior dos valores JSON nem o envio pela rede. Na rota do grafo,
 `graph_value_us` mede também a conversão do grafo em valor JSON.
 Os logs não incluem os parâmetros das consultas.
 
+## Onde ficam os repositórios de um projeto
+
+Uma fonte como `code:shop-wallet:README.md` é procurada em `<raiz>/shop-wallet`.
+Se os repositórios ficam juntos numa pasta da raiz, diga qual é:
+
+```bash
+baak project set-layout loja --repos-dir repos --docs-dir docs/manual --platform "Plataforma da loja"
+```
+
+`--docs-dir` e `--platform` são usados pelo `baak seed`, que cria um nó para cada
+repositório e para cada seção da documentação. O comando substitui o layout
+anterior; sem opções, volta ao padrão.
+
 ## Nomes de código nos textos
 
 Arquivos, pastas, funções, tabelas e constantes citados nos textos do projeto

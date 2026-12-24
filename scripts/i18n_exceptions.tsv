@@ -30,9 +30,9 @@ crates/baak-engine/src/insights.rs	padrão de busca em requisitos escritos em po
 crates/baak-engine/src/insights.rs	padrão de busca em requisitos escritos em português	 não deve 
 crates/baak-engine/src/orchestration.rs	expressão regular sobre textos de agentes	(?i)perfil|despacho|solicitad|pedido|configurad|baak:config|comoDelegar|lease|pacote|relatad[oa] pel|autorrelato|pr[oó]prio contexto|self[- ]report
 crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	'{shown}' é uma seção da documentação técnica da plataforma.
-crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	Repositório {repo_name} da plataforma Shop.
+crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	Repositório {repo_name}.
 crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	Seção '{shown}' da documentação técnica.
-crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	{repo_name} é um dos repositórios que compõem a plataforma Shop.
+crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	{repo_name} é um dos repositórios de {platform}.
 crates/baak-engine/src/ui_cycle.rs	palavras reconhecidas em descrições de tarefas visuais	botão
 crates/baak-engine/src/ui_cycle.rs	palavras reconhecidas em descrições de tarefas visuais	cabeçalho
 crates/baak-engine/src/ui_cycle.rs	palavras reconhecidas em descrições de tarefas visuais	espaçamento

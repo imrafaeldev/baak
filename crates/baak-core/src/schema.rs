@@ -164,7 +164,40 @@ impl Default for Schema {
     }
 }
 
+/// How the workspace of a project is laid out on disk, under the `layout` key of its schema. Without it, a repository
+/// is a folder of the root.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Layout {
+    /// Folder of the root that holds the repositories.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repos_dir: Option<String>,
+    /// Folder of the root with the technical documentation, one section per subfolder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub docs_dir: Option<String>,
+    /// Title of the node the repositories and the documentation are part of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<String>,
+}
+
 impl Schema {
+    pub fn layout(&self) -> Layout {
+        self.extra
+            .get("layout")
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+            .unwrap_or_default()
+    }
+
+    /// Replaces the layout; an empty one removes the key.
+    pub fn set_layout(&mut self, layout: &Layout) {
+        if *layout == Layout::default() {
+            self.extra.remove("layout");
+        } else {
+            self.extra
+                .insert("layout".into(), serde_json::json!(layout));
+        }
+    }
+
     pub fn max_level(&self) -> u32 {
         self.lifecycle.intervals_days.len().saturating_sub(1) as u32
     }
@@ -192,6 +225,31 @@ impl Schema {
                 "relationTypes",
                 "schema: relationTypes must not be empty".into(),
             );
+        }
+        if let Some(raw) = self.extra.get("layout") {
+            match serde_json::from_value::<Layout>(raw.clone()) {
+                Err(e) => push("layout", format!("schema: invalid layout: {e}")),
+                Ok(layout) => {
+                    for (path, dir) in [
+                        ("layout.reposDir", &layout.repos_dir),
+                        ("layout.docsDir", &layout.docs_dir),
+                    ] {
+                        let inside = dir.as_deref().is_none_or(|dir| {
+                            !dir.is_empty()
+                                && std::path::Path::new(dir)
+                                    .components()
+                                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+                        });
+                        if !inside {
+                            push(
+                                path,
+                                "schema: a layout folder must be a relative path inside the project"
+                                    .into(),
+                            );
+                        }
+                    }
+                }
+            }
         }
         let lc = &self.lifecycle;
         if lc.intervals_days.is_empty() || lc.intervals_days.contains(&0) {

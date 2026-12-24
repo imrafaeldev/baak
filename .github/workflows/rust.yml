@@ -25,6 +25,7 @@ jobs:
       - run: python3 scripts/test_flow_bench.py target/debug/baak
       - run: python3 scripts/i18n_check.py --check
       - run: python3 scripts/doc_links.py
+      - run: python3 scripts/test_private_names.py
 
   web:
     runs-on: ubuntu-latest

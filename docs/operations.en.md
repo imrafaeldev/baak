@@ -130,6 +130,19 @@ JSON values before it nor the network transfer. On the graph route,
 `graph_value_us` also measures turning the graph into a JSON value. Logs do not
 include query parameters.
 
+## Where the repositories of a project live
+
+A source such as `code:shop-wallet:README.md` is looked up in `<root>/shop-wallet`.
+When the repositories sit together in a folder of the root, say which one:
+
+```bash
+baak project set-layout shop --repos-dir repos --docs-dir docs/handbook --platform "Shop platform"
+```
+
+`--docs-dir` and `--platform` are used by `baak seed`, which creates a node for each
+repository and for each section of the documentation. The command replaces the
+previous layout; without options, it goes back to the default.
+
 ## Code names in texts
 
 Files, folders, functions, tables and constants mentioned in the project's texts

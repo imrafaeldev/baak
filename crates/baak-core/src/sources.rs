@@ -1,9 +1,9 @@
 //! Traceable sources: path resolution, file/block hashing, git state and verification.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, RwLock};
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -136,18 +136,40 @@ pub fn parse_short(text: &str) -> Result<Source> {
     )))
 }
 
+/// Folder that holds the repositories of each root, from the `layout` of the project schema.
+static REPOS_DIRS: LazyLock<RwLock<HashMap<PathBuf, String>>> = LazyLock::new(Default::default);
+
+/// Records where the repositories of `root` live; `None` puts them back directly under it.
+pub fn set_repos_dir(root: &Path, dir: Option<&str>) {
+    if repos_dir(root).as_deref() == dir {
+        return;
+    }
+    let mut dirs = REPOS_DIRS.write().unwrap_or_else(|e| e.into_inner());
+    match dir {
+        Some(dir) => dirs.insert(root.to_path_buf(), dir.to_string()),
+        None => dirs.remove(root),
+    };
+}
+
+/// Folder of `root` that holds its repositories, when they are not directly under it.
+pub fn repos_dir(root: &Path) -> Option<String> {
+    REPOS_DIRS
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(root)
+        .cloned()
+}
+
 /// Directory of the repository a source lives in.
 pub fn repo_dir(root: &Path, s: &Source) -> PathBuf {
     match s.repo.as_deref() {
         _ if s.kind == SourceKind::Doc => root.to_path_buf(),
         None | Some("workspace") => root.to_path_buf(),
         Some(repo) => {
-            let legacy = root.join("shop-projects").join(repo);
-            if legacy.is_dir() {
-                legacy
-            } else {
-                root.join(repo)
-            }
+            let grouped = repos_dir(root).map(|dir| root.join(dir).join(repo));
+            grouped
+                .filter(|dir| dir.is_dir())
+                .unwrap_or_else(|| root.join(repo))
         }
     }
 }

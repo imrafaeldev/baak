@@ -1,18 +1,16 @@
-//! Idempotent seeding of the anchor nodes: the services (one per repository under
-//! `shop-projects/`) and the sections of the platform's technical documentation.
+//! Idempotent seeding of the anchor nodes: the services (one per repository) and the sections of the
+//! technical documentation, found through the `layout` of the project schema.
 //! Port of the legacy `semear.py`.
 
 use std::path::Path;
 
+use baak_core::schema::Layout;
 use baak_core::ops::{self, Ctx, NewEdge, NewNode};
 use baak_core::{Graph, BaakError, edge_id, text};
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{Baak, Result, WriteMeta};
-
-pub const DOCS: &str = "docs/documentacao-tecnica-da-plataforma-shop";
-pub const PLATFORM_ROOT: &str = "concept:plataforma-shop";
 
 /// What a seeding did.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -120,11 +118,11 @@ fn add(g: &mut Graph, ctx: &Ctx, input: NewNode, report: &mut SeedReport) {
     }
 }
 
-fn part_of(g: &mut Graph, ctx: &Ctx, from: &str, description: String, report: &mut SeedReport) -> Result<()> {
-    if g.node(from).is_none() || g.node(PLATFORM_ROOT).is_none() {
+fn part_of(g: &mut Graph, ctx: &Ctx, from: &str, platform: &str, description: String, report: &mut SeedReport) -> Result<()> {
+    if g.node(from).is_none() || g.node(platform).is_none() {
         return Ok(());
     }
-    if g.edge(&edge_id(from, "part-of", PLATFORM_ROOT)).is_some() {
+    if g.edge(&edge_id(from, "part-of", platform)).is_some() {
         return Ok(());
     }
     ops::link(
@@ -132,7 +130,7 @@ fn part_of(g: &mut Graph, ctx: &Ctx, from: &str, description: String, report: &m
         NewEdge {
             from: from.into(),
             kind: "part-of".into(),
-            to: PLATFORM_ROOT.into(),
+            to: platform.into(),
             description,
             proximity: Some(0.3),
             sources: Vec::new(),
@@ -161,27 +159,30 @@ fn name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn seed_graph(g: &mut Graph, ctx: &Ctx) -> Result<SeedReport> {
+fn seed_graph(g: &mut Graph, ctx: &Ctx, layout: &Layout) -> Result<SeedReport> {
     let mut report = SeedReport::default();
     let max = ctx.schema.max_summary;
     let root = ctx.root;
+    let platform = layout.platform.as_deref().unwrap_or_default();
+    let platform_id = format!("concept:{}", text::slugify(platform));
+    let docs = layout.docs_dir.as_deref();
 
-    let docs_index = root.join(DOCS).join("index.md");
-    if docs_index.is_file() {
+    if let Some(docs) = docs.filter(|docs| !platform.is_empty() && root.join(docs).join("index.md").is_file()) {
+        let docs_index = root.join(docs).join("index.md");
         let (title, par) = extract_markdown(&docs_index);
-        let summary = truncate(if !par.is_empty() { &par } else { title.as_deref().unwrap_or("Plataforma Shop.") }, max);
+        let summary = truncate(if !par.is_empty() { &par } else { title.as_deref().unwrap_or(platform) }, max);
         let input = node(
-            PLATFORM_ROOT,
+            &platform_id,
             "concept",
-            "Plataforma Shop",
+            platform,
             summary,
             "plataforma",
-            json!({"kind": "doc", "path": format!("{DOCS}/index.md")}),
+            json!({"kind": "doc", "path": format!("{docs}/index.md")}),
         );
         add(g, ctx, input, &mut report);
     }
 
-    for repo in subdirs(&root.join("shop-projects")) {
+    for repo in layout.repos_dir.iter().flat_map(|dir| subdirs(&root.join(dir))) {
         let repo_name = name(&repo);
         let Some(file) = ["CLAUDE.md", "README.md"].into_iter().find(|n| repo.join(n).is_file()) else {
             report.ignored.push(format!("service:{repo_name}: sem CLAUDE.md nem README.md"));
@@ -190,15 +191,15 @@ fn seed_graph(g: &mut Graph, ctx: &Ctx) -> Result<SeedReport> {
         let (_, par) = extract_markdown(&repo.join(file));
         let id = format!("service:{}", text::slugify(&repo_name));
         let summary = truncate(
-            &if par.is_empty() { format!("Repositório {repo_name} da plataforma Shop.") } else { par },
+            &if par.is_empty() { format!("Repositório {repo_name}.") } else { par },
             max,
         );
         let input = node(&id, "service", &repo_name, summary, "servico", json!({"kind": "code", "repo": repo_name, "path": file}));
         add(g, ctx, input, &mut report);
-        part_of(g, ctx, &id, format!("{repo_name} é um dos repositórios que compõem a plataforma Shop."), &mut report)?;
+        part_of(g, ctx, &id, &platform_id, format!("{repo_name} é um dos repositórios de {platform}."), &mut report)?;
     }
 
-    for section in subdirs(&root.join(DOCS)) {
+    for (docs, section) in docs.iter().flat_map(|docs| subdirs(&root.join(docs)).into_iter().map(move |s| (docs, s))) {
         let index = section.join("index.md");
         if !index.is_file() {
             continue;
@@ -217,10 +218,10 @@ fn seed_graph(g: &mut Graph, ctx: &Ctx) -> Result<SeedReport> {
             &shown,
             summary,
             "documentacao",
-            json!({"kind": "doc", "path": format!("{DOCS}/{section_name}/index.md")}),
+            json!({"kind": "doc", "path": format!("{docs}/{section_name}/index.md")}),
         );
         add(g, ctx, input, &mut report);
-        part_of(g, ctx, &id, format!("'{shown}' é uma seção da documentação técnica da plataforma."), &mut report)?;
+        part_of(g, ctx, &id, &platform_id, format!("'{shown}' é uma seção da documentação técnica da plataforma."), &mut report)?;
     }
     Ok(report)
 }
@@ -230,6 +231,65 @@ impl Baak {
     /// yet and links them to the platform root (`part-of`). Running it again changes nothing.
     /// With `dry_run`, reports without writing.
     pub async fn seed(&self, project: &str, meta: &WriteMeta, dry_run: bool) -> std::result::Result<SeedReport, BaakError> {
-        self.write(project, meta, dry_run, |g, ctx| seed_graph(g, ctx)).await
+        let layout = self.schema(project).await?.layout();
+        if layout.repos_dir.is_none() && layout.docs_dir.is_none() {
+            return Err(BaakError::invalid("the project has no layout to seed from")
+                .at("layout")
+                .hint("say where the repositories and the documentation live: baak project set-layout <project> --repos-dir <folder> --docs-dir <folder> --platform <title>"));
+        }
+        self.write(project, meta, dry_run, |g, ctx| seed_graph(g, ctx, &layout)).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use baak_core::sources;
+
+    #[tokio::test]
+    async fn the_layout_says_where_the_repositories_and_the_documentation_live() {
+        let dir = std::env::temp_dir().join(format!("baak-seed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.as_path();
+        for (path, text) in [
+            ("repos/shop-wallet/README.md", "# Wallet\n\nKeeps the balances.\n"),
+            ("handbook/index.md", "# Handbook\n\nHow the shop works.\n"),
+            ("handbook/payments/index.md", "# Payments\n\nHow money moves.\n"),
+        ] {
+            let file = root.join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        let store = baak_store::open("sqlite::memory:", Default::default()).await.unwrap();
+        store.migrate().await.unwrap();
+        let baak = Baak::new(store);
+        baak.create_project("shop", Some(&root.to_string_lossy()), None).await.unwrap();
+        let meta = WriteMeta::default();
+
+        let refused = baak.seed("shop", &meta, true).await.unwrap_err();
+        assert_eq!(refused.path.as_deref(), Some("layout"));
+
+        let source = sources::parse_short("code:shop-wallet:README.md").unwrap();
+        let before = baak.root("shop").await.unwrap();
+        assert_eq!(sources::resolve(&before, &source), before.join("shop-wallet/README.md"));
+
+        let outside = Layout { repos_dir: Some("../elsewhere".into()), ..Default::default() };
+        assert!(baak.set_layout("shop", &outside).await.is_err());
+
+        let layout = Layout {
+            repos_dir: Some("repos".into()),
+            docs_dir: Some("handbook".into()),
+            platform: Some("Shop platform".into()),
+        };
+        baak.set_layout("shop", &layout).await.unwrap();
+        let after = baak.root("shop").await.unwrap();
+        assert_eq!(sources::resolve(&after, &source), after.join("repos/shop-wallet/README.md"));
+
+        let report = baak.seed("shop", &meta, false).await.unwrap();
+        assert_eq!(report.created, ["concept:shop-platform", "service:shop-wallet", "concept:payments"]);
+        assert_eq!(report.edges, 2);
+        let again = baak.seed("shop", &meta, false).await.unwrap();
+        assert!(again.created.is_empty() && again.edges == 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

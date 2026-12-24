@@ -186,7 +186,7 @@ pub fn format(host: &str, event: &str, decision: Option<&str>) -> String {
     }
 }
 
-/// Repository cited by sources from the session directory (`shop-projects/<repo>` or `<repo>/...`).
+/// Repository cited by sources from the session directory (`<repos dir>/<repo>` or `<repo>/...`).
 fn repo_of_cwd(root: &Path, cwd: &Path) -> Option<String> {
     let rel = cwd
         .canonicalize()
@@ -194,13 +194,18 @@ fn repo_of_cwd(root: &Path, cwd: &Path) -> Option<String> {
         .strip_prefix(root.canonicalize().ok()?)
         .ok()?
         .to_path_buf();
+    let grouped = baak_core::sources::repos_dir(root)
+        .and_then(|dir| rel.strip_prefix(dir).ok())
+        .and_then(|rest| rest.components().next());
+    if let Some(repo) = grouped {
+        return Some(repo.as_os_str().to_string_lossy().to_string());
+    }
     let parts: Vec<String> = rel
         .components()
         .map(|c| c.as_os_str().to_string_lossy().to_string())
         .collect();
     match parts.as_slice() {
         [] => None,
-        [first, second, ..] if first == "shop-projects" => Some(second.clone()),
         [first, ..] if ["data", "docs", "knowledge", "scripts"].contains(&first.as_str()) => None,
         [first, ..] => Some(first.clone()),
     }
@@ -798,6 +803,18 @@ mod tests {
         let d = std::env::temp_dir().join(format!("baak-hooks-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_repository_of_a_session_follows_the_layout_of_the_project() {
+        let root = dir("layout");
+        let cwd = root.join("repos/shop-wallet/internal");
+        std::fs::create_dir_all(&cwd).unwrap();
+        assert_eq!(super::repo_of_cwd(&root, &cwd).as_deref(), Some("repos"));
+        baak_core::sources::set_repos_dir(&root, Some("repos"));
+        assert_eq!(super::repo_of_cwd(&root, &cwd).as_deref(), Some("shop-wallet"));
+        assert_eq!(super::repo_of_cwd(&root, &root), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     fn review_node(id: &str, ctx: &baak_core::ops::Ctx) -> baak_core::Node {

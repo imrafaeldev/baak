@@ -7,7 +7,7 @@ incluindo a leitura do corpo da resposta. Todos os tempos estão em ms.
 
 ## PostgreSQL no Neon
 
-Projeto Shop com 1.208 nós e 1.417 relações. Sessão autenticada e
+Projeto real com 1.208 nós e 1.417 relações. Sessão autenticada e
 conexão com channel binding obrigatório. O servidor foi reiniciado com o
 arquivo de cache SQLite já populado. Os valores de p95 anteriores foram
 medidos consultando a versão do banco remoto a cada requisição.

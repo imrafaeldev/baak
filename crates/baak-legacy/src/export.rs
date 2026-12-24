@@ -46,6 +46,7 @@ const OPAQUE_KEYS: &[&str] = &[
     "aliasOrigin",
     "extraction",
     "search",
+    "layout",
     "synonyms",
     "reposWithoutDomain",
     "propagation",
@@ -565,6 +566,7 @@ fn legacy_schema(schema: &Schema, ids: &IdMap) -> Result<Value> {
             "reposWithoutDomain",
             "extraction",
             "search",
+            "layout",
         ],
     );
     legacy_tree(&mut value, ids);

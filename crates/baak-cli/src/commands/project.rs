@@ -36,6 +36,19 @@ pub enum ProjectCommand {
         name: String,
         root: Option<PathBuf>,
     },
+    /// Says where the repositories and the documentation of a project live inside its root. Replaces the previous layout.
+    SetLayout {
+        name: String,
+        /// Folder of the root that holds the repositories (default: the root itself).
+        #[arg(long)]
+        repos_dir: Option<String>,
+        /// Folder of the root with the technical documentation.
+        #[arg(long)]
+        docs_dir: Option<String>,
+        /// Title of the node the repositories and the documentation are part of.
+        #[arg(long)]
+        platform: Option<String>,
+    },
 }
 
 pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
@@ -54,6 +67,10 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
                 .set_root(&name, root.as_deref().map(abs).as_deref())
                 .await?;
             print(baak.project(&name).await?)?
+        }
+        ProjectCommand::SetLayout { name, repos_dir, docs_dir, platform } => {
+            let layout = baak_core::schema::Layout { repos_dir, docs_dir, platform };
+            print(baak.set_layout(&name, &layout).await?.layout())?
         }
     }
     Ok(())

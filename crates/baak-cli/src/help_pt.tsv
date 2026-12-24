@@ -383,3 +383,7 @@ Turns the review on. It sends project content to the executor's model provider	L
 Writes the unit files without calling systemctl	Grava os arquivos de unidade sem chamar o systemctl
 Accounts for every item of the backlog recorded when its recovery started	Presta contas de cada item do passivo anotado quando a recuperação começou
 Recovers the backlog: keeps taking batches until each project has nothing left to try or the day's budget is spent	Recupera o passivo: segue pegando lotes até cada projeto não ter mais o que tentar ou o orçamento do dia acabar
+Says where the repositories and the documentation of a project live inside its root. Replaces the previous layout	Diz onde ficam os repositórios e a documentação de um projeto dentro da raiz. Substitui o layout anterior
+Folder of the root that holds the repositories (default: the root itself)	Pasta da raiz que guarda os repositórios (padrão: a própria raiz)
+Folder of the root with the technical documentation	Pasta da raiz com a documentação técnica
+Title of the node the repositories and the documentation are part of	Título do nó de que os repositórios e a documentação fazem parte

@@ -595,7 +595,7 @@ mod reserved_reviews {
     /// removed source, a cycle and an abandoned reservation.
     #[tokio::test]
     async fn review_recuperacao_ensaio() {
-        let projects = ["baak", "shop", "shop-api", "crm", "back-office"];
+        let projects = ["baak", "shop", "shop-api", "site", "back-office"];
         let server = fixture(projects[0]).await;
         let root = env!("CARGO_MANIFEST_DIR");
         for project in &projects[1..] {
@@ -661,14 +661,14 @@ mod reserved_reviews {
         assert!(submit(&server, vec![empty], false).await.is_err());
 
         // Resume: the removed source is replaced by the evidence, here and nowhere else.
-        let before = server.baak.graph("crm").await.unwrap();
+        let before = server.baak.graph("site").await.unwrap();
         submit(&server, vec![decision(abandoned, "unchanged")], false)
             .await
             .unwrap();
         let alpha = server.baak.graph(p).await.unwrap().0.node(IDS[0]).unwrap().clone();
         assert_eq!(alpha.cycle.status, Status::Active);
         assert_eq!(alpha.sources[0].path.as_deref(), Some("Cargo.toml"));
-        let after = server.baak.graph("crm").await.unwrap();
+        let after = server.baak.graph("site").await.unwrap();
         assert_eq!((after.0.node(IDS[0]), after.1), (before.0.node(IDS[0]), before.1));
 
         // A wrong confirmation is undone by a later review, and both stay in the history.
