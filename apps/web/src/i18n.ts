@@ -541,7 +541,7 @@ export const T = {
     // mapa ou lista (GRA-04)
     viewModeLabel: "Apresentação do recorte",
     viewMap: "Mapa",
-    noMap: "Este navegador não desenha o mapa: ele precisa do WebGL 2, que está desligado ou não existe aqui. A lista mostra os mesmos objetos.",
+    noMap: "Este navegador não conseguiu desenhar o mapa. A lista mostra os mesmos objetos.",
     noMapList: "Abrir a lista",
     spatial: {
       title: "Grafo 3D",
@@ -570,7 +570,7 @@ export const T = {
       closePanel: "Fechar painel",
       deck: "Deslize para percorrer",
       hint: "Arraste para girar · role para aproximar · setas para viajar · Esc para voltar",
-      error: "Não foi possível abrir o grafo 3D. Verifique se o WebGL 2 está disponível.",
+      error: "O grafo 3D precisa de WebGL 2. Volte ao mapa 2D para continuar.",
     },
     viewList: "Lista",
     listShown: "Mostrando o recorte em lista",

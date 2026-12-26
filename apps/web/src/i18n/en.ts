@@ -624,7 +624,7 @@ function englishGraph(T: Catalog): void {
     savedViewsEmpty: "No view saved in this browser.",
     viewModeLabel: "Slice presentation",
     viewMap: "Map",
-    noMap: "This browser cannot draw the map: it needs WebGL 2, which is turned off or missing here. The list shows the same objects.",
+    noMap: "This browser could not draw the map. The list shows the same objects.",
     noMapList: "Open the list",
     spatial: {
       title: "3D graph",
@@ -653,7 +653,7 @@ function englishGraph(T: Catalog): void {
       closePanel: "Close panel",
       deck: "Swipe to explore",
       hint: "Drag to rotate · scroll to zoom · arrows to travel · Esc to go back",
-      error: "Could not open the 3D graph. Check WebGL 2 availability.",
+      error: "The 3D graph needs WebGL 2. Return to the 2D map to continue.",
     },
     viewList: "List",
     listShown: "Showing the slice as a list",

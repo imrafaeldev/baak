@@ -166,6 +166,56 @@ try {
   }
   done.push("Suaves sobrevive à recarga no seletor e nas arestas; uma preferência inválida vale Automático, com o mesmo traçado do padrão");
 
+  // ------------------------------------------------------------------ inicialização e perda de WebGL
+  for (const mode of ["no-webgl", "init-error", "context-loss", "slow-webgl"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
+    await ctx.addInitScript((mode) => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      let calls = 0;
+      HTMLCanvasElement.prototype.getContext = function (type, options) {
+        if (type !== "webgl2") return get.call(this, type, options);
+        if (mode === "no-webgl" || (++calls > 1 && mode === "init-error")) return null;
+        const gl = get.call(this, type, options);
+        // Simula a identificação de hardware para exercitar a inicialização do Sigma no Chromium headless.
+        if (gl) {
+          const parameter = gl.getParameter.bind(gl);
+          gl.getParameter = (name) => name === gl.RENDERER || name === 0x9246 ? "Test GPU" : parameter(name);
+        }
+        return gl;
+      };
+    }, mode);
+    const pg = await ctx.newPage();
+    pg.on("pageerror", (e) => failures.push(e.message));
+    await pg.goto(`${origin}/#/p/arestas/graph?sel=module:gama`);
+    const stage = pg.locator(".grafo-mapa");
+    if (mode === "context-loss" || mode === "slow-webgl") {
+      await pg.waitForFunction(() => document.querySelector(".grafo-mapa")?.dataset.renderer === "webgl");
+      await stage.evaluate(async (box, mode) => {
+        if (mode === "context-loss") {
+          const gl = [...box.querySelectorAll("canvas")].map((canvas) => canvas.getContext("webgl2")).find(Boolean);
+          gl.getExtension("WEBGL_lose_context").loseContext();
+          return;
+        }
+        // A câmera solicita um quadro por passo. A cadência simulada de 15 FPS é sustentada por vários quadros.
+        for (let i = 0; i < 18 && box.dataset.renderer === "webgl"; i++) {
+          box.graphEngine.panBy(i % 2 ? 10 : -10, 0);
+          await new Promise((r) => setTimeout(r, 66));
+        }
+      }, mode);
+    }
+    await pg.waitForFunction(() => {
+      const stage = document.querySelector(".grafo-mapa");
+      const canvas = stage?.querySelector("canvas");
+      if (stage?.dataset.renderer !== "canvas" || !canvas?.width) return false;
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      return data.some((v, i) => i % 4 === 3 && v > 0);
+    });
+    assert.deepEqual((await view(pg)).selected, ["module:gama"], `${mode}: seleção preservada`);
+    assert.equal(await stage.locator("canvas").count(), 1, `${mode}: só o Canvas 2D fica no palco`);
+    await ctx.close();
+  }
+  done.push("Canvas 2D desenha e mantém a seleção sem WebGL, após falha de inicialização, após perda do contexto e com cadência lenta sustentada");
+
   // ------------------------------------------------------------------ grafo grande: 3.000 nós e 10.000 arestas
   {
     const N = 3000;

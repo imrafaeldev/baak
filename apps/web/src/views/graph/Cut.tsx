@@ -4,7 +4,7 @@
 import { Icon } from "../../components/Icon";
 import { fmt, relationLabel, statusLabel, T, typeLabel } from "../../i18n";
 import { useGraph } from "./context";
-import { DEFAULT_STATUS, lensActive, lensBands, LIMIT_DEFAULT, NO_DOMAIN } from "./model";
+import { DEFAULT_STATUS, lensActive, lensBands, defaultMapLimit, NO_DOMAIN } from "./model";
 
 /** Valor que não casa com nada: "nenhum" numa faceta em que a lista vazia significa "todos". */
 export const NONE = "__nenhum__";
@@ -35,7 +35,7 @@ export function useActiveFilters(): ActiveFilter[] {
   if (f.levelMin > 0 || f.levelMax < 5) chips.push({ key: "nivel", label: T.graph.chip(T.graph.level, `${f.levelMin}–${f.levelMax}`), remove: () => actions.setFilters({ levelMin: 0, levelMax: 5 }) });
   if (f.prox > 0) chips.push({ key: "prox", label: T.graph.chip(T.graph.proximity, `≥ ${f.prox.toLocaleString("pt-BR")}`), remove: () => actions.setFilters({ prox: 0 }) });
   if (f.due !== null) chips.push({ key: "vence", label: T.graph.chip(T.graph.due, `${fmt(f.due)} ${T.graph.dueDays}`), remove: () => actions.setFilters({ due: null }) });
-  if (f.limit !== LIMIT_DEFAULT) chips.push({ key: "limite", label: T.graph.chip(T.graph.limit, fmt(f.limit)), remove: () => actions.setFilters({ limit: LIMIT_DEFAULT }) });
+  if (f.limit !== defaultMapLimit()) chips.push({ key: "limite", label: T.graph.chip(T.graph.limit, fmt(f.limit)), remove: () => actions.setFilters({ limit: defaultMapLimit() }) });
   for (const id of state.out) {
     if (idx.nodes.has(id)) chips.push({ key: `fora:${id}`, label: T.graph.chip(T.graph.offMap, idx.nodes.get(id)!.title), remove: () => actions.setOut(state.out.filter((x) => x !== id)) });
   }

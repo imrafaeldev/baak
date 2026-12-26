@@ -13,7 +13,7 @@ import {
   type IdResolver,
   LENSES,
   type LensId,
-  LIMIT_DEFAULT,
+  defaultMapLimit,
   type Direction,
   type Filters,
   type StatusId,
@@ -137,7 +137,7 @@ export function parseState(q: URLSearchParams, resolve: IdResolver = (id) => id)
       levelMax: num("nivelMax", 5),
       prox: clamp(num("prox", 0), 0, 1),
       due: due !== null && due !== "" && !isNaN(+due) ? Math.max(0, +due) : null,
-      limit: Math.max(10, Math.floor(num("limite", LIMIT_DEFAULT))),
+      limit: Math.max(10, Math.floor(num("limite", defaultMapLimit()))),
       lens,
       band: lens !== "tipo" ? (q.get("faixa") ?? "") : "",
     },
@@ -199,7 +199,7 @@ export function stateParams(s: GraphState): Record<string, string | undefined> {
     nivelMax: f.levelMax < 5 ? String(f.levelMax) : undefined,
     prox: f.prox > 0 ? String(f.prox) : undefined,
     vence: f.due !== null ? String(f.due) : undefined,
-    limite: f.limit !== LIMIT_DEFAULT ? String(f.limit) : undefined,
+    limite: f.limit !== defaultMapLimit() ? String(f.limit) : undefined,
     lente: f.lens !== "tipo" ? f.lens : undefined,
     faixa: f.lens !== "tipo" && f.band ? f.band : undefined,
     sel: s.sel || undefined,
@@ -315,7 +315,7 @@ export function updateState(change: (s: GraphState) => void, opts: { push?: bool
 export function clearFilters(s: GraphState) {
   s.out = [];
   s.local = 0;
-  s.filters = { ...s.filters, status: DEFAULT_STATUS.slice(), types: [], rel: [], tags: [], repos: [], domains: [], levelMin: 0, levelMax: 5, prox: 0, due: null, limit: LIMIT_DEFAULT, band: "" };
+  s.filters = { ...s.filters, status: DEFAULT_STATUS.slice(), types: [], rel: [], tags: [], repos: [], domains: [], levelMin: 0, levelMax: 5, prox: 0, due: null, limit: defaultMapLimit(), band: "" };
 }
 
 // ------------------------------------------------------------------ preferências do navegador

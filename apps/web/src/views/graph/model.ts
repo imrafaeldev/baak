@@ -2,7 +2,7 @@
 // desenho: índices, status efetivo, saúde, lentes, filtros com contagem facetada, impacto, caminho, vizinhos a dois
 // saltos, agrupamento (Louvain determinístico), agregação de arestas e hubs. Tudo é calculado uma vez por troca de
 // dados ou de filtro (a tela memoriza) e nunca a cada quadro.
-import { emulated } from "./map/gpu";
+import { needsCanvas } from "./map/gpu";
 import type { CanvasIndexEntry, Edge, Graph, Node, Schema } from "../../api";
 import { relationLabel, T, typeLabel } from "../../i18n";
 
@@ -75,11 +75,8 @@ const DAY = 86_400_000;
 export const HUB_DEFAULT = 12;
 /** folhas acima disso recolhem sozinhas (FOLHAS_COLAPSO) */
 export const AUTO_COLLAPSE = 30;
-/**
- * Nós desenhados de uma vez quando ninguém pediu outro número. Com placa de vídeo, 2.000 se movem a 60 quadros por
- * segundo; imitada no processador, cada quadro desse tamanho custa perto de 200 ms, e o recorte volta a 600.
- */
-export const LIMIT_DEFAULT = emulated() ? 600 : 2000;
+/** Recorte inicial. Um limite explícito na URL tem precedência. */
+export const defaultMapLimit = () => needsCanvas() ? 600 : 2000;
 
 // ------------------------------------------------------------------ índice
 

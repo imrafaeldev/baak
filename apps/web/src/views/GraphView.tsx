@@ -30,6 +30,7 @@ import {
   buildIndex,
   buildView,
   computeVisible,
+  defaultMapLimit,
   facets as computeFacets,
   findPath,
   giants as findGiants,
@@ -242,8 +243,9 @@ function GraphScreen({
   }, [graph, idMap]);
 
   const queryKey = route.query.toString();
+  const [mapLimit, setMapLimit] = useState(defaultMapLimit);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const state = useMemo<GraphState>(() => parseState(route.query, resolve), [queryKey, resolve]);
+  const state = useMemo<GraphState>(() => parseState(route.query, resolve), [queryKey, resolve, mapLimit]);
   // a telemetria dos agentes só é lida quando algo na tela depende dela
   const wantsUsage = state.filters.lens === "uso" || state.analysis === "rastro" || asksUsage([state.ask, ...state.colors].join(" "));
   const usage = useQuery(wantsUsage ? ["usage", project, USAGE_DAYS] : null, () => api.usage(project, USAGE_DAYS));
@@ -501,7 +503,7 @@ function GraphScreen({
 
   const box = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<GraphEngine | null>(null);
-  /** o navegador não tem como desenhar o mapa (sem WebGL 2): a lista continua servindo */
+  /** A lista continua disponível se o navegador não oferece Canvas 2D. */
   const [undrawable, setUndrawable] = useState(false);
   useEffect(()=>engine?watchCamera(()=>engine.camera()):undefined,[engine]);
   const hoverStore = useMemo(() => createStore<HoverInfo | null>(null), []);
@@ -533,6 +535,7 @@ function GraphScreen({
         reducedMotion: readPref("movimento-reduzido", prefersReducedMotion()),
         mobile: isMobile(),
         scope: scopeOf(project),
+        onRenderFallback: () => setMapLimit(defaultMapLimit()),
       },
     );
     setEngine(e);

@@ -12,7 +12,7 @@ import { AnalysesMenu, ColorSearches, Reach } from "./Analyses";
 import { activeMode, EXPLORATION_MODES, MODE_ICON } from "./commands";
 import { useGraph } from "./context";
 import { ActiveChips, ForcedNote, NONE, useActiveFilters } from "./Cut";
-import { CATEGORIES, CATEGORY, CATEGORY_TOKEN, GROUP_MODES, LENSES, type LensId, lensActive, lensBands, LIMIT_DEFAULT, NO_DOMAIN, STATUSES, canonicalTag } from "./model";
+import { CATEGORIES, CATEGORY, CATEGORY_TOKEN, GROUP_MODES, LENSES, type LensId, lensActive, lensBands, defaultMapLimit, NO_DOMAIN, STATUSES, canonicalTag } from "./model";
 import { EDGE_STYLES, LAYOUTS, PANEL_LIMITS, readPref, type SavedView, savedViewsKey, updateState, usePref, writePref } from "./state";
 
 export { NONE };
@@ -508,7 +508,7 @@ function Filters() {
         </div>
         <div className="campo-num">
           <label>
-            {T.graph.limit} <input type="number" min={10} step={10} value={f.limit} onChange={(e) => actions.setFilters({ limit: Math.max(10, +e.target.value || LIMIT_DEFAULT) })} />
+            {T.graph.limit} <input type="number" min={10} step={10} value={f.limit} onChange={(e) => actions.setFilters({ limit: Math.max(10, +e.target.value || defaultMapLimit()) })} />
           </label>
         </div>
       </Section>

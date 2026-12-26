@@ -185,6 +185,7 @@ export interface EngineOptions {
   mobile: boolean;
   /** onde guardar as posições (conta e projeto); vazio não guarda */
   scope: string;
+  onRenderFallback?: () => void;
 }
 
 export interface RenderOptions {
@@ -291,7 +292,7 @@ export class GraphEngine {
     this.opts = opts;
     this.tokens = readTokens();
     this.measure();
-    this.renderer = new MapRenderer(stage, this.els, { palette: this.tokens, font: this.tokens.font, mobile: opts.mobile, curve: opts.edgeStyle, many: false, animate: !opts.reducedMotion });
+    this.renderer = new MapRenderer(stage, this.els, { palette: this.tokens, font: this.tokens.font, mobile: opts.mobile, curve: opts.edgeStyle, many: false, animate: !opts.reducedMotion }, opts.onRenderFallback);
     this.renderer.setView(this.zoom, this.pan);
     this.stopListening = this.listen();
     // painéis redimensionados ou recolhidos mudam o tamanho do palco

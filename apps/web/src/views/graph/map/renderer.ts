@@ -8,7 +8,8 @@ import { MultiDirectedGraph } from "graphology";
 import Sigma from "sigma";
 import { bend, type Curve, type Elements, type MapEdge, MapNode, type Pos } from "./elements";
 import { arrowLength, EDGE_FONT, edgeLook, type EdgeLook, LABEL_FONT, nodeLook, type NodeLook, type Palette } from "./look";
-import { emulated } from "./gpu";
+import { drawCanvas } from "./canvas";
+import { needsCanvas, preferCanvas } from "./gpu";
 import { NAME_LINE } from "./names";
 import { COLLAPSED, DEPTH, glyphOf, HAIRLINE, KIND, LABEL_MARGIN, NO_TIP, PRIMITIVES, shapeIndex, shapeName, SHEET_NAME, strip, STROKE, tipName } from "./primitives";
 
@@ -56,8 +57,6 @@ const same = (a: Attributes, b: Attributes) => {
 };
 const bind = (names: string[]) => Object.fromEntries(names.map((name) => [name, { attribute: name }]));
 
-/** parada da câmera (ms) que faz o mapa ser desenhado de novo, quando não há placa de vídeo */
-const REST = 120;
 /** tempo sem mudanças (ms) para preparar o desenho de um mapa coberto: o que está por cima dele aparece antes */
 const WARM_UP = 1000;
 
@@ -101,39 +100,54 @@ export class MapRenderer {
   private family: string;
   private zoom = 1;
   private pan: Pos = { x: 0, y: 0 };
-  /** sem placa de vídeo: mover a câmera desliza a última imagem, e o desenho espera ela parar */
-  readonly slow = emulated();
-  /** câmera entregue ao Sigma e câmera da imagem que está na tela */
-  private placed = { zoom: 1, pan: { x: 0, y: 0 } };
-  private shown: { zoom: number; pan: Pos } | null = null;
-  private rest = 0;
+  private cpu: HTMLCanvasElement | null = null;
+  private cpuFrame = 0;
+  private lastMotion = -Infinity;
+  private lastFrame = -Infinity;
+  private renderStart = 0;
+  private slowFrames = 0;
+  get slow() {
+    return this.cpu !== null;
+  }
+
   private dead = false;
 
   constructor(
     private box: HTMLElement,
     private els: Elements,
     private opts: RendererOptions,
+    private onFallback?: () => void,
   ) {
     this.family = legible(opts.font);
+    if (needsCanvas()) this.openCanvas();
+    else this.box.addEventListener("webglcontextlost", this.contextLost, true);
   }
 
   /** Outra tela está por cima do mapa (as comunidades, no celular, ou a lista)? */
   cover(covered: boolean) {
     this.covered = covered;
     // ao descobrir, espera o que esta mesma passada ainda vai mudar no mapa
-    queueMicrotask(() => this.prepare());
+    queueMicrotask(() => this.cpu ? this.requestCanvas() : this.prepare());
   }
   /** À vista, abre já; coberto, só depois de um tempo sem mudanças, para o primeiro toque não esperar por isso. */
   private prepare() {
     clearTimeout(this.warmUp);
-    if (this.sigma) return;
+    if (this.sigma || this.cpu) return;
     if (this.covered) this.warmUp = window.setTimeout(() => this.open(), WARM_UP);
     else this.open();
   }
 
   /** Prepara a placa e entrega o que há para desenhar. Sem nada no mapa, ou depois de destruído, não faz nada. */
   private open() {
-    if (this.sigma || this.dead || !this.els.nodes.size) return;
+    if (this.sigma || this.cpu || this.dead || !this.els.nodes.size) return;
+    try {
+      this.openSigma();
+    } catch {
+      this.useCanvas();
+    }
+  }
+
+  private openSigma() {
     const sigma = new Sigma(this.graph, this.box, {
       primitives: PRIMITIVES,
       styles: {
@@ -171,11 +185,9 @@ export class MapRenderer {
     } as unknown as ConstructorParameters<typeof Sigma>[2]);
     this.sigma = sigma;
     sigma.on("afterTexturesUpload", this.writeEdgesInFont);
-    if (this.slow)
-      sigma.on("afterRender", () => {
-        this.shown = this.placed;
-        this.slide();
-      });
+    sigma.on("beforeRender", () => { this.renderStart = performance.now(); });
+    sigma.on("afterRender", this.checkFrame);
+    this.box.dataset.renderer = "webgl";
     sigma.getMouseCaptor().enabled = false;
     sigma.getTouchCaptor().enabled = false;
     this.place();
@@ -194,10 +206,9 @@ export class MapRenderer {
   setView(zoom: number, pan: Pos) {
     this.zoom = zoom;
     this.pan = pan;
-    if (!this.slow || !this.shown) return this.place();
-    this.slide();
-    clearTimeout(this.rest);
-    this.rest = window.setTimeout(() => this.place(), REST);
+    this.lastMotion = performance.now();
+    if (this.cpu) this.requestCanvas();
+    else this.place();
   }
   /** Entrega a câmera ao Sigma, que desenha no próximo quadro. */
   private place() {
@@ -206,27 +217,70 @@ export class MapRenderer {
     const { width, height } = sigma.getDimensions();
     if (!width || !height) return;
     const side = Math.max(width, height);
-    this.placed = { zoom, pan };
     sigma.getCamera().setState({ x: 0.5 + (width / 2 - pan.x) / zoom / side, y: 0.5 - (height / 2 - pan.y) / zoom / side, ratio: 1 / zoom, angle: 0 });
   }
-  /** Leva a imagem que está na tela até onde a câmera já chegou. */
-  private slide() {
-    if (!this.shown) return;
-    const { zoom, pan } = this.shown;
-    const k = this.zoom / zoom;
-    const x = this.pan.x - pan.x * k;
-    const y = this.pan.y - pan.y * k;
-    const still = Math.abs(k - 1) < 1e-6 && Math.abs(x) < 0.01 && Math.abs(y) < 0.01;
-    for (const layer of this.box.querySelectorAll("canvas")) {
-      layer.style.transformOrigin = "0 0";
-      layer.style.transform = still ? "" : `translate(${x}px, ${y}px) scale(${k})`;
-    }
-  }
   resize() {
+    if (this.cpu) return this.requestCanvas();
     this.sigma?.resize();
     this.place();
     this.sigma?.scheduleRender();
   }
+
+  /** Só avalia quadros consecutivos durante o movimento. Pausas entre gestos e abas ocultas não contam. */
+  private checkFrame = () => {
+    const now = performance.now();
+    const elapsed = now - this.lastFrame;
+    this.lastFrame = now;
+    const moving = !this.covered && !document.hidden && this.renderStart - this.lastMotion < 250;
+    const slow = now - this.renderStart > 42 || (elapsed > 42 && elapsed < 250);
+    this.slowFrames = moving && slow ? this.slowFrames + 1 : 0;
+    if (this.slowFrames >= 5) queueMicrotask(this.useCanvas);
+  };
+
+  private openCanvas() {
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+    this.box.append(canvas);
+    this.box.dataset.renderer = "canvas";
+    this.cpu = canvas;
+    this.requestCanvas();
+  }
+
+  private contextLost = () => queueMicrotask(this.useCanvas);
+
+  private useCanvas = () => {
+    if (this.dead || this.cpu) return;
+    this.box.removeEventListener("webglcontextlost", this.contextLost, true);
+    clearTimeout(this.warmUp);
+    cancelAnimationFrame(this.frame);
+    preferCanvas();
+    try {
+      this.sigma?.kill();
+    } catch {
+      // Um contexto perdido pode impedir a liberação de recursos do Sigma.
+    } finally {
+      this.sigma = null;
+      this.graph.clear();
+      this.nodes.clear();
+      this.edges.clear();
+      this.owner.clear();
+      this.fades.clear();
+      this.pulsing.clear();
+      this.box.replaceChildren();
+      this.openCanvas();
+      this.onFallback?.();
+    }
+  };
+
+  private requestCanvas = () => {
+    const canvas = this.cpu;
+    if (!canvas || this.dead || this.covered || this.cpuFrame) return;
+    this.cpuFrame = requestAnimationFrame(() => {
+      this.cpuFrame = 0;
+      if (this.covered) return;
+      drawCanvas(canvas, this.els, this.opts, this.zoom, this.pan, this.requestCanvas);
+    });
+  };
 
   // -------------------------------------------------------------- nó
 
@@ -435,6 +489,7 @@ export class MapRenderer {
 
   /** Leva à placa o que mudou desde a última vez. */
   paint() {
+    if (this.cpu) return this.requestCanvas();
     const { els, opts } = this;
     for (const [id, d] of this.edges) {
       const now = els.edges.get(id);
@@ -541,6 +596,8 @@ export class MapRenderer {
 
   /** Os nós mudaram de lugar. As curvas são refeitas para as arestas de `around`, ou para todas com `null`. */
   moved(around: Iterable<MapNode> | null) {
+    if (this.cpu) return this.requestCanvas();
+    this.lastMotion = performance.now();
     for (const d of this.nodes.values()) if (d.node.group) this.writeNode(d);
     const centers = new Map<MapNode, Pos>();
     this.graph.updateEachNodeAttributes(
@@ -568,13 +625,21 @@ export class MapRenderer {
 
   /** O que está desenhado de um elemento (testes e diagnóstico). */
   look(id: string): NodeLook | EdgeLook | undefined {
+    if (this.cpu) {
+      const node = this.els.nodes.get(id);
+      if (node) return nodeLook(node, this.opts.palette, this.opts.mobile);
+      const edge = this.els.edges.get(id);
+      if (edge) return edgeLook(edge, this.opts.palette);
+    }
     return (this.nodes.get(id) ?? this.edges.get(id))?.look;
   }
 
   destroy() {
     this.dead = true;
     cancelAnimationFrame(this.frame);
-    clearTimeout(this.rest);
+    cancelAnimationFrame(this.cpuFrame);
+    this.box.removeEventListener("webglcontextlost", this.contextLost, true);
+    delete this.box.dataset.renderer;
     clearTimeout(this.warmUp);
     this.fades.clear();
     this.pulsing.clear();
