@@ -1,10 +1,10 @@
 // Tela do grafo (porte do visualizador: app.js, ui.js, render.js e companhia). Desktop: barra do grafo, barra lateral
-// (modos, canvases, trilhas, visão, filtros, legenda), palco (cytoscape, fundo, minimapa, controles, barra flutuante,
+// (modos, canvases, trilhas, visão, filtros, legenda), palco (mapa, fundo, minimapa, controles, barra flutuante,
 // cartão de hover, barra de status) e inspector (com o canvas encaixado em abas). Celular: o grafo ocupa a tela; a prévia
 // do nó, o menu do nó (tocar e segurar) e as folhas Explorar, Detalhes e Canvas (layers.ts) fazem o resto.
 //
 // Estado: tudo o que define a visão está na URL (views/graph/state.ts); preferências do navegador à parte. O motor
-// (views/graph/engine.ts) é criado uma vez e sincronizado por diferença; eventos do cytoscape não re-renderizam a tela.
+// (views/graph/engine.ts) é criado uma vez e sincronizado por diferença; eventos do mapa não re-renderizam a tela.
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, type CanvasIndexEntry, type GraphPage, idMap as loadIdMap, type Schema } from "../api";
 import { nodeId, relationType } from "../canvas/ids";
@@ -25,6 +25,7 @@ import type { Bridge } from "./graph/bridges";
 import { panorama, READABLE } from "./graph/communities";
 import { type AnalysisInfo, type ChangeMark, type ChangesInfo, createStore, GraphContext, type GraphCtx, type ScreenActions, type SearchInfo } from "./graph/context";
 import { GraphEngine, type HoverInfo } from "./graph/engine";
+import { canDraw } from "./graph/map/gpu";
 import {
   buildIndex,
   buildView,
@@ -499,8 +500,9 @@ function GraphScreen({
   // ---------------------------------------------------------------- motor (uma instância)
 
   const box = useRef<HTMLDivElement>(null);
-  const totalNodes = useRef(graph.totalNodes);
   const [engine, setEngine] = useState<GraphEngine | null>(null);
+  /** o navegador não tem como desenhar o mapa (sem WebGL 2): a lista continua servindo */
+  const [undrawable, setUndrawable] = useState(false);
   useEffect(()=>engine?watchCamera(()=>engine.camera()):undefined,[engine]);
   const hoverStore = useMemo(() => createStore<HoverInfo | null>(null), []);
   const handlers = useRef({
@@ -512,6 +514,10 @@ function GraphScreen({
     settled: (_densest: boolean) => {},
   });
   useEffect(() => {
+    if (!canDraw()) {
+      setUndrawable(true);
+      return;
+    }
     const e = new GraphEngine(
       box.current!,
       {
@@ -528,7 +534,6 @@ function GraphScreen({
         mobile: isMobile(),
         scope: scopeOf(project),
       },
-      totalNodes.current,
     );
     setEngine(e);
     // fechar a aba logo depois de arrumar o mapa não perde o arranjo
@@ -821,7 +826,7 @@ function GraphScreen({
       if (returnRef.current) return;
       const q = currentRoute().query;
       if (!plainView(parseState(q, resolve))) return;
-      const vp = engine ? { zoom: engine.cy.zoom(), pan: { ...engine.cy.pan() } } : undefined;
+      const vp = engine ? engine.camera() : undefined;
       saveReturn({ query: q.toString(), kind, ...vp });
     };
     const restore = () => {
@@ -1453,6 +1458,7 @@ function GraphScreen({
     view,
     facets: counts,
     engine,
+    undrawable,
     mobile,
     canvases,
     canvasNodes,

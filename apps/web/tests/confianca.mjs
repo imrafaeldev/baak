@@ -133,15 +133,15 @@ try {
   await suggestion.waitFor();
   assert.match(await suggestion.textContent(), /sugerida\s*sugestão: persiste em \(85%\)/);
   await suggestion.getByText("não é uma relação registrada").waitFor();
-  const cy = page.locator(".grafo-cy");
-  await page.waitForFunction(() => (document.querySelector(".grafo-cy")?.getAttribute("data-sugestao") ?? "").includes("persiste em"));
+  const stage = page.locator(".grafo-mapa");
+  await page.waitForFunction(() => (document.querySelector(".grafo-mapa")?.getAttribute("data-sugestao") ?? "").includes("persiste em"));
   assert.equal(await inspector.locator("header [data-natureza='declared']").count(), 1, "a relação gravada continua declarada");
   assert.equal((await apiJson("/graph")).edges.length, edgesBefore, "a sugestão não vira relação");
   await page.goto(projectUrl + `graph?sel=${encodeURIComponent(BUSCA)}`);
   await tab("Relações").click();
   await inspector.getByText("Relações de saída (3)").waitFor();
   assert.equal(await inspector.locator(".grupo-relacoes h3", { hasText: "persiste em" }).count(), 0, "nenhum grupo da sugestão");
-  assert.equal(await cy.getAttribute("data-sugestao"), "", "a sugestão sai com a seleção");
+  assert.equal(await stage.getAttribute("data-sugestao"), "", "a sugestão sai com a seleção");
   ok("natureza-da-relacao#sugerida: tracejada e rotulada no palco e no Inspector; contagens e grafo iguais");
 
   // ---------------------------------------------------------------- validade: desconhecido

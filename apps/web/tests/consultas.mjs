@@ -140,11 +140,11 @@ try {
   const line = page.locator(`.consulta-grafo[data-consulta="${QID}"][data-estado="ok"]`);
   await line.waitFor();
   const nodeItems = cli.itens.filter((i) => i.natureza === "node").length;
-  await page.waitForFunction((n) => document.querySelector(".grafo-cy")?.dataset.consulta === String(n), nodeItems);
-  assert.equal(await page.locator(".grafo-cy").getAttribute("data-esmaecidos"), "0", "o restante do projeto continua visível");
+  await page.waitForFunction((n) => document.querySelector(".grafo-mapa")?.dataset.consulta === String(n), nodeItems);
+  assert.equal(await page.locator(".grafo-mapa").getAttribute("data-esmaecidos"), "0", "o restante do projeto continua visível");
   assert.match(await line.textContent(), /Quem lê os contadores/);
   await line.getByRole("button", { name: "Limpar consulta" }).click();
-  await page.waitForFunction(() => document.querySelector(".grafo-cy")?.dataset.consulta === "0");
+  await page.waitForFunction(() => document.querySelector(".grafo-mapa")?.dataset.consulta === "0");
   ok("consulta-salva#no-grafo: os resultados ficam destacados, nada esmaece, e Limpar desfaz");
 
   // ---------------------------------------------------------------- canvas com blocos vivo e congelado

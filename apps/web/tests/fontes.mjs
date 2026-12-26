@@ -77,14 +77,19 @@ try {
   await page.locator("[aria-label=\"Escolher tema\"]").waitFor();
   assert.equal(await family("body"), "Atkinson Hyperlegible Next");
 
-  // grafo: o cytoscape aceita a família e a troca chega a ele sem recarregar
+  // grafo: a fonte dos nomes de nós e de relações é a do tema, e a troca chega a eles sem recarregar
   await page.goto(`${origin}/#/p/fontes/graph`);
-  const graphFont = () => page.evaluate(() => document.querySelector(".grafo-cy")?._cyreg?.cy?.nodes()[0]?.style("font-family") ?? "");
-  await page.waitForFunction(() => document.querySelector(".grafo-cy")?._cyreg?.cy?.nodes().length > 0);
-  assert.match(await graphFont(), /^Atkinson Hyperlegible Next/);
+  const graphFont = () => page.evaluate(() => {
+      const { renderer } = document.querySelector(".grafo-mapa").graphEngine;
+      const node = renderer.graph.getNodeAttribute(renderer.graph.nodes()[0], "labelFont");
+      return [node.replace(/^\d+ "?/, ""), renderer.sigma.internals.edgeLabelProgram.defaultFontKey.replace(/^"/, "")];
+    });
+  await page.waitForFunction(() => (document.querySelector(".grafo-mapa")?.graphEngine?.els.nodes.size ?? 0) > 0 && document.querySelector(".grafo-mapa").graphEngine.renderer.sigma?.internals.edgeLabelProgram);
+  for (const font of await graphFont()) assert.match(font, /^Atkinson Hyperlegible Next/);
   await page.locator("[aria-label=\"Escolher tema\"]").click();
   await page.locator('[data-opcao-fonte="inter"]').click();
-  await page.waitForFunction(() => /^Inter/.test(document.querySelector(".grafo-cy")._cyreg.cy.nodes()[0].style("font-family")));
+  for (let i = 0; i < 50 && !(await graphFont()).every((font) => /^Inter/.test(font)); i++) await page.waitForTimeout(100);
+  for (const font of await graphFont()) assert.match(font, /^Inter/);
   await page.locator(".tema-fechar").click();
   await shot("grafo");
 

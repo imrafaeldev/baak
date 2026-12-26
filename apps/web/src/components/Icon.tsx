@@ -36,6 +36,8 @@ const PATHS = {
   comando: "<path d=\"M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3\"/>",
   menu: "<path d=\"M4 12h16M4 6h16M4 18h16\"/>",
   painel: "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M15 3v18\"/>",
+  tocar: "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>",
+  pausar: "<rect x=\"14\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/><rect x=\"6\" y=\"4\" width=\"4\" height=\"16\" rx=\"1\"/>",
   rede: "<rect x=\"16\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"2\" y=\"16\" width=\"6\" height=\"6\" rx=\"1\"/><rect x=\"9\" y=\"2\" width=\"6\" height=\"6\" rx=\"1\"/><path d=\"M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8\"/>",
   garfo: "<circle cx=\"12\" cy=\"18\" r=\"3\"/><circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"18\" cy=\"6\" r=\"3\"/><path d=\"M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9M12 12v3\"/>",
   relogio: "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>",
@@ -73,7 +75,7 @@ const TYPE_ICON: Record<string, IconName> = {
 
 export const typeIcon = (type: string): IconName => TYPE_ICON[type] ?? "atomo";
 
-/** SVG interno do ícone (paths), para quem desenha fora do React (ícones dos nós no cytoscape). */
+/** SVG interno do ícone (paths), para quem desenha fora do React (ícones dos nós no mapa). */
 export const iconPaths = (name: IconName): string => PATHS[name];
 
 export function Icon({ name, className = "ico" }: { name: IconName; className?: string }) {

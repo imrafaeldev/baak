@@ -124,6 +124,8 @@ export interface GraphCtx {
   view: GraphView;
   facets: Facets;
   engine: GraphEngine | null;
+  /** sem WebGL 2: o mapa não aparece, só a lista */
+  undrawable: boolean;
   mobile: boolean;
   canvases: CanvasIndexEntry[];
   /** nós (ids atuais) citados por um canvas */

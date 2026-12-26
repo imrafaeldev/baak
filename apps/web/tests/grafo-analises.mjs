@@ -131,23 +131,23 @@ try {
     await ready(page);
     return page;
   };
-  const ready = (page) => page.waitForFunction(() => document.querySelector(".grafo-cy")?.dataset.layout === "pronto");
+  const ready = (page) => page.waitForFunction(() => document.querySelector(".grafo-mapa")?.dataset.layout === "pronto");
   const params = async (page) => new URLSearchParams((await page.evaluate(() => location.hash)).split("?")[1] ?? "");
-  const cy = (page, fn, arg) => page.evaluate(([code, x]) => new Function("cy", "x", `return (${code})(cy, x)`)(document.querySelector(".grafo-cy")._cyreg.cy, x), [fn.toString(), arg]);
-  const positions = (page) => cy(page, (cy) => Object.fromEntries(cy.nodes().map((n) => [n.id(), [Math.round(n.position("x")), Math.round(n.position("y"))]])));
-  const withClass = (page, cls) => cy(page, (cy, c) => cy.elements(`.${c}`).map((e) => e.id()).sort(), cls);
+  /** Lê o mapa vivo: `fn` recebe o motor (views/graph/engine.ts) e o argumento. */
+  const map = (page, fn, arg) => page.evaluate(([code, x]) => new Function("map", "x", `return (${code})(map, x)`)(document.querySelector(".grafo-mapa").graphEngine, x), [fn.toString(), arg]);
+  const positions = (page) => map(page, (map) => Object.fromEntries([...map.els.nodes.values()].map((n) => [n.id, [Math.round(n.x), Math.round(n.y)]])));
+  const withClass = (page, cls) => map(page, (map, c) => map.els.withClass(c).map((e) => e.id).sort(), cls);
   const menu = (page, name) => page.locator(".grafo-lateral").getByRole("button", { name, exact: true }).click();
   const panel = (page) => page.locator(".analise");
   /** o que a análise acendeu está à vista, fora do que o painel cobre */
   const uncovered = async (page, ids) => {
     await page.waitForTimeout(500);
     const hidden = await page.evaluate((wanted) => {
-      const box = document.querySelector(".grafo-cy");
-      const cy = box._cyreg.cy;
+      const box = document.querySelector(".grafo-mapa");
       const at = box.getBoundingClientRect();
       const over = document.querySelector(".analise").getBoundingClientRect();
       return wanted.filter((id) => {
-        const p = cy.getElementById(id).renderedPosition();
+        const p = box.graphEngine.screenPosition(id);
         const [x, y] = [p.x + at.left, p.y + at.top];
         return x < at.left || x > at.right || y < at.top || y > at.bottom || (x > over.left && x < over.right && y > over.top && y < over.bottom);
       });
@@ -226,7 +226,7 @@ try {
       await box.getByText("leu 0 · escreveu 63").waitFor();
       await box.getByRole("button", { name: "sessão", exact: true }).click();
       await box.getByRole("heading", { name: "Leu · 4" }).waitFor();
-      await page.waitForFunction(() => document.querySelector(".grafo-cy")._cyreg.cy.nodes(".rastro-lido").length === 4);
+      await page.waitForFunction(() => document.querySelector(".grafo-mapa").graphEngine.els.withClass("rastro-lido").length === 4);
       assert.deepEqual(await withClass(page, "rastro-lido"), [DECISION, HUB, idOf(0, 0), idOf(0, 1)].sort());
       await uncovered(page, [DECISION, HUB, idOf(0, 0), idOf(0, 1)]);
       await box.getByRole("button", { name: "Todas as sessões" }).click();
@@ -248,10 +248,10 @@ try {
       await item.first().waitFor();
       assert.equal(await item.count(), 1, "o gigante não conta como ligação e o par sem assunto comum não aparece");
       assert.match(await item.textContent(), /Em comum: .*fatura.*nenhuma ligação/);
-      const edges = await cy(page, (cy) => cy.edges().length);
+      const edges = await map(page, (map) => map.els.edges.size);
       await item.getByRole("button", { name: "Ver no mapa" }).click();
-      await page.waitForFunction(() => document.querySelector(".grafo-cy")._cyreg.cy.edges(".ponte").length === 1);
-      assert.equal(await cy(page, (cy) => cy.edges(".ponte").style("line-style")), "dashed");
+      await page.waitForFunction(() => document.querySelector(".grafo-mapa").graphEngine.els.withClass("ponte").length === 1);
+      assert.equal(await map(page, (map) => map.look(map.els.withClass("ponte")[0].id).style), "dashed");
       await page.locator(".resumo-status").getByText("65 relações").waitFor();
       await item.getByRole("button", { name: "Relacionar…" }).click();
       const editor = page.getByRole("dialog");
@@ -259,7 +259,7 @@ try {
       await page.keyboard.press("Escape");
       await editor.waitFor({ state: "detached" });
       await item.getByRole("button", { name: "Dispensar" }).click();
-      await page.waitForFunction((n) => document.querySelector(".grafo-cy")._cyreg.cy.edges().length === n, edges);
+      await page.waitForFunction((n) => document.querySelector(".grafo-mapa").graphEngine.els.edges.size === n, edges);
       await page.reload();
       await box.getByText("Nenhum par parecido sem ligação nesta visão.").waitFor();
       await box.getByRole("button", { name: "Mostrar a dispensada" }).click();
@@ -273,8 +273,8 @@ try {
       await box.getByText("7 objetos sentem a mudança.").waitFor();
       await box.getByText("direto · Gateway chama Cobrança recorrente").waitFor();
       assert.equal((await params(page)).get("simular"), `remover:${idOf(0, 0)}`);
-      assert.equal(await cy(page, (cy, id) => cy.getElementById(id).hasClass("esmaecido"), HUB), false);
-      assert.equal(await cy(page, (cy, id) => cy.getElementById(id).hasClass("esmaecido"), G2[3]), true);
+      assert.equal(await map(page, (map, id) => map.els.get(id).has("esmaecido"), HUB), false);
+      assert.equal(await map(page, (map, id) => map.els.get(id).has("esmaecido"), G2[3]), true);
       await box.getByText("Mudar", { exact: true }).click();
       await page.waitForFunction(() => decodeURIComponent(location.hash).includes("simular=alterar:"));
       await box.getByText("Nada foi gravado.", { exact: false }).waitFor();
@@ -291,13 +291,15 @@ try {
       const slider = bar.getByLabel("Data do mapa");
       await slider.focus();
       await slider.press("Home");
-      await page.waitForFunction(() => Number(document.querySelector(".grafo-cy").dataset.ausentes) >= 25);
+      await page.waitForFunction(() => Number(document.querySelector(".grafo-mapa").dataset.ausentes) >= 25);
       assert.ok((await params(page)).get("em"), "a data vai para o link");
-      const pan = () => cy(page, (cy) => [Math.round(cy.pan().x), Math.round(cy.pan().y), cy.zoom().toFixed(3)]);
-      await page.waitForTimeout(500);
+      const pan = () => map(page, (map) => { const { pan, zoom } = map.camera(); return [Math.round(pan.x), Math.round(pan.y), zoom.toFixed(3)]; });
+      // a barra do tempo cobre parte do palco e o mapa se reenquadra: a medida só vale com a câmera parada
+      await page.waitForTimeout(100);
+      await page.waitForFunction(() => !document.querySelector(".grafo-mapa").graphEngine.moving);
       const camera = await pan();
       await bar.getByRole("button", { name: "Reproduzir" }).click();
-      await page.waitForFunction(() => document.querySelector(".grafo-cy").dataset.ausentes === "0", null, { timeout: 20000 });
+      await page.waitForFunction(() => document.querySelector(".grafo-mapa").dataset.ausentes === "0", null, { timeout: 20000 });
       await bar.getByRole("button", { name: "Reproduzir" }).waitFor();
       assert.deepEqual(await positions(page), still, "ninguém sai do lugar");
       assert.deepEqual(await pan(), camera, "a câmera espera quem ainda vai surgir");
@@ -307,18 +309,18 @@ try {
       const day = iso(50).slice(0, 10);
       const dated = await open(`?em=${day}`);
       await dated.locator(".barra-tempo").getByText("11 de 27 objetos").waitFor();
-      assert.equal(await cy(dated, (cy, id) => cy.getElementById(id).visible(), G2[0]), false);
-      assert.equal(await cy(dated, (cy, id) => cy.getElementById(id).visible(), G0[0]), true);
+      assert.equal(await map(dated, (map, id) => !map.look(id).hidden, G2[0]), false);
+      assert.equal(await map(dated, (map, id) => !map.look(id).hidden, G0[0]), true);
     },
     // ---------------------------------------------------------------- vizinhança, bússola, dominantes e cores
     async alcance() {
       const page = await open(`?sel=${encodeURIComponent(idOf(0, 0))}`);
       const sidebar = page.locator(".grafo-lateral");
-      await page.locator(".grafo-cy").focus().catch(() => {});
+      await page.locator(".grafo-mapa").focus().catch(() => {});
       await sidebar.getByRole("radiogroup", { name: "Vizinhança" }).getByText("1", { exact: true }).click();
       await page.locator(".nota-alcance").getByText("Só a vizinhança de Cobrança recorrente, até 1 relação.").waitFor();
       await ready(page);
-      const near = await cy(page, (cy) => cy.nodes().map((n) => n.id()));
+      const near = await map(page, (map) => [...map.els.nodes.keys()]);
       assert.ok(near.includes(HUB) && near.includes(DECISION) && !near.includes(G2[3]), `vizinhança de 1 salto: ${near}`);
       await sidebar.locator("#sec-visao").evaluate((el) => { el.open = true; });
       await page.locator("#g-layout").selectOption("bussola");
@@ -329,17 +331,17 @@ try {
       assert.ok(at[HUB][1] > root[1] + 40, "quem depende dele fica embaixo");
       assert.ok(at[DECISION][0] < root[0] - 40, "o que o sustenta fica à esquerda");
       await page.locator(".nota-alcance").getByRole("button", { name: "Ver o mapa inteiro" }).click();
-      await page.waitForFunction(() => document.querySelector(".grafo-cy")._cyreg.cy.nodes().length === 27);
+      await page.waitForFunction(() => document.querySelector(".grafo-mapa").graphEngine.els.nodes.size === 27);
       assert.equal((await params(page)).get("layout"), null, "a bússola sai com a vizinhança");
 
       await sidebar.getByRole("switch", { name: "Sem os nós dominantes" }).click();
       await page.locator(".nota-alcance").getByText("Fora do mapa: Gateway").waitFor();
-      assert.equal(await cy(page, (cy, id) => cy.getElementById(id).length, HUB), 0);
+      assert.equal(await map(page, (map, id) => map.els.nodes.has(id), HUB), false);
       await page.locator(".nota-alcance").getByRole("button", { name: "Devolver" }).click();
-      await page.waitForFunction((id) => document.querySelector(".grafo-cy")._cyreg.cy.getElementById(id).length === 1, HUB);
+      await page.waitForFunction((id) => document.querySelector(".grafo-mapa").graphEngine.els.nodes.has(id), HUB);
 
       await sidebar.locator("#sec-cores").evaluate((el) => { el.open = true; });
-      const tint = (id) => cy(page, (cy, x) => cy.getElementById(x).style("background-color"), id);
+      const tint = (id) => map(page, (map, x) => map.look(x).fill, id);
       const plain = await tint(G2[2]);
       for (const term of ["cobrança", "plano"]) {
         await sidebar.getByLabel("Busca a colorir").fill(term);
@@ -355,11 +357,11 @@ try {
     // ---------------------------------------------------------------- o mapa fica como a pessoa deixou
     async lugar() {
       const page = await open();
-      const at = await cy(page, (cy, id) => cy.getElementById(id).renderedPosition(), G2[4]);
-      const box = await page.locator(".grafo-cy").boundingBox();
+      const at = await map(page, (map, id) => map.screenPosition(id), G2[4]);
+      const box = await page.locator(".grafo-mapa").boundingBox();
       const near = await positions(page);
       await page.mouse.move(box.x + at.x, box.y + at.y);
-      await page.waitForFunction(() => document.querySelector(".grafo-cy")._cyreg.cy.elements(".hover-fora").length > 0);
+      await page.waitForFunction(() => document.querySelector(".grafo-mapa").graphEngine.els.withClass("hover-fora").length > 0);
       await page.mouse.down();
       await page.mouse.move(box.x + at.x - 60, box.y + at.y + 30, { steps: 8 });
       await page.waitForTimeout(150);

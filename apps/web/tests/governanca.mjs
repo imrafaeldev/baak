@@ -1094,7 +1094,7 @@ try {
     const text = async (pg, tela) => (await notice(pg, tela).locator(".ft-texto").textContent()).replace(/\s+/g, " ").trim();
     const cards = (pg) => pg.locator(".lista-canvas .cartao-canvas").evaluateAll((l) => l.map((a) => a.dataset.canvas));
     const specIds = (pg) => pg.locator(".ch-lista-specs code").evaluateAll((l) => l.map((c) => c.textContent.trim()).sort());
-    const cy = (pg) => pg.locator(".grafo-cy");
+    const cy = (pg) => pg.locator(".grafo-mapa");
     const hasAll = (pg) => pg.evaluate(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("tudo"));
     for (const locale of ["pt-BR", "en-US"]) {
       const en = locale === "en-US";
@@ -1131,7 +1131,7 @@ try {
 
       // Grafo: o nó do Trabalho em destaque, o resto esmaecido; a lista diz em texto; Ver tudo e voltar ao foco
       await pg.goto(`${origin}/#/p/trabalho/graph`);
-      await pg.locator(".grafo-cy[data-trabalho='1']").waitFor();
+      await pg.locator(".grafo-mapa[data-trabalho='1']").waitFor();
       assert.ok(+(await cy(pg).getAttribute("data-esmaecidos")) >= 1, "o restante esmaece");
       assert.equal(await text(pg, "grafo"), en ? `Highlighting 1 node of work item trab-x · ${await cy(pg).getAttribute("data-esmaecidos")} faded`
         : `Destacando 1 nó do Trabalho trab-x · ${await cy(pg).getAttribute("data-esmaecidos")} esmaecidos`);
@@ -1142,11 +1142,11 @@ try {
       assert.match(await marked.textContent(), en ? /Nó do Trabalho X[\s\S]*in the active work item/ : /Nó do Trabalho X[\s\S]*do Trabalho ativo/);
       await pg.getByRole("tab", { name: en ? "Map" : "Mapa" }).click();
       await notice(pg, "grafo").getByRole("button", { name: en ? "Show all" : "Ver tudo" }).click();
-      await pg.locator(".grafo-cy[data-trabalho='0'][data-esmaecidos='0']").waitFor();
+      await pg.locator(".grafo-mapa[data-trabalho='0'][data-esmaecidos='0']").waitFor();
       assert.equal(await hasAll(pg), "1");
       assert.equal(await text(pg, "grafo"), en ? "Showing the whole project (work item trab-x active)" : "Mostrando o projeto inteiro (Trabalho trab-x ativo)");
       await notice(pg, "grafo").getByRole("button", { name: en ? "Focus on the work item" : "Focar no Trabalho" }).click();
-      await pg.locator(".grafo-cy[data-trabalho='1']").waitFor();
+      await pg.locator(".grafo-mapa[data-trabalho='1']").waitFor();
       assert.equal(await hasAll(pg), null);
       assert.equal(await pg.evaluate(() => new URLSearchParams(location.hash.split("?")[1] ?? "").get("w")), "trab-x", "Focar no Trabalho mantém w");
 

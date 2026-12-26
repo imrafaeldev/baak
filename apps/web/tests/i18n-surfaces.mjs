@@ -201,7 +201,7 @@ try {
   // dialogs and menus
   await page.goto(at("graph", "", "sel=service%3Abilling"));
   await settle(page);
-  await page.locator(".grafo-cy").click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.locator(".grafo-mapa").click({ position: { x: 5, y: 5 } }).catch(() => {});
   await page.keyboard.press("?");
   await page.getByRole("dialog").first().waitFor();
   await englishOnly(page, "graph shortcuts dialog");

@@ -19,7 +19,7 @@ const NAMED = 3;
 const MAX_NAMES = 24;
 
 export function usePanorama() {
-  const { idx, view: current, state, mobile, community, workOnly, whole, analysis, work, savedQuery } = useGraph();
+  const { idx, view: current, state, mobile, community, workOnly, whole, analysis, work, savedQuery, partial } = useGraph();
   const [on, setOn] = usePref("panorama", true);
   // com só uma parte à vista, o índice segue listando todas
   const view = whole ?? current;
@@ -30,8 +30,10 @@ export function usePanorama() {
   // sem nada do Trabalho nesta visão, ou depois de "Ver tudo", as comunidades voltam a orientar
   const working = !!work && !work.focus.all && (!work.focus.scope || work.kept > 0);
   const highlights = state.analysis || state.q || analysis.local || working || savedQuery;
-  const overview = drawn && mobile && !highlights && view.ids.length > READABLE && data.communities.length > 1;
-  return { data, view, on, setOn, overview, drawn: drawn && !overview };
+  const opening = drawn && mobile && !highlights;
+  const overview = opening && view.ids.length > READABLE && data.communities.length > 1;
+  // com nós ainda chegando, as comunidades devem tomar a tela: preparar o mapa agora só as atrasaria
+  return { data, view, on, setOn, overview, covers: overview || (opening && partial), drawn: drawn && !overview };
 }
 export type Panorama = ReturnType<typeof usePanorama>;
 
@@ -74,9 +76,9 @@ export function PanoramaLayer({ pano }: { pano: Panorama }) {
         const at = new Map<string, { x: number; y: number }>();
         const b = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
         for (const id of c.members) {
-          const n = engine.cy.getElementById(id);
-          if (!n.length) continue;
-          const { x, y } = n.position();
+          const p = engine.position(id);
+          if (!p) continue;
+          const { x, y } = p;
           at.set(id, { x: x * zoom + camera.pan.x, y: y * zoom + camera.pan.y });
           b.x1 = Math.min(b.x1, x);
           b.y1 = Math.min(b.y1, y);
@@ -177,7 +179,7 @@ export function PanoramaLayer({ pano }: { pano: Panorama }) {
         className="pano-nomes"
         role="group"
         aria-label={t("Comunidades no mapa", "Communities on the map")}
-        onWheel={(e) => engine?.cy.container()?.dispatchEvent(new WheelEvent("wheel", e.nativeEvent))}
+        onWheel={(e) => engine?.stage.dispatchEvent(new WheelEvent("wheel", e.nativeEvent))}
       >
         {shown.slice(0, MAX_NAMES).map((c) => (
           <Name key={c.key} c={c} />

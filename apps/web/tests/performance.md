@@ -166,3 +166,35 @@ quando há duas medidas.
 
 O que resta na abertura é o primeiro desenho do canvas. Grafos reais e
 aparelhos móveis exigem medições próprias.
+
+## Mapa do Grafo na placa de vídeo (Sigma 4)
+
+Medição de 26 de dezembro de 2026. O mapa trocou o Cytoscape, que desenhava
+no processador, pelo Sigma 4, que desenha com WebGL 2. As linhas da tabela de
+PERF-01 acima são do motor antigo.
+
+Grafo sintético com 3.000 nós e 10.000 ligações, no aplicativo de produção,
+em Chromium com uma GTX 1660. "Celular" é 402 × 680 com densidade 3 e CPU 4×
+mais lenta, emulado no mesmo computador: não houve teste em aparelho físico.
+
+| Gesto | Antes | Depois |
+| --- | ---: | ---: |
+| Mover o mapa, computador | 17 quadros/s | 60 quadros/s |
+| Zoom, computador | 58 quadros/s | 60 quadros/s |
+| Mover o mapa, celular | 13 quadros/s | 60 quadros/s |
+| Zoom, celular | 41 quadros/s | 60 quadros/s |
+
+| Outros custos | Antes | Depois |
+| --- | ---: | ---: |
+| `GraphView-*.js` | 707,1 kB (220,4 kB gzip) | 734,3 kB (203,1 kB gzip) |
+| Abrir o Grafo no computador, com placa | 0,46 s | 0,48 s |
+| Abrir o Grafo no celular, até as comunidades | 1,0 s | 0,9 s |
+
+Sem placa de vídeo o navegador imita uma no processador (SwiftShader, llvmpipe),
+e cada quadro custa caro. O motor reconhece esse caso pelo nome da placa: a
+imagem pronta desliza com a câmera, o mapa é redesenhado quando ela para, a
+acomodação vai direto ao lugar final e o recorte padrão fica em 600 nós, contra
+2.000 com placa. Assim, mover o mapa fica em 17 ms no p95 e selecionar um nó em
+124 ms (`edge-styles.mjs` limita a 150 e 250 ms). Abrir o mapa no computador
+continua mais lento que antes: 2,4 s contra 0,5 s. Sem WebGL 2, a tela avisa e
+oferece a Lista.

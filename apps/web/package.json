@@ -2,7 +2,7 @@
   "name": "baak-web",
   "private": true,
   "license": "MIT",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "type": "module",
   "description": "baak UI: installable PWA for mobile and the Tauri desktop webview.",
   "scripts": {
@@ -15,12 +15,14 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
-    "cytoscape": "^3.35.0",
     "d3-force": "^3.0.0",
     "dompurify": "^3.5.1",
+    "graphology": "^0.26.0",
     "marked": "^15.0.12",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sigma": "^4.1.4",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -40,6 +42,7 @@
     "@types/d3-force": "^3.0.10",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",

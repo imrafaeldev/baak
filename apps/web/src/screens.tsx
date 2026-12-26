@@ -18,7 +18,7 @@ import { SearchView } from "./views/search/SearchView";
 import { TasksView, TaskView } from "./views/tasks";
 
 /**
- * Tela carregada sob demanda (PERF-01): o motor do Grafo (cytoscape) e o leitor de Canvas saem da entrada principal.
+ * Tela carregada sob demanda (PERF-01): o motor do Grafo (Sigma) e o leitor de Canvas saem da entrada principal.
  * O service worker pré-carrega os pedaços como qualquer outro arquivo do build, então abrem offline. Sem `Suspense` de
  * propósito: o React 19 segura o conteúdo por pelo menos 300 ms depois de mostrar um fallback; aqui o mesmo
  * `<Loading/>` fica só até o módulo chegar, e uma falha (sem rede nem cópia) oferece tentar de novo. `preload` baixa o

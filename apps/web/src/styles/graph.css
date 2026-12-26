@@ -717,6 +717,26 @@ input.switch:focus-visible {
   z-index: 8;
   top: 8px;
   left: 10px;
+  display: flex;
+}
+/* terceiro segmento, ao lado de Mapa e Lista */
+.vista-alternar .abrir-3d {
+  align-self: stretch;
+  min-height: 0;
+  margin-left: -1px;
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--azul-forte);
+  background: var(--sup-1);
+  border: 1px solid var(--borda-controle);
+  border-radius: 0 var(--raio-p) var(--raio-p) 0;
+}
+.vista-alternar .abrir-3d:hover:not(:disabled) {
+  background: var(--sup-3);
+}
+.vista-alternar:has(.abrir-3d) .abas {
+  border-radius: var(--raio-p) 0 0 var(--raio-p);
 }
 .vista-alternar .abas {
   margin: 0;
@@ -824,17 +844,32 @@ input.switch:focus-visible {
   overflow: hidden;
 }
 .grafo-fundo,
-.grafo-cy {
+.grafo-mapa {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.grafo-cy {
+.grafo-mapa {
   outline: none;
   touch-action: none;
 }
-.grafo-cy:focus-visible {
+.sem-mapa {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--texto-2);
+}
+.sem-mapa p {
+  max-width: 46ch;
+  margin: 0;
+}
+.grafo-mapa:focus-visible {
   box-shadow: inset 0 0 0 2px var(--foco);
 }
 .minimapa {
@@ -1674,8 +1709,8 @@ input.switch:focus-visible {
 .pano-nome > span {overflow:hidden;text-overflow:ellipsis}
 .pano-nome small {font-weight:400;font-size:12px;color:var(--texto-2)}
 .pano-nome i {font-style:normal}
-.pano-indice {position:absolute;z-index:9;top:8px;left:134px;font-size:13px}
-.pano-indice > summary {display:flex;align-items:center;min-height:34px;padding:0 12px;cursor:pointer;color:var(--texto-2);background:var(--sup-1);border:1px solid var(--borda-controle);border-radius:var(--raio-p)}
+.pano-indice {position:relative;z-index:9;margin-left:8px;font-size:13px}
+.pano-indice > summary {display:flex;align-items:center;min-height:34px;white-space:nowrap;padding:0 12px;cursor:pointer;color:var(--texto-2);background:var(--sup-1);border:1px solid var(--borda-controle);border-radius:var(--raio-p)}
 .pano-indice[open] {z-index:10}
 .pano-indice[open] > summary {color:var(--texto)}
 .pano-indice > div {position:absolute;top:42px;left:0;width:min(400px,calc(100vw - 32px));max-height:min(62vh,560px);overflow:auto;padding:12px 14px;background:var(--sup-1);border:1px solid var(--borda-controle);border-radius:var(--raio-p);box-shadow:0 8px 32px rgb(0 0 0/.22)}
@@ -1692,7 +1727,7 @@ input.switch:focus-visible {
 @media (max-width:767px) {
   .invest-open {top:66px;min-height:44px}
   .invest-tools {top:118px;max-height:calc(100% - 128px)}
-  .pano-indice {top:66px;left:10px}
+  .pano-indice {position:absolute;top:56px;left:0;margin-left:0}
   .pano-indice > summary {min-height:44px}
   .pano-indice > div {top:52px}
 }
@@ -1707,7 +1742,7 @@ input.switch:focus-visible {
 .visao-mapa span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;align-self:start;max-width:100%;padding:0 3px;overflow:hidden;white-space:normal;overflow-wrap:anywhere;text-align:center;font-weight:500;line-height:17px;color:var(--texto);background:var(--sup-0);border-radius:4px}
 .visao-acoes {display:flex;gap:8px;padding:6px 10px 8px}
 .visao-acoes button {flex:1;min-height:44px;font-size:13px}
-.em-comunidades :is(.controles,.grafo-cy) {visibility:hidden}
+.em-comunidades :is(.controles,.grafo-mapa) {visibility:hidden}
 .nota-comunidade {display:flex;align-items:center;gap:10px}
 .nota-comunidade .link {flex:none;min-height:32px;font-size:14px}
 .nota-comunidade strong {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--texto)}
@@ -1719,12 +1754,13 @@ input.switch:focus-visible {
 .cores-mapa li {display:flex;flex:none;align-items:center;gap:6px}
 .cores-mapa li::before {content:"";width:10px;height:10px;background:var(--cor);border-radius:50%}
 /* sem os controles do mapa, tudo cabe numa linha; em telas muito estreitas o índice segue embaixo */
-@media (min-width:360px) and (max-width:767px) {
-  .em-comunidades .pano-indice {top:8px;left:130px}
-  .em-comunidades .pano-indice > div {left:-120px}
+@media (min-width:440px) and (max-width:767px) {
+  .em-comunidades .pano-indice {top:0;left:calc(100% + 8px)}
+  .em-comunidades .pano-indice > div {left:-160px}
   .em-comunidades .invest-open {top:8px}
 }
-@media (max-width:359px) {
+@media (max-width:439px) {
+  .em-comunidades .invest-open {top:8px}
   .visao-comunidades {padding-top:118px}
 }
 

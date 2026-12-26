@@ -3,7 +3,7 @@
 // - As cores moram só em `themes.css`, um bloco `[data-tema="<id>"]` por tema, com os mesmos tokens do viewer
 //   (`--sup-0…3`, `--texto`, `--azul`, `--st-*`, `--tipo-*`, `--dom-*`, `--est-*`…). CSS e componentes usam var(--…).
 // - `applyTheme()` grava `data-tema` no <html> (antes da primeira pintura, em main.tsx); `setTheme(id)` troca e lembra.
-// - `useTheme()` re-renderiza na troca; o cytoscape não lê variáveis CSS, então quem desenha no canvas chama
+// - `useTheme()` re-renderiza na troca; o mapa não lê variáveis CSS, então quem desenha no canvas chama
 //   `palette()` dentro de um efeito que depende de `theme`.
 // - Novo tema: acrescente o bloco em themes.css, a entrada em THEMES e o nome em i18n (`T.themes.names`).
 import { useSyncExternalStore } from "react";
@@ -136,7 +136,7 @@ export const STATUS_VAR: Record<string, string> = {
   obsolete: "var(--st-obsoleto)",
 };
 
-// ------------------------------------------------------------------ cores resolvidas para o cytoscape
+// ------------------------------------------------------------------ cores resolvidas para o desenho
 
 export interface Palette {
   surface0: string;

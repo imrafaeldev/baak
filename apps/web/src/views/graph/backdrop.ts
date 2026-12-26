@@ -1,7 +1,7 @@
 // Desenho por quadro fora do React (fundo.js e minimapa.js do viewer): grade técnica e regiões de domínio atrás do
-// grafo, e o minimapa. Os dois leem as posições do cytoscape e as cores do tema (via motor) a cada mudança de visão.
-import type { NodeSingular } from "cytoscape";
+// grafo, e o minimapa. Os dois leem do motor as posições e as cores do tema a cada mudança de visão.
 import { domainToken, type GraphEngine } from "./engine";
+import { emptyBox, grow } from "./map/elements";
 import type { GraphIndex } from "./model";
 import type { LayerId } from "./state";
 
@@ -30,10 +30,8 @@ const alpha = (hex: string, a: number) => {
 export function drawBackdrop(canvas: HTMLCanvasElement, engine: GraphEngine, idx: GraphIndex | null, layers: LayerId[]) {
   const ctx = fitCanvas(canvas);
   if (!ctx) return;
-  const cy = engine.cy;
   const T = engine.colors;
-  const z = cy.zoom();
-  const pan = cy.pan();
+  const { zoom: z, pan } = engine.camera();
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (layers.includes("grade")) {
@@ -61,12 +59,12 @@ export function drawBackdrop(canvas: HTMLCanvasElement, engine: GraphEngine, idx
   }
   if (layers.includes("regioes") && idx) {
     const byDomain = new Map<string, { x: number; y: number }[]>();
-    cy.nodes(":childless").forEach((n) => {
-      const node = idx.nodes.get(n.id());
-      if (!node?.domain) return;
-      if (!byDomain.has(node.domain)) byDomain.set(node.domain, []);
-      byDomain.get(node.domain)!.push((n as NodeSingular).renderedPosition());
-    });
+    for (const n of engine.els.places()) {
+      const domain = idx.nodes.get(n.id)?.domain;
+      if (!domain) continue;
+      if (!byDomain.has(domain)) byDomain.set(domain, []);
+      byDomain.get(domain)!.push({ x: n.x * z + pan.x, y: n.y * z + pan.y });
+    }
     const r = Math.max(18, 70 * z);
     ctx.font = `600 ${Math.max(11, Math.min(18, 16 * z))}px ${T.font}`;
     ctx.textAlign = "center";
@@ -96,16 +94,16 @@ export function drawBackdrop(canvas: HTMLCanvasElement, engine: GraphEngine, idx
 export function drawMinimap(canvas: HTMLCanvasElement, engine: GraphEngine): ((x: number, y: number) => { x: number; y: number }) | null {
   const ctx = fitCanvas(canvas);
   if (!ctx) return null;
-  const cy = engine.cy;
   const T = engine.colors;
-  const nodes = cy.nodes(":childless");
+  const nodes = engine.els.places();
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   ctx.fillStyle = alpha(T.sup1, 0.92);
   ctx.fillRect(0, 0, w, h);
   if (!nodes.length) return null;
-  const bb = nodes.boundingBox();
-  const ext = cy.extent();
+  const bb = emptyBox();
+  for (const n of nodes) grow(bb, n, n.half.x);
+  const ext = engine.extent();
   const x1 = Math.min(bb.x1, ext.x1);
   const y1 = Math.min(bb.y1, ext.y1);
   const x2 = Math.max(bb.x2, ext.x2);
@@ -115,15 +113,14 @@ export function drawMinimap(canvas: HTMLCanvasElement, engine: GraphEngine): ((x
   const ox = pad + ((w - pad * 2) - (x2 - x1) * s) / 2;
   const oy = pad + ((h - pad * 2) - (y2 - y1) * s) / 2;
   const toMini = (x: number, y: number) => ({ x: ox + (x - x1) * s, y: oy + (y - y1) * s });
-  nodes.forEach((n) => {
-    const node = n as NodeSingular;
-    const p = toMini(node.position().x, node.position().y);
-    ctx.fillStyle = node.selected() ? T.est.selection : node.hasClass("esmaecido") ? alpha(T.text3, 0.35) : (node.data("border") as string) || T.text3;
-    const r = node.selected() ? 3 : 1.6;
+  for (const n of nodes) {
+    const p = toMini(n.x, n.y);
+    ctx.fillStyle = n.selected ? T.est.selection : n.has("esmaecido") ? alpha(T.text3, 0.35) : n.data.border || T.text3;
+    const r = n.selected ? 3 : 1.6;
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.fill();
-  });
+  }
   const a = toMini(ext.x1, ext.y1);
   const b = toMini(ext.x2, ext.y2);
   ctx.strokeStyle = T.est.selection;

@@ -55,9 +55,18 @@ try {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: "pt-BR", serviceWorkers: "block" });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
+    // as comunidades não esperam pelo mapa que cobrem: ele só se prepara depois que elas já estão na tela
+    await page.addInitScript(() => {
+      new MutationObserver((_, seen) => {
+        if (!document.querySelector(".visao-mapa button")) return;
+        window.preparedBefore = document.querySelectorAll("#grafo-palco canvas").length;
+        seen.disconnect();
+      }).observe(document, { subtree: true, childList: true });
+    });
     await page.goto(url);
     const items = page.locator(".visao-mapa button");
     await items.first().waitFor();
+    assert.equal(await page.evaluate(() => window.preparedBefore), 0, `${width}px: o mapa coberto foi desenhado antes das comunidades`);
     // nada se sobrepõe, nada sai do palco e tudo é tocável
     const area = await page.locator(".visao-mapa").boundingBox();
     const boxes = await items.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }; }));
@@ -103,11 +112,11 @@ try {
   const graph = (page) =>
     page.evaluate(() => {
       const el = document.querySelector("#grafo-palco");
-      const { cy } = el._cyreg;
+      const map = el.graphEngine;
       return {
-        width: cy.width(),
-        height: cy.height(),
-        nodes: cy.nodes().map((n) => ({ id: n.id(), size: n.data("size"), font: parseFloat(n.style("font-size")), icon: !n.hasClass("sem-icone"), ...n.renderedPosition(), moving: n.animated() })),
+        width: el.clientWidth,
+        height: el.clientHeight,
+        nodes: [...map.els.nodes.values()].map((n) => ({ id: n.id, size: n.size, font: n.name?.size ?? map.look(n.id).textSize, icon: !!map.look(n.id).icon, ...map.screenPosition(n.id), moving: map.moving })),
       };
     });
   const settled = async (page, ready) => {
@@ -148,7 +157,7 @@ try {
     // com um Trabalho ativo o projeto continua no mapa e a câmera abre nos nós dele
     await page.goto(`${url}?w=${work}`);
     await page.reload();
-    await page.locator(".grafo-cy[data-trabalho='2']").waitFor();
+    await page.locator(".grafo-mapa[data-trabalho='2']").waitFor();
     await sleep(600);
     const g = await settled(page, (v) => v.nodes.length > 60);
     const own = g.nodes.filter((n) => [id(3, 0), id(3, 2)].includes(n.id));

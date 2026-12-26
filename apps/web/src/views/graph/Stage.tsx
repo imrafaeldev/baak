@@ -1,5 +1,5 @@
 // Palco do grafo: chips dos filtros ativos, avisos (corte por limite, região mais conectada), fundo (grade e regiões),
-// o contêiner do cytoscape, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
+// o contêiner do mapa, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
 import { AnalysisPanel, CompassLabels, ReachNotice, TimeBar } from "./Analyses";
 import { Investigation } from "./Investigation";
@@ -19,6 +19,7 @@ import type { HoverInfo } from "./engine";
 import { ActiveChips, ForcedNote, useActiveFilters } from "./Cut";
 import { ContextBar } from "./Orientation";
 import { GraphList } from "./ListView";
+import { SpatialButton } from "./SpatialButton";
 
 /** Foco no Trabalho ativo: o destaque (o resto esmaece) e o "Ver tudo". */
 function WorkFocusLine() {
@@ -60,10 +61,13 @@ function SavedQueryLine() {
 }
 
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
-  const { view, state, mobile, actions, community } = useGraph();
+  const { engine, view, state, mobile, actions, community, undrawable } = useGraph();
   const chips = useActiveFilters();
   const tabs = useId();
   const pano = usePanorama();
+  const covered = pano.covers || state.list;
+  // antes de o motor receber esta mesma visão: os efeitos do palco rodam primeiro que os da tela
+  useEffect(() => engine?.cover(covered), [engine, covered]);
   const [dismissedCut, setDismissedCut] = useState<string>();
   const cutKey = `${view.vis.total}:${JSON.stringify(state.filters)}`;
   const showCut = view.vis.cut && dismissedCut !== cutKey;
@@ -126,7 +130,6 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       <div className={`palco-area ${state.list ? "em-lista" : ""} ${pano.overview ? "em-comunidades" : ""}`}>
         <Investigation />
         <AnalysisPanel />
-        <PanoramaIndex pano={pano} />
         <div className="vista-alternar">
           <Tabs
             ids={tabs}
@@ -138,6 +141,8 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
               { id: "lista", label: T.graph.viewList },
             ]}
           />
+          {!state.list && <SpatialButton />}
+          <PanoramaIndex pano={pano} />
         </div>
         <TabPanel ids={tabs} active={state.list ? "lista" : "mapa"} className="palco-painel">
           {/* o motor continua montado sob a lista (mesma seleção e câmera ao voltar ao mapa) */}
@@ -151,13 +156,21 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
             <div
               ref={box}
               id="grafo-palco"
-              className="grafo-cy"
+              className="grafo-mapa"
               tabIndex={0}
               role="application"
               aria-roledescription={T.graph.graphRole}
               aria-label={`${T.graph.graphLabel}: ${T.ui.nodeCount(view.ids.length)}`}
               aria-describedby="grafo-instrucoes"
             />
+            {undrawable && !state.list && (
+              <div className="sem-mapa" role="alert">
+                <p>{T.graph.noMap}</p>
+                <button type="button" className="primario" onClick={() => actions.setListView(true)}>
+                  {T.graph.noMapList}
+                </button>
+              </div>
+            )}
             <CompassLabels />
             <Minimap />
             <Controls />
@@ -248,9 +261,7 @@ function Controls() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!mobile || !open || !engine) return;
-    const close = () => setOpen(false);
-    engine.cy.on("tap", close);
-    return () => { engine.cy.off("tap", close); };
+    return engine.onTap(() => setOpen(false));
   }, [engine, mobile, open]);
   const run = (action: () => void) => {
     if (mobile) setOpen(false);

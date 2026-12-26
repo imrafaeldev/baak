@@ -85,7 +85,7 @@ export function useFont(): { font: string; fontVersion: number; setFont: (id: st
   return { font: active().id, fontVersion, setFont };
 }
 
-/** Família para o cytoscape, que não aceita aspas nem system-ui em font-family. */
+/** Família para os nomes do mapa: vai sem aspas para a folha de letras da placa de vídeo, com reservas do sistema. */
 export const graphFont = () => [active().ui, "Helvetica Neue", "Helvetica", "Arial", "sans-serif"].filter(Boolean).join(", ");
 
 // ------------------------------------------------------------------ fontes embutidas na exportação

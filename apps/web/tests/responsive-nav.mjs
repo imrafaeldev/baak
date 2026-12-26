@@ -129,6 +129,81 @@ try {
   }
   console.log("OK • navegação móvel estável, controles do Grafo e menu desktop por teclado");
   await checkGraph(browser, projectUrl, node, longTitle);
+
+  // duas comunidades: o índice delas divide a linha com o botão 3D
+  const common = [...db, "--project", project, "--by", "test", "--source", "conversation:responsive-test"];
+  for (const [id, title, to] of [["shop", "Shop", node], ["orders", "Orders"], ["payments", "Payments", "concept:orders"]]) {
+    execFileSync(baak, ["add-node", ...common, "--type", "concept", "--id", `concept:${id}`,
+      "--title", title, "--summary", title, "--no-domain"]);
+    if (to) execFileSync(baak, ["link", ...common, to, "related-to", `concept:${id}`, "--description", title]);
+  }
+  await Promise.all([320, 390, 1280].map(async width => {
+    const mobile = width < 768;
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: mobile, isMobile: mobile });
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => {
+      if (message.text().includes("Shader Error")) errors.push(message.text());
+    });
+    await page.addInitScript(theme => localStorage.setItem("baak.tema", theme), mobile ? "papel" : "grafite");
+    await page.goto(projectUrl + "graph");
+    await page.locator(".pano-indice > summary").waitFor();
+    const open = page.getByRole("button", { name: "3D", exact: true });
+    await (mobile ? open.tap() : open.click());
+    const space = page.getByRole("dialog", { name: "Grafo 3D" });
+    await space.locator(".space-host canvas").waitFor();
+    await space.locator(".tag.visivel").first().waitFor();
+    assert.equal(await space.evaluate(el => {
+      const swatch = document.createElement("div");
+      swatch.style.backgroundColor = "var(--sup-0)";
+      el.append(swatch);
+      const matches = getComputedStyle(el).backgroundColor === getComputedStyle(swatch).backgroundColor;
+      swatch.remove();
+      return matches;
+    }), true, "o espaço segue o tema");
+
+    // no celular a navegação é pelo baralho; no computador, pelos painéis
+    assert.equal(await space.locator(".space-baralho").count(), mobile ? 1 : 0);
+    assert.equal(await space.getByRole("slider", { name: "Dia mostrado" }).count(), mobile ? 0 : 1);
+    if (mobile) {
+      // deslizar o baralho com o dedo leva a câmera à primeira comunidade
+      const here = space.getByRole("navigation", { name: "Onde você está" }).locator("[aria-current]");
+      assert.equal(await here.textContent(), project);
+      const deck = await space.locator(".space-baralho").boundingBox();
+      const touch = await page.context().newCDPSession(page);
+      const y = deck.y + deck.height / 2;
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: width - 50, y }] });
+      for (let x = width - 74; x >= 60; x -= 24) {
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+        await sleep(16);
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await here.filter({ hasText: /^(Gateway|Shop|Orders|Payments)$/ }).waitFor();
+      await space.getByRole("button", { name: "Buscar no espaço" }).tap();
+    }
+    await space.getByRole("searchbox").fill("shop");
+    await space.getByRole("button", { name: "Shop", exact: true }).click();
+    await space.getByRole("heading", { name: "Shop", exact: true }).waitFor();
+    await (mobile ? space.locator(".space-baralho > button", { hasText: "Gateway" }) : space.getByRole("button", { name: "Gateway", exact: true })).click();
+    await space.getByRole("heading", { name: "Gateway", exact: true }).waitFor();
+    if (!mobile) {
+      // Esc sobe um nível por vez, mesmo em sequência, e as setas seguem valendo sem painel aberto
+      await page.keyboard.press("Escape");
+      await space.getByRole("heading", { name: "Shop", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await space.getByRole("heading").waitFor({ state: "detached" });
+      assert.equal(await space.evaluate(el => el.contains(document.activeElement)), true, "o foco continua no espaço");
+      await space.getByRole("searchbox").fill("gateway");
+      await page.keyboard.press("Enter");
+    }
+    await space.getByRole("button", { name: "Localizar no mapa" }).click();
+    await page.waitForURL(/gateway/);
+    await space.waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await page.close();
+  }));
+  console.log("OK • grafo 3D: acesso, tema, busca, vizinhos, teclado e volta ao mapa em celular e computador");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

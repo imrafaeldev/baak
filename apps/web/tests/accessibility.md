@@ -104,7 +104,7 @@ tiveram pelo menos 4,58:1, no tema Papel.
   Afastar e Ajustar à tela; no celular, os dois primeiros ficam em "Mais
   controles do grafo". Há também a Lista do recorte com a mesma seleção, e
   `grafo-investigacao.mjs` a percorre pelo teclado. O axe não avalia o
-  `<canvas>` do cytoscape, então o contraste dos rótulos desenhados nele não
+  `<canvas>` do mapa (Sigma), então o contraste dos rótulos desenhados nele não
   entra neste laudo.
 - Análises do Grafo: cada resposta desenhada no mapa também sai em lista, com
   botão para ir ao nó. A data do mapa é um controle deslizante nativo, que

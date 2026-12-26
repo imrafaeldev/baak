@@ -22,29 +22,32 @@ socket.close();
 const origin = `http://${addr}`;
 const run = (args) => execFileSync(baak, [...args, ...db, "--by", "test"], { stdio: ["ignore", "pipe", "ignore"] });
 
-/** Lê do motor (cytoscape no contêiner do palco) o traçado de cada aresta e o desvio do meio em relação à reta. */
+/** Lê do motor (no elemento do palco) o meio de cada aresta e o desvio dele em relação à reta. */
 const geometry = (pg) =>
   pg.evaluate(() => {
-    const cy = document.querySelector(".grafo-cy")._cyreg.cy;
+    const map = document.querySelector(".grafo-mapa").graphEngine;
+    const { pan, zoom } = map.camera();
     const out = {};
-    cy.edges().forEach((e) => {
-      const a = e.source().position();
-      const b = e.target().position();
-      const m = e.midpoint();
+    map.els.edges.forEach((e) => {
+      const a = e.source;
+      const b = e.target;
+      const mid = map.screenPosition(e.id);
+      const m = { x: (mid.x - pan.x) / zoom, y: (mid.y - pan.y) / zoom };
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
       const off = Math.abs((b.x - a.x) * (a.y - m.y) - (a.x - m.x) * (b.y - a.y)) / len;
-      out[e.id()] = { curve: e.style("curve-style"), off: Math.round(off * 10) / 10, bend: off / len, mid: e.renderedMidpoint() };
+      out[e.id] = { curve: off < 0.5 ? "reta" : "curva", off: Math.round(off * 10) / 10, bend: off / len, mid };
     });
     return out;
   });
 const view = (pg) =>
   pg.evaluate(() => {
-    const cy = document.querySelector(".grafo-cy")._cyreg.cy;
+    const map = document.querySelector(".grafo-mapa").graphEngine;
+    const { pan, zoom } = map.camera();
     return {
-      zoom: Math.round(cy.zoom() * 1000) / 1000,
-      pan: [Math.round(cy.pan().x), Math.round(cy.pan().y)],
-      pos: Object.fromEntries(cy.nodes().map((n) => [n.id(), [Math.round(n.position("x")), Math.round(n.position("y"))]])),
-      selected: cy.$(":selected").map((x) => x.id()),
+      zoom: Math.round(zoom * 1000) / 1000,
+      pan: [Math.round(pan.x), Math.round(pan.y)],
+      pos: Object.fromEntries([...map.els.nodes.values()].map((n) => [n.id, [Math.round(n.x), Math.round(n.y)]])),
+      selected: map.els.all().filter((x) => x.selected).map((x) => x.id),
     };
   });
 const choose = async (pg, style) => {
@@ -101,20 +104,19 @@ try {
     pg.on("pageerror", (e) => failures.push(e.message));
     pg.setDefaultTimeout(10000);
     await pg.goto(`${origin}/#/p/arestas/graph?sel=module:gama`);
-    await pg.waitForFunction(() => document.querySelector(".grafo-cy")?._cyreg?.cy?.edges().length === 3);
+    await pg.waitForFunction(() => document.querySelector(".grafo-mapa")?.graphEngine?.els.edges.size === 3);
     assert.equal(await pg.locator("#g-arestas").inputValue(), "automatico", "padrão: Automático");
     const before = await steady(pg);
     assert.deepEqual(before.selected, ["module:gama"]);
     const seen = {};
     for (const style of ["retas", "suaves", "curvas"]) {
       await choose(pg, style);
-      await pg.waitForFunction((want) => document.querySelector(".grafo-cy")._cyreg.cy.edges()[0].style("curve-style") === want,
-        style === "retas" ? "straight" : "unbundled-bezier");
+      await pg.waitForFunction((want) => localStorage.getItem("baak.grafo:tracado") === JSON.stringify(want), style);
       await settle(pg);
       seen[style] = await geometry(pg);
       assert.deepEqual(await view(pg), before, `${style}: posições, zoom, enquadramento e seleção intactos`);
     }
-    assert.ok(Object.values(seen.retas).every((e) => e.curve === "straight" && e.off < 0.5), `Retas são retas: ${JSON.stringify(seen.retas)}`);
+    assert.ok(Object.values(seen.retas).every((e) => e.curve === "reta"), `Retas são retas: ${JSON.stringify(seen.retas)}`);
     // arco raso nas Suaves, mais marcado nas Curvas, inclusive na aresta isolada
     assert.ok(seen.suaves[lone].bend >= 0.034, `Suaves curva a aresta isolada: ${seen.suaves[lone].bend} do comprimento`);
     assert.ok(seen.curvas[lone].off > seen.suaves[lone].off * 1.8, `Curvas mais curvas que Suaves: ${seen.suaves[lone].off} → ${seen.curvas[lone].off}`);
@@ -125,7 +127,7 @@ try {
     }
     // depois das comparações: enquadrar tudo e escolher cada relação do par pelo meio do próprio traçado
     await pg.getByRole("button", { name: "Ajustar à tela", exact: true }).first().click();
-    const box = await pg.locator(".grafo-cy").boundingBox();
+    const box = await pg.locator(".grafo-mapa").boundingBox();
     for (const id of pair) {
       // cada relação a partir da visão sem seleção; a câmera pode ter se movido: o meio é lido de novo, parado
       await pg.keyboard.press("Escape");
@@ -147,16 +149,16 @@ try {
     pg.on("pageerror", (e) => failures.push(e.message));
     pg.setDefaultTimeout(10000);
     await pg.goto(`${origin}/#/p/arestas/graph`);
-    await pg.waitForFunction(() => document.querySelector(".grafo-cy")?._cyreg?.cy?.edges().length === 3);
+    await pg.waitForFunction(() => document.querySelector(".grafo-mapa")?.graphEngine?.els.edges.size === 3);
     const auto = await geometry(pg);
     await choose(pg, "suaves");
     await pg.reload();
-    await pg.waitForFunction(() => document.querySelector(".grafo-cy")?._cyreg?.cy?.edges().length === 3);
+    await pg.waitForFunction(() => document.querySelector(".grafo-mapa")?.graphEngine?.els.edges.size === 3);
     assert.equal(await pg.locator("#g-arestas").inputValue(), "suaves", "o seletor lembra Suaves");
-    assert.ok(Object.values(await geometry(pg)).every((e) => e.curve === "unbundled-bezier"), "as arestas voltam em Suaves");
+    assert.ok(Object.values(await geometry(pg)).every((e) => e.curve === "curva"), "as arestas voltam em Suaves");
     await pg.evaluate(() => localStorage.setItem("baak.grafo:tracado", JSON.stringify("zigue-zague")));
     await pg.reload();
-    await pg.waitForFunction(() => document.querySelector(".grafo-cy")?._cyreg?.cy?.edges().length === 3);
+    await pg.waitForFunction(() => document.querySelector(".grafo-mapa")?.graphEngine?.els.edges.size === 3);
     assert.equal(await pg.locator("#g-arestas").inputValue(), "automatico", "valor inválido: Automático");
     const fallback = await geometry(pg);
     assert.deepEqual(Object.values(fallback).map((e) => e.curve), Object.values(auto).map((e) => e.curve), "com o comportamento do Automático");
@@ -202,43 +204,62 @@ try {
     pg.on("pageerror", (e) => failures.push(e.message));
     pg.setDefaultTimeout(30000);
     await pg.goto(`${origin}/#/p/grande/graph`);
-    await pg.waitForFunction(() => (document.querySelector(".grafo-cy")?._cyreg?.cy?.nodes().length ?? 0) > 100);
+    await pg.waitForFunction(() => (document.querySelector(".grafo-mapa")?.graphEngine?.els.nodes.size ?? 0) > 100);
     await settle(pg);
     const stats = await pg.evaluate(async () => {
-      const cy = document.querySelector(".grafo-cy")._cyreg.cy;
+      const map = document.querySelector(".grafo-mapa").graphEngine;
       const frame = () => new Promise((r) => requestAnimationFrame(() => r(performance.now())));
-      const curves = new Set(cy.edges().map((e) => e.style("curve-style")));
       // pan: 40 passos, um por quadro
       const pans = [];
       let t = await frame();
       for (let i = 0; i < 40; i++) {
-        cy.panBy({ x: i % 2 ? -25 : 25, y: 10 });
+        map.panBy(i % 2 ? -25 : 25, 10);
         const now = await frame();
         pans.push(now - t);
         t = now;
       }
       pans.sort((a, b) => a - b);
-      // seleção: do toque no nó mais ligado até o quadro pintado com ele selecionado
-      const target = cy.nodes().max((n) => n.degree()).ele;
-      const start = performance.now();
-      target.emit("tap");
-      while (!target.selected() && performance.now() - start < 2000) await frame();
-      await frame();
-      const select = performance.now() - start;
       return {
-        visible: cy.nodes().length, edges: cy.edges().length, curves: [...curves],
-        hideEdgesOnViewport: cy.options().hideEdgesOnViewport ?? cy._private.hideEdgesOnViewport,
-        textureOnViewport: cy.options().textureOnViewport ?? cy._private.textureOnViewport,
-        panP95: Math.round(pans[Math.floor(pans.length * 0.95)] * 10) / 10, select: Math.round(select * 10) / 10, selected: target.id(),
+        visible: map.els.nodes.size, slow: map.renderer.slow, edges: map.els.edges.size, hidden: [...map.els.edges.keys()].filter((id) => map.look(id).hidden).length,
+        panP95: Math.round(pans[Math.floor(pans.length * 0.95)] * 10) / 10,
       };
     });
-    assert.deepEqual(stats.curves, ["unbundled-bezier"], `modo curvo presente com a visão parada: ${stats.curves}`);
-    assert.ok(stats.visible <= 600 && stats.visible > 100, `recorte padrão no grafo grande: ${stats.visible} nós`);
-    assert.equal(stats.hideEdgesOnViewport, true, "pan e zoom escondem arestas durante o movimento");
-    assert.equal(stats.textureOnViewport, true, "pan e zoom usam textura");
-    assert.ok(stats.select <= 250, `seleção em até 250 ms: ${stats.select} ms`);
-    await pg.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, stats.selected);
-    done.push(`Grafo de ${N} nós e ${E} arestas em Curvas: ${stats.visible} nós e ${stats.edges} arestas no recorte, todas curvas com a visão parada, otimizações de pan/zoom ativas, pan p95 ${stats.panP95} ms e seleção em ${stats.select} ms`);
+    // os nomes das comunidades se acomodam quando a câmera para
+    await steady(pg);
+    const spot = await pg.evaluate(() => {
+      const stage = document.querySelector(".grafo-mapa");
+      const map = stage.graphEngine;
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      // o nó mais ligado à vista, longe dos controles, e o relógio do toque até o quadro pintado com ele selecionado
+      const { left, top, width, height } = stage.getBoundingClientRect();
+      const free = [...map.els.nodes.values()].filter((n) => {
+        const p = map.screenPosition(n.id);
+        // longe das beiradas e sem um nome de comunidade por cima
+        return p.x > width * 0.2 && p.x < width * 0.8 && p.y > height * 0.2 && p.y < height * 0.8 && stage.contains(document.elementFromPoint(left + p.x, top + p.y));
+      });
+      const target = free.reduce((x, n) => (n.degree > x.degree ? n : x));
+      window.selection = new Promise((resolve) => {
+        stage.addEventListener("pointerdown", async () => {
+          const start = performance.now();
+          while (!map.els.all().some((e) => e.selected) && performance.now() - start < 2000) await frame();
+          await frame();
+          resolve({ select: Math.round((performance.now() - start) * 10) / 10, selected: map.els.all().find((e) => e.selected)?.id });
+        }, { capture: true, once: true });
+      });
+      const p = map.screenPosition(target.id);
+      return { x: left + p.x, y: top + p.y };
+    });
+    const bent = Object.values(await geometry(pg)).filter((e) => e.curve === "curva").length;
+    await pg.mouse.click(spot.x, spot.y);
+    const { select, selected } = await pg.evaluate(() => window.selection);
+    assert.equal(bent, stats.edges, "modo curvo em todas as arestas");
+    // sem placa de vídeo (o Chromium dos testes imita uma), o recorte padrão é menor
+    assert.equal(stats.visible, stats.slow ? 600 : 2000, `recorte padrão no grafo grande: ${stats.visible} nós`);
+    assert.equal(stats.hidden, 0, "nenhuma aresta some por causa do movimento");
+    assert.ok(stats.panP95 <= 150, `mover o mapa inteiro, mesmo sem placa de vídeo: p95 de ${stats.panP95} ms por quadro`);
+    assert.ok(select <= 250, `seleção em até 250 ms: ${select} ms`);
+    await pg.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, selected);
+    done.push(`Grafo de ${N} nós e ${E} arestas em Curvas: ${stats.visible} nós e ${stats.edges} arestas no recorte, todas curvas e à vista durante o movimento, pan p95 ${stats.panP95} ms e seleção em ${select} ms`);
     await ctx.close();
   }
 
