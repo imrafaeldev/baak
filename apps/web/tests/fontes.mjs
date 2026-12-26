@@ -28,6 +28,8 @@ try {
   execFileSync(baak, ["project", "create", "fontes", ...db], { stdio: "ignore" });
   for (const [id, title] of [["concept:alfa", "Configuração por sessão"], ["concept:beta", "Exportação autônoma"]])
     run(["add-node", "--type", "concept", "--id", id, "--title", title, "--summary", "Conceito de teste das fontes.", "--source", "conversation:fontes", "--no-domain"]);
+  run(["link", "concept:alfa", "depends-on", "concept:beta", "--description", "Relação de teste das fontes."]);
+  const edgeId = "concept:alfa|depends-on|concept:beta";
   const canvas = JSON.parse(run(["canvas", "create", "--from-json", "-"], {
     versao: 1,
     titulo: "Fontes na exportação",
@@ -78,18 +80,38 @@ try {
   assert.equal(await family("body"), "Atkinson Hyperlegible Next");
 
   // grafo: a fonte dos nomes de nós e de relações é a do tema, e a troca chega a eles sem recarregar
-  await page.goto(`${origin}/#/p/fontes/graph`);
-  const graphFont = () => page.evaluate(() => {
-      const { renderer } = document.querySelector(".grafo-mapa").graphEngine;
-      const node = renderer.graph.getNodeAttribute(renderer.graph.nodes()[0], "labelFont");
-      return [node.replace(/^\d+ "?/, ""), renderer.sigma.internals.edgeLabelProgram.defaultFontKey.replace(/^"/, "")];
-    });
-  await page.waitForFunction(() => (document.querySelector(".grafo-mapa")?.graphEngine?.els.nodes.size ?? 0) > 0 && document.querySelector(".grafo-mapa").graphEngine.renderer.sigma?.internals.edgeLabelProgram);
-  for (const font of await graphFont()) assert.match(font, /^Atkinson Hyperlegible Next/);
+  await page.evaluate(() => {
+    window.mapFonts = new Map();
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.parentElement?.matches('.grafo-mapa[data-renderer="canvas"]')) {
+        window.mapFonts.set(text, this.font);
+      }
+      return fillText.call(this, text, ...args);
+    };
+  });
+  await page.goto(`${origin}/#/p/fontes/graph?sel=${encodeURIComponent(edgeId)}`);
+  const waitForGraphFont = (prefix) => page.waitForFunction(({ edgeId, prefix }) => {
+    const stage = document.querySelector(".grafo-mapa");
+    const map = stage?.graphEngine;
+    const relation = map?.look(edgeId)?.label;
+    if (!relation) return false;
+    let fonts;
+    if (stage.dataset.renderer === "canvas") {
+      fonts = [window.mapFonts.get("Configuração por sessão"), window.mapFonts.get(relation)];
+    } else {
+      const { renderer } = map;
+      const node = renderer.graph.nodes().find((id) => renderer.graph.getNodeAttribute(id, "label") === "Configuração por sessão");
+      const edgeProgram = renderer.sigma?.internals.edgeLabelProgram;
+      if (!node || !edgeProgram) return false;
+      fonts = [renderer.graph.getNodeAttribute(node, "labelFont"), edgeProgram.defaultFontKey];
+    }
+    return fonts.every((font) => font?.replace(/^(?:\d+ )?(?:[\d.]+px )?["']?/, "").startsWith(prefix));
+  }, { edgeId, prefix });
+  await waitForGraphFont("Atkinson Hyperlegible Next");
   await page.locator("[aria-label=\"Escolher tema\"]").click();
   await page.locator('[data-opcao-fonte="inter"]').click();
-  for (let i = 0; i < 50 && !(await graphFont()).every((font) => /^Inter/.test(font)); i++) await page.waitForTimeout(100);
-  for (const font of await graphFont()) assert.match(font, /^Inter/);
+  await waitForGraphFont("Inter");
   await page.locator(".tema-fechar").click();
   await shot("grafo");
 
