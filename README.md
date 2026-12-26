@@ -8,7 +8,7 @@
 
 A shared, source-linked knowledge base for developers and their coding agents.
 
-[![Release][release-badge]](docs/releases/v0.8.1.md)
+[![Release][release-badge]](docs/releases/v0.9.0.md)
 [![CI][ci-badge]][ci]
 ![Rust][rust-badge]
 ![MCP][mcp-badge]
@@ -163,7 +163,7 @@ For larger work, six flows take a Change from the idea to the updated Spec:
 | 🔎 | [Change walkthrough](docs/demo-project-selector.md) | Follow a real change from start to finish |
 | 🧪 | [Context and evidence](docs/contexto-baak.md) | Understand context, evidence and benchmarks (in Portuguese) |
 | 🌎 | [Languages](docs/i18n.en.md) | Change the language, or work on a translation |
-| 📝 | [Release notes](docs/releases/v0.8.1.md) | See what is new and how to install |
+| 📝 | [Release notes](docs/releases/v0.9.0.md) | See what is new and how to install |
 
 ## 🏗️ Inside the repository
 
@@ -213,7 +213,7 @@ python3 scripts/doc_links.py
 
 </div>
 
-[release-badge]: https://img.shields.io/badge/release-0.8.1-4C8DFF
+[release-badge]: https://img.shields.io/badge/release-0.9.0-4C8DFF
 [ci-badge]: https://github.com/imrafaeldev/baak/actions/workflows/rust.yml/badge.svg?branch=main
 [ci]: https://github.com/imrafaeldev/baak/actions/workflows/rust.yml
 [rust-badge]: https://img.shields.io/badge/Rust-1.89+-B7410E?logo=rust&logoColor=white

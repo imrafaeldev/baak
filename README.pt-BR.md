@@ -8,7 +8,7 @@
 
 Uma base de conhecimento ligada às fontes, compartilhada por desenvolvedores e seus agentes de código.
 
-[![Versão][release-badge]](docs/releases/v0.8.1.pt-BR.md)
+[![Versão][release-badge]](docs/releases/v0.9.0.pt-BR.md)
 [![CI][ci-badge]][ci]
 ![Rust][rust-badge]
 ![MCP][mcp-badge]
@@ -163,7 +163,7 @@ Para trabalhos maiores, seis fluxos levam uma Change da ideia até a Spec atuali
 | 🔎 | [Demonstração de uma Change](docs/demo-project-selector.md#pt-br) | Acompanhar uma mudança real do começo ao fim |
 | 🧪 | [Contexto e evidências](docs/contexto-baak.md) | Entender contexto, evidências e benchmarks |
 | 🌎 | [Idiomas](docs/i18n.pt-BR.md) | Trocar o idioma ou trabalhar em uma tradução |
-| 📝 | [Notas da versão](docs/releases/v0.8.1.pt-BR.md) | Ver as novidades e como instalar |
+| 📝 | [Notas da versão](docs/releases/v0.9.0.pt-BR.md) | Ver as novidades e como instalar |
 
 ## 🏗️ Por dentro do repositório
 
@@ -214,7 +214,7 @@ python3 scripts/doc_links.py
 
 </div>
 
-[release-badge]: https://img.shields.io/badge/vers%C3%A3o-0.8.1-4C8DFF
+[release-badge]: https://img.shields.io/badge/vers%C3%A3o-0.9.0-4C8DFF
 [ci-badge]: https://github.com/imrafaeldev/baak/actions/workflows/rust.yml/badge.svg?branch=main
 [ci]: https://github.com/imrafaeldev/baak/actions/workflows/rust.yml
 [rust-badge]: https://img.shields.io/badge/Rust-1.89+-B7410E?logo=rust&logoColor=white
