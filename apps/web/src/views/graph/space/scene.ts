@@ -37,10 +37,26 @@ const FOV = 42;
 const HALF = Math.tan((FOV * Math.PI) / 360);
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
+/** O nome em até duas linhas, como na tela; o que não couber termina em reticências. */
+function twoLines(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+  const fits = (part: string) => ctx.measureText(part).width <= width;
+  if (fits(text)) return [text];
+  let cut = text.length - 1;
+  while (cut > 1 && !fits(text.slice(0, cut))) cut--;
+  const gap = text.lastIndexOf(" ", cut);
+  const end = gap > 0 ? gap : cut;
+  let rest = text.slice(end).trim();
+  if (!fits(rest)) {
+    while (rest.length > 1 && !fits(`${rest}…`)) rest = rest.slice(0, -1);
+    rest = `${rest.trimEnd()}…`;
+  }
+  return [text.slice(0, end), rest];
+}
+
 export function createScene(
   host: HTMLElement,
   data: SpaceData,
-  opts: { mobile: boolean; reduced: boolean; capture?: { width: number; height: number } },
+  opts: { mobile: boolean; reduced: boolean; capture?: { width: number; height: number; density: number } },
   on: SceneHandlers,
 ) {
   const { nodes, edges, communities } = data;
@@ -100,7 +116,8 @@ export function createScene(
   const gl = renderer.getContext();
   const about = gl.getExtension("WEBGL_debug_renderer_info");
   const soft = /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
-  let density = soft ? 0.5 : capture ? 1 : Math.min(devicePixelRatio, 2);
+  // o arquivo é desenhado fora do tempo real: sai sempre na resolução pedida, mesmo sem placa de vídeo
+  let density = capture ? capture.density : soft ? 0.5 : Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(density);
   const canvas = renderer.domElement;
   host.append(canvas);
@@ -864,8 +881,11 @@ export function createScene(
         const title = community ? communities[tag.community].title : nodes[tag.node].title;
         output.globalAlpha = tag.leaving ? Math.max(0, (tag.leaving - now) / 260) : 1;
         output.font = `${community ? "650 15px" : "550 12px"} ${family}`;
-        output.strokeText(title, tag.x, tag.y, tag.w);
-        output.fillText(title, tag.x, tag.y, tag.w);
+        twoLines(output, title, tag.w).forEach((line, row) => {
+          const y = tag.y + row * (community ? 19 : 15);
+          output.strokeText(line, tag.x, y);
+          output.fillText(line, tag.x, y);
+        });
       }
       output.restore();
     },

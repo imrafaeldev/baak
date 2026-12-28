@@ -172,11 +172,12 @@ try {
       const progress = space.getByRole("progressbar", { name: "Gerando MP4…" });
       await exportVideo.click();
       await page.waitForFunction(() => Number(document.querySelector(".space-video progress")?.value) > 0, null, { timeout: 25000 });
-      await space.getByRole("button", { name: "Cancelar", exact: true }).click();
+      // sem placa de vídeo, cada quadro em Full HD segura a página por um tempo
+      await space.getByRole("button", { name: "Cancelar", exact: true }).click({ timeout: 60000 });
       await progress.waitFor({ state: "hidden" });
       assert.equal(downloadCount, 0, "cancelar descarta o vídeo");
 
-      const downloadVideo = page.waitForEvent("download", { timeout: 120000 });
+      const downloadVideo = page.waitForEvent("download", { timeout: 600000 });
       await exportVideo.click();
       const video = await downloadVideo;
       assert.equal(video.suggestedFilename(), "formacao-do-grafo.mp4");
@@ -184,6 +185,10 @@ try {
       assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
       assert.ok(bytes.includes(Buffer.from("avcC")), "o MP4 inclui um fluxo H.264");
       assert.ok(bytes.includes(Buffer.from("mdat")), "o MP4 inclui quadros de vídeo");
+      // largura e altura fecham o cabeçalho da trilha, em ponto fixo 16.16
+      const tkhd = bytes.indexOf("tkhd") - 4;
+      const end = tkhd + bytes.readUInt32BE(tkhd);
+      assert.deepEqual([bytes.readUInt32BE(end - 8) / 65536, bytes.readUInt32BE(end - 4) / 65536], [1920, 1080]);
       console.log("OK • exportação MP4 do grafo 3D, cancelamento e nova tentativa");
     }
 

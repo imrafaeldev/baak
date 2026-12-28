@@ -5,8 +5,10 @@ import { cssToken } from "../../../theme";
 import type { SpaceData } from "./data";
 import { createScene } from "./scene";
 
+// A cena é composta em 720p, para nomes e linhas manterem a proporção, e desenhada em Full HD.
 const WIDTH = 1280;
 const HEIGHT = 720;
+const DENSITY = 1.5;
 const FPS = 60;
 const HOLD_SECONDS = 1.5;
 
@@ -19,21 +21,22 @@ export async function renderGrowthVideo(
 ): Promise<Blob> {
   signal.throwIfAborted();
   const output = document.createElement("canvas");
-  output.width = WIDTH;
-  output.height = HEIGHT;
+  output.width = WIDTH * DENSITY;
+  output.height = HEIGHT * DENSITY;
   const ctx = output.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Canvas 2D unavailable");
+  ctx.scale(DENSITY, DENSITY);
   const background = cssToken("--sup-0");
   const foreground = cssToken("--texto");
   ctx.font = "600 22px system-ui, sans-serif";
   ctx.textBaseline = "middle";
 
   const encoder = await createH264MP4WorkerEncoder({
-    width: WIDTH,
-    height: HEIGHT,
+    width: output.width,
+    height: output.height,
     frameRate: FPS,
     groupOfPictures: FPS,
-    kbps: 6000,
+    kbps: 12000,
     speed: 4,
     workers: 2,
     maxQueuedFrames: 6,
@@ -52,7 +55,7 @@ export async function renderGrowthVideo(
     signal.throwIfAborted();
     let moment = 0;
     const idle = () => {};
-    scene = createScene(document.createElement("div"), data, { mobile: false, reduced: false, capture: { width: WIDTH, height: HEIGHT } }, {
+    scene = createScene(document.createElement("div"), data, { mobile: false, reduced: false, capture: { width: WIDTH, height: HEIGHT, density: DENSITY } }, {
       node: idle, community: idle, empty: idle, grab: idle, lost: idle,
       time: (t) => { moment = t; },
     });
