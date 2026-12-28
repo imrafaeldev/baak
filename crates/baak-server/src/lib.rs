@@ -13,6 +13,8 @@
 //! | `GET /api/projects/{p}/search?q=`              | hits (`limit`, `types`, `tags`) |
 //! | `GET /api/projects/{p}/pending`                | expired and suspect items       |
 //! | `GET /api/projects/{p}/journal`                | writes, newest first (`limit`, `since`, `until`) |
+//! | `GET /api/projects/{p}/daily-report`           | latest Daily Report and schedule |
+//! | `PUT /api/projects/{p}/daily-report`           | update the per-project schedule |
 //! | `GET /api/projects/{p}/documents`              | document list (`?kind=`)        |
 //! | `GET /api/projects/{p}/document?kind=&id=`     | one document                    |
 //!
@@ -173,6 +175,7 @@ pub async fn serve(
     let bound = listener.local_addr()?;
     tracing::info!(%bound, "baak http server listening");
     on_bound(bound);
+    let _daily_scheduler = routes::daily_report::start(baak.clone());
     axum::serve(
         listener,
         router_with_source_access(

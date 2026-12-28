@@ -1,3 +1,5 @@
+import type { DailyReportChoice, DailyReportSettings, DailyReportView } from "./views/journal/DailyReport";
+import type { JournalQuery, JournalResults } from "./views/journal/model";
 // Camada de dados: cliente tipado de todas as rotas HTTP do `baak serve` (crates/baak-server) usadas pela UI.
 //
 // - Uma função por rota em `api`; as telas não chamam `fetch`. Para ler numa tela use `useApi("<nome>", ...)` ou
@@ -1972,6 +1974,18 @@ export const api = {
   pending: (project: string) => json<PendingItem[]>(`${p(project)}/pending`),
   reviewSummary: (project: string) => json<ReviewSummary>(`${p(project)}/review-summary`),
   /** `objeto`: só os eventos de um nó (e das relações diretas), relação, Change ou requisito (`capacidade#requisito`). */
+  dailyReport: (project: string, signal?: AbortSignal) =>
+    json<DailyReportView>(`${p(project)}/daily-report`, undefined, undefined, signal),
+  dailyReportCatalog: (project: string, agent?: string, signal?: AbortSignal) =>
+    json<DailyReportChoice[]>(`${p(project)}/daily-report/orca`, { agent }, undefined, signal),
+  saveDailyReport: async (project: string, settings: DailyReportSettings) => {
+    const response = await send(`${p(project)}/daily-report`, undefined, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings),
+    });
+    return response.json() as Promise<DailyReportView>;
+  },
+  journalExplore: (project: string, opts: JournalQuery, signal?: AbortSignal) =>
+    json<JournalResults>(`${p(project)}/journal/explore`, { ...opts }, undefined, signal),
   journal: (project: string, opts: { limit?: number; since?: string; until?: string; objeto?: string } = {}) => json<JournalEntry[]>(`${p(project)}/journal`, opts),
   documents: (project: string, kind?: string) => json<DocumentMeta[]>(`${p(project)}/documents`, { kind }),
   document: (project: string, kind: string, id: string) => json<Document>(`${p(project)}/document`, { kind, id }),

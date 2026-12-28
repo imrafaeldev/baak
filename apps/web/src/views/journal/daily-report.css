@@ -1,0 +1,80 @@
+.daily-report {
+  margin-block: 12px 14px;
+  padding: 11px 15px 13px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--sup-1);
+}
+.daily-report header, .daily-settings header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.daily-report h2, .daily-settings h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 16px;
+}
+.daily-report h2 .ico { color: var(--acento); }
+.daily-report-actions { display: flex; gap: 6px; align-items: center; }
+.daily-report blockquote {
+  margin: 9px 0 5px;
+  padding: 3px 12px;
+  border-inline-start: 1px solid var(--acento);
+  color: var(--texto);
+  font-size: clamp(15px, 1.35vw, 18px);
+  line-height: 1.55;
+  max-width: 76ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.daily-coverage, .daily-report-status {
+  margin: 4px 0 0;
+  color: var(--texto-2);
+  font-size: 12px;
+}
+.daily-report-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+}
+.daily-report-status > span:empty { display: none; }
+.daily-report-status small { color: var(--texto-2); font-size: inherit; }
+
+.daily-settings {
+  width: min(540px, calc(100vw - 26px));
+  max-height: min(86dvh, 700px);
+  padding: 16px;
+  color: var(--texto);
+  background: var(--sup-1);
+  border: 1px solid var(--borda-forte);
+  border-radius: 12px;
+}
+.daily-settings::backdrop { background: rgb(0 0 0 / .45); }
+.daily-settings p { margin: 8px 0; color: var(--texto-2); font-size: 13px; }
+.daily-settings [role="alert"] { color: var(--perigo); }
+.daily-enable { display: flex; align-items: center; gap: 7px; padding: 6px 0; }
+.daily-settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
+.daily-settings-grid label { display: grid; min-width: 0; gap: 3px; font-size: 13px; }
+.daily-settings-grid :is(input, select) {
+  width: 100%;
+  min-height: 38px;
+  padding-inline: 8px;
+  background-color: var(--sup-2);
+  color: var(--texto);
+  border: 1px solid var(--borda-controle);
+  border-radius: var(--raio);
+}
+.daily-settings footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+@media (max-width: 767px) {
+  .daily-report { padding: 6px 10px 8px; margin-block: 8px; }
+  .daily-report h2 { font-size: 15px; }
+  .daily-report-actions button { min-height: 44px; }
+  .daily-settings :is(input:not([type="checkbox"]), select, button) { min-height: 44px; }
+}

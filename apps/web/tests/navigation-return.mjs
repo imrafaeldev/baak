@@ -253,18 +253,15 @@ try {
   assert.match(await hash(), /rev=1/);
   await page.getByText("Mostrando a revisão guardada 1.").waitFor();
 
-  // IA-02: cobertura explícita, carregar mais, vazio por filtro e limpar filtros
+  // O Diário conta o período inteiro e carrega a linha do tempo por cursor.
   await page.goto(projectUrl + "journal?periodo=7d");
-  const coverage = page.getByRole("region", { name: "Cobertura do Diário" });
-  await coverage.getByText("500 eventos carregados").waitFor();
-  await coverage.getByText(/há mais eventos no período além destes 500/).waitFor();
-  await coverage.getByText(/^De .* até agora · horário de /).waitFor();
-  await coverage.getByRole("button", { name: "Carregar até 1.000" }).click();
-  await page.waitForFunction(() => location.hash.includes("limite=1000"));
-  await coverage.getByText("o recorte inteiro está carregado", { exact: false }).waitFor();
+  const timeline = page.getByRole("region", { name: "Linha do tempo" });
+  await timeline.getByText(/100 de 5\d\d eventos exibidos/).waitFor();
+  await timeline.getByRole("button", { name: "Carregar eventos anteriores" }).click();
+  await timeline.getByText(/200 de 5\d\d eventos exibidos/).waitFor();
   await page.goto(projectUrl + "journal?periodo=7d&operacao=nenhuma");
-  await page.getByText("Nenhum evento carregado corresponde a esses filtros.").waitFor();
-  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await page.getByText("Nenhum evento corresponde aos filtros.").waitFor();
+  await timeline.getByRole("button", { name: "Limpar filtros" }).click();
   await page.waitForFunction(() => !location.hash.includes("operacao="));
   assert.equal(await page.getByRole("link", { name: "Abrir Revisão" }).getAttribute("href"), `#/p/${project}/pending`);
 

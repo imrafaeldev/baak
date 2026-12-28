@@ -179,21 +179,25 @@ try {
   assert.match(journal, /\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/, "English dates");
   assert.match(journal, /\b1 event\b|\b\d+ events\b/, "English plural");
 
-  // a long list: more journal entries than one page shows the partial coverage and "load more" in English
-  const journalApi = (url) => url.pathname === `/api/projects/${project}/journal`;
-  // context-level, so the service worker's fetch is intercepted too
+  // The list uses the server's exact count even before all pages are fetched.
+  const journalApi = (url) => url.pathname === `/api/projects/${project}/journal/explore`;
   await context.route(journalApi, async (route) => {
-    const limit = Number(new URL(route.request().url()).searchParams.get("limit") ?? 501);
-    const now = Date.now();
-    const entries = Array.from({ length: limit }, (_, i) => ({ at: new Date(now - i * 60000).toISOString(), operation: "create", id: `concept:entry-${i}`, nature: "node" }));
-    await route.fulfill({ json: entries });
+    const cursor = new URL(route.request().url()).searchParams.has("cursor");
+    const at = new Date().toISOString();
+    const day = at.slice(0, 10);
+    const events = Array.from({ length: cursor ? 21 : 100 }, (_, i) => {
+      const key = String(i + (cursor ? 100 : 0));
+      return { key, day, batchSize: 1, data: { at, operation: "create", id: `concept:entry-${key}`, nature: "node" } };
+    });
+    await route.fulfill({ json: { events, total: 121, scopeTotal: 121, end: at, next: cursor ? null : "next",
+      granularity: "day", distinctObjects: 121, distinctAgents: 0, distinctTasks: 0, objects: [], agents: [],
+      operations: { create: 121 }, days: { [day]: 121 }, buckets: [{ key: day, count: 121, operations: { create: 121 } }],
+      facets: { operations: {}, natures: {}, agents: {}, tasks: {} } } });
   });
-  await page.goto(at("journal", "", "limite=500"));
-  await page.reload(); // the journal of the earlier visit is still cached in the page
-  await settle(page);
-  await page.getByText(/there are more events in the period beyond these 500/).waitFor();
-  await page.getByRole("button", { name: "Load up to 1,000" }).click();
-  await page.getByText(/beyond these 1,000/).waitFor();
+  await page.reload();
+  await page.getByText("100 of 121 events shown").waitFor();
+  await page.getByRole("button", { name: "Load earlier events" }).click();
+  await page.getByText("121 of 121 events shown").waitFor();
   await englishOnly(page, "journal with more than one page");
   await context.unroute(journalApi);
   report.push("journal pagination");

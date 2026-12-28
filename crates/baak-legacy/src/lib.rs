@@ -1141,7 +1141,7 @@ pub async fn import(
     for session in &sessions_new {
         store.append_session(name, session).await?;
     }
-    store.commit(name, revision, &cs, &journal_new).await?;
+    store.commit_import(name, revision, &cs, &journal_new).await?;
     Ok(report(t.warnings.clone()))
 }
 

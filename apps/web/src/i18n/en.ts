@@ -647,6 +647,13 @@ function englishGraph(T: Catalog): void {
       grow: "Watch it grow",
       pause: "Pause",
       timeline: "Day shown",
+      video: {
+        export: "Export MP4",
+        progress: "Creating MP4…",
+        error: "Couldn’t create the MP4. Try again.",
+        cancel: "Cancel",
+        file: "graph-growth.mp4",
+      },
       today: "Today",
       open: "Locate on map",
       details: "Open details",

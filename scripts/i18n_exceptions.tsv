@@ -44,3 +44,4 @@ crates/baak-mcp/src/prompts.rs	ramo pt de uma escolha explícita por idioma	Impl
 crates/baak-mcp/src/prompts.rs	ramo pt de uma escolha explícita por idioma	Investiga e discute sem editar código nem specs
 crates/baak-mcp/src/prompts.rs	ramo pt de uma escolha explícita por idioma	Verifica a Change por evidências
 crates/baak-server/src/legacy_view.rs	conteúdo persistido do formato legado	conteúdo atualizado
+crates/baak-server/src/routes/daily_report.rs	ramo pt de uma escolha explícita por idioma	Nas últimas 24 horas, não tive atividade registrada neste projeto.

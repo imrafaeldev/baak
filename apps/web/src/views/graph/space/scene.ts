@@ -37,9 +37,14 @@ const FOV = 42;
 const HALF = Math.tan((FOV * Math.PI) / 360);
 const ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
 
-export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: boolean; reduced: boolean }, on: SceneHandlers) {
+export function createScene(
+  host: HTMLElement,
+  data: SpaceData,
+  opts: { mobile: boolean; reduced: boolean; capture?: { width: number; height: number } },
+  on: SceneHandlers,
+) {
   const { nodes, edges, communities } = data;
-  const { mobile, reduced } = opts;
+  const { mobile, reduced, capture } = opts;
   const count = nodes.length;
   const space = layoutSpace(data, mobile);
 
@@ -66,11 +71,11 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   const veilGoal = new Float32Array(communities.length);
 
   let level: Level = { kind: "all" };
-  let folded = !reduced;
+  let folded = !reduced && !capture;
   let hover = -1;
   let marked: Set<number> | null = null;
   let seat = 0; // vizinho à frente na roda (celular)
-  let clock: number | null = null; // dia mostrado; null: hoje, com tudo
+  let clock: number | null = capture ? -1 : null; // dia mostrado; null: hoje, com tudo
   let playing = false;
   let stiff = 3.1;
   const frameOf = { right: new THREE.Vector3(1, 0, 0), up: new THREE.Vector3(0, 1, 0), front: new THREE.Vector3(0, 0, 1) };
@@ -95,7 +100,7 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   const gl = renderer.getContext();
   const about = gl.getExtension("WEBGL_debug_renderer_info");
   const soft = /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(about ? about.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
-  let density = soft ? 0.5 : Math.min(devicePixelRatio, 2);
+  let density = soft ? 0.5 : capture ? 1 : Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(density);
   const canvas = renderer.domElement;
   host.append(canvas);
@@ -184,6 +189,7 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
         4,
       ],
       trait: [edges.flatMap((e, i) => [e.proximity, (i * 0.61803) % 1, nodes[e.a].community === nodes[e.b].community ? 0.1 : 0.22]), 3],
+      birth: [edges.map((e) => e.birth), 1],
       stress: [stress, 1],
     },
     edges.length,
@@ -415,7 +421,7 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   const tags = new Map<string, Tag>();
   const rulers = new Map<string, number>();
   const pen = document.createElement("canvas").getContext("2d")!;
-  const family = getComputedStyle(host).fontFamily;
+  const family = getComputedStyle(capture ? document.body : host).fontFamily;
   const measure = (text: string, font: string) => {
     const key = font + text;
     if (!rulers.has(key)) {
@@ -441,7 +447,7 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   let nextTags = 0;
   let slotsNow: ReturnType<typeof wheel> = [];
 
-  function chooseTags() {
+  function chooseTags(now: number) {
     const wanted: { key: string; node: number; community: number; kind: string }[] = [];
     if (!folded && playing === false) {
       if (hover >= 0) wanted.push({ key: `n${hover}`, node: hover, community: -1, kind: "alvo" });
@@ -523,7 +529,7 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
     }
     for (const tag of tags.values())
       if (!keep.has(tag.key) && !tag.leaving) {
-        tag.leaving = performance.now() + 260;
+        tag.leaving = now + 260;
         tag.el.classList.remove("visivel");
       }
   }
@@ -542,7 +548,7 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   function placeTags(now: number) {
     if (now > nextTags || reduced) {
       nextTags = now + 110;
-      chooseTags();
+      chooseTags(now);
     }
     for (const tag of tags.values()) {
       if (tag.leaving && now > tag.leaving) {
@@ -564,16 +570,17 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   let slow = 0;
   let disposed = false;
   function wake() {
-    if (!handle && !disposed && !document.hidden) handle = requestAnimationFrame(draw);
+    if (!capture && !handle && !disposed && !document.hidden) handle = requestAnimationFrame(draw);
   }
-  const daysPerSecond = data.days.length / Math.max(7, Math.min(26, data.days.length * 0.75));
+  const growthSeconds = Math.max(7, Math.min(26, data.days.length * 0.75));
+  const daysPerSecond = data.days.length / growthSeconds;
 
   function advance(dt: number) {
     if (playing && clock !== null) {
       clock = Math.min(data.days.length, clock + dt * daysPerSecond);
       for (let i = 0; i < count; i++)
         if (scaleGoal[i] === 0 && born(i)) heat[i] = 2.4; // clarão de quem acaba de nascer
-      const done = clock >= data.days.length;
+      const done = clock >= data.days.length - 1e-8;
       if (done) {
         playing = false;
         clock = null;
@@ -684,18 +691,22 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
     v.needsUpdate = true;
   }
 
-  function draw(now: number) {
-    handle = 0;
-    const real = last ? (now - last) / 1000 : 0.016; // sem quadro anterior (aba que voltou) não há atraso a medir
-    last = now;
-    const dt = Math.min(0.25, real);
+  function render(dt: number) {
     clockSeconds += reduced ? 0 : dt;
     shared.time.value = clockSeconds;
     advance(dt);
+    shared.moment.value = clock ?? data.days.length;
     moveCamera(dt);
     upload(clockSeconds);
     sky.uniforms.unproject.value.copy(eye.matrixWorld).multiply(eye.projectionMatrixInverse);
     composer.render(dt);
+  }
+
+  function draw(now: number) {
+    handle = 0;
+    const real = last ? (now - last) / 1000 : 0.016; // sem quadro anterior (aba que voltou) não há atraso a medir
+    last = now;
+    render(Math.min(0.25, real));
     placeTags(now);
     tune(real);
     if (!reduced || flight || playing || tagsLeaving()) wake();
@@ -724,8 +735,8 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
   }
 
   function resize() {
-    width = host.clientWidth;
-    height = host.clientHeight;
+    width = capture?.width ?? host.clientWidth;
+    height = capture?.height ?? host.clientHeight;
     if (!width || !height) return;
     renderer.setSize(width, height);
     composer.setPixelRatio(density);
@@ -818,8 +829,8 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
 
   // ---------------------------------------------------------------- abertura
 
-  const observer = new ResizeObserver(resize);
-  observer.observe(host);
+  const observer = capture ? undefined : new ResizeObserver(resize);
+  observer?.observe(host);
   resize();
   direct();
   settle();
@@ -833,6 +844,31 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
 
   return {
     recolor,
+    growthSeconds,
+    /** A exportação usa o tempo do vídeo para desenhar a cena e seus nomes em um único quadro. */
+    captureFrame(dt: number, output: CanvasRenderingContext2D) {
+      if (disposed || gl.isContextLost()) throw new Error("WebGL context unavailable");
+      render(dt);
+      output.drawImage(canvas, 0, 0, width, height);
+      const now = clockSeconds * 1000;
+      placeTags(now);
+      output.save();
+      output.textAlign = "center";
+      output.textBaseline = "top";
+      output.fillStyle = shared.ink.value.getStyle();
+      output.strokeStyle = shared.back.value.getStyle();
+      output.lineWidth = 3;
+      output.lineJoin = "round";
+      for (const tag of tags.values()) {
+        const community = tag.community >= 0;
+        const title = community ? communities[tag.community].title : nodes[tag.node].title;
+        output.globalAlpha = tag.leaving ? Math.max(0, (tag.leaving - now) / 260) : 1;
+        output.font = `${community ? "650 15px" : "550 12px"} ${family}`;
+        output.strokeText(title, tag.x, tag.y, tag.w);
+        output.fillText(title, tag.x, tag.y, tag.w);
+      }
+      output.restore();
+    },
     /** desdobra o mapa: os do centro saem primeiro */
     unfold() {
       if (!folded) return;
@@ -932,9 +968,10 @@ export function createScene(host: HTMLElement, data: SpaceData, opts: { mobile: 
     dispose() {
       disposed = true;
       cancelAnimationFrame(handle);
-      observer.disconnect();
+      observer?.disconnect();
       events.abort();
       for (const t of trash) t.dispose();
+      if (capture) renderer.forceContextLoss();
       host.replaceChildren();
     },
   };

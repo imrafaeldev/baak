@@ -71,23 +71,24 @@ export async function checkJournal(browser, origin, project, baak, db) {
     }
     await button("Fechar").click();
     seed(["canvas", "remove", "canvas-de-teste", "--revision", "1"]);
-    await page.route((url) => url.pathname === `/api/projects/${project}/journal`, async (route) => {
+    await page.route((url) => url.pathname === `/api/projects/${project}/journal/explore`, async (route) => {
       // a late refresh can still be in flight when the context closes: its disposed response is not a failure
       try {
         const response = await route.fetch();
-        const entries = await response.json();
+        const result = await response.json();
         const at = new Date().toISOString();
-        entries.push({ at, operation: "create", id: "entrada-sem-destino", nature: "metric" });
-        await route.fulfill({ response, json: entries });
+        result.events.push({ key: "fixture", day: result.events[0].day, batchSize: 1, available: false,
+          data: { at, operation: "create", id: "entrada-sem-destino", nature: "metric" } });
+        await route.fulfill({ response, json: result });
       } catch (error) {
         if (!/disposed|closed/i.test(String(error))) throw error;
       }
     });
     await page.reload();
-    await page.getByText("entrada-sem-destino", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "entrada-sem-destino", exact: true }).waitFor();
     assert.equal(await page.getByRole("link", { name: "entrada-sem-destino", exact: true }).count(), 0);
-    const removal = page.locator(".diario li").filter({ has: page.locator(".op-remove") });
-    assert.equal(await removal.getByText("canvas-de-teste", { exact: true }).count(), 1);
+    const removal = page.locator(".diario .journal-event[data-op=remove]");
+    assert.equal(await removal.locator(".id").filter({ hasText: "canvas-de-teste" }).count(), 1);
     assert.equal(await removal.getByRole("link").count(), 0);
     await page.unrouteAll({ behavior: "ignoreErrors" });
     console.log("OK • destinos do Diário, retorno, eventos sem link e cancelamento sem enfileirar");

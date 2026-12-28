@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::{
-    Document, DocumentMeta, GraphPage, Result, ReviewLease, SourceRef, Store, StoreError,
+    Document, DocumentMeta, GraphPage, JournalHeader, Result, ReviewLease, SourceRef, Store, StoreError,
     UsageEntry, UsageSession, UsageTotal,
 };
 
@@ -143,6 +143,8 @@ const MIGRATIONS_SQLITE: &[(i64, &str)] = &[
     ),
     (6, REVIEW_RESERVATIONS_MIGRATION),
     (7, include_str!("../migrations/0007_review_batches.sql")),
+    (8, include_str!("../migrations/0008_journal_explore.sql")),
+    (9, include_str!("../migrations/0009_daily_reports.sql")),
 ];
 const MIGRATIONS_POSTGRES: &[(i64, &str)] = &[
     (1, include_str!("../migrations/postgres/0001_init.sql")),
@@ -158,6 +160,8 @@ const MIGRATIONS_POSTGRES: &[(i64, &str)] = &[
     ),
     (6, REVIEW_RESERVATIONS_MIGRATION),
     (7, include_str!("../migrations/0007_review_batches.sql")),
+    (8, include_str!("../migrations/0008_journal_explore.sql")),
+    (9, include_str!("../migrations/0009_daily_reports.sql")),
 ];
 
 // Use the writer's clock to fence processes even when their host clocks differ.
@@ -360,7 +364,7 @@ fn task_stmt(project: &str, t: &Task) -> Result<Stmt> {
     ))
 }
 
-fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry]) -> Result<Vec<Stmt>> {
+fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry], record_batch: bool) -> Result<Vec<Stmt>> {
     let mut stmts = Vec::new();
     for id in &cs.delete_edges {
         stmts.push(stmt(
@@ -413,9 +417,17 @@ fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry]) -> Resu
             vec![project.into(), kind.clone().into(), id.clone().into()],
         ));
     }
-    for j in journal {
+    let batch = (record_batch && journal.len() > 1).then(|| uuid::Uuid::new_v4().to_string());
+    for entry in journal {
+        let mut j = entry.clone();
+        if record_batch {
+            j.extra.remove("batchId");
+            if let Some(batch) = &batch {
+                j.extra.insert("batchId".into(), batch.clone().into());
+            }
+        }
         stmts.push(stmt(
-            "INSERT INTO journal (project, at, operation, item_id, nature, agent, session, task, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO journal (project, at, operation, item_id, nature, agent, session, task, body, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             vec![
                 project.into(),
                 ts(j.at),
@@ -425,11 +437,36 @@ fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry]) -> Resu
                 j.by.clone().into(),
                 j.session.clone().into(),
                 j.task.clone().into(),
-                to_json(j)?,
+                to_json(&j)?,
+                j.extra.get("batchId").and_then(serde_json::Value::as_str).into(),
             ],
         ));
     }
     Ok(stmts)
+}
+
+impl<B: Backend> SqlStore<B> {
+    async fn commit_inner(
+        &self, project: &str, expected: i64, cs: &ChangeSet, journal: &[JournalEntry], record_batch: bool,
+    ) -> Result<i64> {
+        let mut stmts = commit_stmts(project, cs, journal, record_batch)?;
+        let guard = stmt(
+            "UPDATE projects SET revision = revision + 1 WHERE name = ? AND revision = ?",
+            vec![project.into(), Val::Int(expected)],
+        );
+        let guard = crate::SYNC_WRITE.try_with(|op| op.guard(project, expected, &mut stmts)).unwrap_or(guard);
+        if !self.backend.atomic(guard, stmts).await? {
+            if self.get_project(project).await?.is_none() {
+                return Err(StoreError::ProjectNotFound(project.into()));
+            }
+            return Err(StoreError::Conflict {
+                project: project.into(),
+                expected,
+            });
+        }
+        self.backend.after_write().await?;
+        Ok(expected + 1)
+    }
 }
 
 #[async_trait]
@@ -592,7 +629,7 @@ impl<B: Backend> Store for SqlStore<B> {
         };
         let mut params = vec![lease.project.clone().into(), lease.revision.into()];
         params.extend(review_key(lease));
-        let mut writes = commit_stmts(&lease.project, changes, journal)?;
+        let mut writes = commit_stmts(&lease.project, changes, journal, true)?;
         writes.push(stmt(
             "INSERT INTO review_receipts (project, item, revision, session, generation)
              VALUES (?, ?, ?, ?, ?)",
@@ -689,7 +726,7 @@ impl<B: Backend> Store for SqlStore<B> {
             to_json(&keys)?,
             first.session.clone().into(),
         ];
-        let mut writes = commit_stmts(&first.project, changes, journal)?;
+        let mut writes = commit_stmts(&first.project, changes, journal, true)?;
         for lease in keys {
             writes.push(stmt(
                 "UPDATE review_reservations SET expires_at_ms = 0
@@ -718,7 +755,7 @@ impl<B: Backend> Store for SqlStore<B> {
     }
 
     async fn record_review_rejection(&self, project: &str, entry: &JournalEntry) -> Result<()> {
-        for write in commit_stmts(project, &ChangeSet::default(), std::slice::from_ref(entry))? {
+        for write in commit_stmts(project, &ChangeSet::default(), std::slice::from_ref(entry), true)? {
             self.backend.execute(write).await?;
         }
         self.backend.after_write().await
@@ -1093,23 +1130,101 @@ impl<B: Backend> Store for SqlStore<B> {
         cs: &ChangeSet,
         journal: &[JournalEntry],
     ) -> Result<i64> {
-        let mut stmts = commit_stmts(project, cs, journal)?;
-        let guard = stmt(
-            "UPDATE projects SET revision = revision + 1 WHERE name = ? AND revision = ?",
-            vec![project.into(), Val::Int(expected)],
-        );
-        let guard = crate::SYNC_WRITE.try_with(|op| op.guard(project, expected, &mut stmts)).unwrap_or(guard);
-        if !self.backend.atomic(guard, stmts).await? {
-            if self.get_project(project).await?.is_none() {
-                return Err(StoreError::ProjectNotFound(project.into()));
-            }
-            return Err(StoreError::Conflict {
-                project: project.into(),
-                expected,
-            });
+        self.commit_inner(project, expected, cs, journal, true).await
+    }
+
+    async fn commit_import(
+        &self, project: &str, expected: i64, cs: &ChangeSet, journal: &[JournalEntry],
+    ) -> Result<i64> {
+        self.commit_inner(project, expected, cs, journal, false).await
+    }
+
+    async fn journal_headers(
+        &self, project: &str, since: &str, until: &str, item: Option<&str>,
+    ) -> Result<Vec<JournalHeader>> {
+        let mut params = vec![project.into(), since.into(), until.into()];
+        let sql = if let Some(item) = item {
+            params.push(item.into());
+            "SELECT seq, at, operation, item_id, nature, agent, session, task, batch_id
+             FROM journal WHERE project = ? AND at >= ? AND at < ? AND item_id = ? ORDER BY at DESC, seq DESC"
+        } else {
+            "SELECT seq, at, operation, item_id, nature, agent, session, task, batch_id
+             FROM journal WHERE project = ? AND at >= ? AND at < ? ORDER BY at DESC, seq DESC"
+        };
+        let rows = self.backend.query(stmt(sql, params)).await?;
+        rows.iter().map(|row| {
+            let required = |i| text_at(row, i).ok_or_else(|| StoreError::Corrupt("journal header".into()));
+            Ok(JournalHeader {
+                seq: row[0].int().ok_or_else(|| StoreError::Corrupt("journal sequence".into()))?,
+                at: required(1)?,
+                operation: required(2)?,
+                item: required(3)?,
+                nature: required(4)?,
+                agent: text_at(row, 5),
+                session: text_at(row, 6),
+                task: text_at(row, 7),
+                batch: text_at(row, 8),
+            })
+        }).collect()
+    }
+
+    async fn journal_payloads(&self, project: &str, ids: &[i64]) -> Result<Vec<(i64, JournalEntry)>> {
+        if ids.is_empty() {
+            return Ok(vec![]);
         }
-        self.backend.after_write().await?;
-        Ok(expected + 1)
+        let sql = match self.backend.dialect() {
+            Dialect::Sqlite => "SELECT seq, body FROM journal WHERE project = ? AND seq IN (SELECT value FROM json_each(?))",
+            Dialect::Postgres => "SELECT seq, body FROM journal WHERE project = ? AND seq IN (SELECT CAST(value AS BIGINT) FROM jsonb_array_elements_text(CAST(? AS JSONB)))",
+        };
+        let ids = serde_json::to_string(ids).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        let ids = match self.backend.dialect() {
+            Dialect::Sqlite => Val::Text(ids),
+            Dialect::Postgres => Val::Json(ids),
+        };
+        self.backend.query(stmt(sql, vec![project.into(), ids])).await?.iter().map(|row| {
+            let seq = row[0].int().ok_or_else(|| StoreError::Corrupt("journal sequence".into()))?;
+            Ok((seq, from_json(&row[1], "journal")?))
+        }).collect()
+    }
+
+    async fn daily_report_projects(&self) -> Result<Vec<(String, Option<String>)>> {
+        self.backend.query_primary(stmt(
+            "SELECT p.name, p.root FROM daily_reports AS d JOIN projects AS p ON p.name = d.project",
+            vec![],
+        )).await?.iter().map(|row| {
+            let name = text_at(row, 0).ok_or_else(|| StoreError::Corrupt("daily report project".into()))?;
+            Ok((name, text_at(row, 1)))
+        }).collect()
+    }
+
+    async fn daily_report(&self, project: &str) -> Result<Option<(i64, String)>> {
+        let records = self.backend.query_primary(stmt(
+            "SELECT version, body FROM daily_reports WHERE project = ?",
+            vec![project.into()],
+        )).await?;
+        match records.first().map(Vec::as_slice) {
+            Some([Val::Int(version), Val::Text(body)]) => Ok(Some((*version, body.clone()))),
+            None => Ok(None),
+            _ => Err(StoreError::Corrupt("daily report".into())),
+        }
+    }
+
+    async fn write_daily_report(&self, project: &str, expected: Option<i64>, body: &str) -> Result<bool> {
+        let statement = match expected {
+            Some(version) => stmt(
+                "UPDATE daily_reports SET version = version + 1, body = ? WHERE project = ? AND version = ?",
+                vec![body.into(), project.into(), version.into()],
+            ),
+            None => stmt(
+                "INSERT INTO daily_reports (project, version, body) VALUES (?, 1, ?) ON CONFLICT(project) DO NOTHING",
+                vec![project.into(), body.into()],
+            ),
+        };
+        let changed = self.backend.execute(statement).await? == 1;
+        if changed {
+            self.backend.after_write().await?;
+        }
+        Ok(changed)
     }
 
     async fn journal(&self, project: &str, limit: u32) -> Result<Vec<JournalEntry>> {

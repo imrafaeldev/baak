@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -162,6 +162,30 @@ try {
       swatch.remove();
       return matches;
     }), true, "o espaço segue o tema");
+
+    const exportVideo = space.getByRole("button", { name: "Exportar MP4" });
+    const exportBounds = await exportVideo.boundingBox();
+    assert.ok(exportBounds && exportBounds.x >= 0 && exportBounds.x + exportBounds.width <= width);
+    if (!mobile) {
+      let downloadCount = 0;
+      page.on("download", () => downloadCount++);
+      const progress = space.getByRole("progressbar", { name: "Gerando MP4…" });
+      await exportVideo.click();
+      await page.waitForFunction(() => Number(document.querySelector(".space-video progress")?.value) > 0, null, { timeout: 25000 });
+      await space.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await progress.waitFor({ state: "hidden" });
+      assert.equal(downloadCount, 0, "cancelar descarta o vídeo");
+
+      const downloadVideo = page.waitForEvent("download", { timeout: 120000 });
+      await exportVideo.click();
+      const video = await downloadVideo;
+      assert.equal(video.suggestedFilename(), "formacao-do-grafo.mp4");
+      const bytes = readFileSync(await video.path());
+      assert.equal(bytes.toString("ascii", 4, 8), "ftyp");
+      assert.ok(bytes.includes(Buffer.from("avcC")), "o MP4 inclui um fluxo H.264");
+      assert.ok(bytes.includes(Buffer.from("mdat")), "o MP4 inclui quadros de vídeo");
+      console.log("OK • exportação MP4 do grafo 3D, cancelamento e nova tentativa");
+    }
 
     // no celular a navegação é pelo baralho; no computador, pelos painéis
     assert.equal(await space.locator(".space-baralho").count(), mobile ? 1 : 0);

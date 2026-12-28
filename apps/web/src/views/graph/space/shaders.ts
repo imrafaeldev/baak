@@ -26,6 +26,7 @@ export function sharedUniforms(state: THREE.Texture, noise: THREE.Texture, icons
     fog: { value: new THREE.Vector2(100, 400) },
     /** quanto da estrutura já se formou: 0 no plano do mapa, 1 no espaço */
     risen: { value: 0 },
+    moment: { value: 0 },
     back: color(),
     glow: color(),
     accent: color(),
@@ -227,6 +228,8 @@ export function fiberMaterial(shared: Shared) {
       attribute vec4 via;
       attribute vec3 trait; // proximidade, semente, força do arco
       attribute float stress; // -1 apagada, 0 normal, 1 em destaque
+      attribute float birth;
+      uniform float moment;
       varying vec3 vColor, vHead;
       varying float vAlong, vSide, vStress, vSeed, vShow, vWide;
       vec3 bend(vec3 a, vec3 c, vec3 b, float t) { return mix(mix(a, c, t), mix(c, b, t), t); }
@@ -255,7 +258,7 @@ export function fiberMaterial(shared: Shared) {
         vColor = mix(mix(ta.rgb, tb.rgb, t), tone, lit * .55);
         vHead = mix(tone, vec3(1.), .45);
         float born = min(min(1., a.w), min(1., b.w));
-        vShow = born * (1. - haze(p.w) * (1. - lit * .7));
+        vShow = born * step(birth, moment) * (1. - haze(p.w) * (1. - lit * .7));
         gl_Position = p;
       }`,
     fragmentShader: `

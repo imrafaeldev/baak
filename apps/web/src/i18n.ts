@@ -564,6 +564,13 @@ export const T = {
       grow: "Ver crescer",
       pause: "Pausar",
       timeline: "Dia mostrado",
+      video: {
+        export: "Exportar MP4",
+        progress: "Gerando MP4…",
+        error: "Não foi possível gerar o MP4. Tente novamente.",
+        cancel: "Cancelar",
+        file: "formacao-do-grafo.mp4",
+      },
       today: "Hoje",
       open: "Localizar no mapa",
       details: "Abrir detalhes",

@@ -17,7 +17,9 @@ pub mod api;
 mod canvas;
 pub(crate) mod data;
 mod graph;
+pub(crate) mod daily_report;
 mod journal;
+mod journal_explore;
 pub mod live;
 mod sync;
 mod viewer;
@@ -50,6 +52,7 @@ impl IntoResponse for ApiError {
             "NOT_FOUND" | "TASK_UNKNOWN" | "TASK_DESCONHECIDA" => StatusCode::NOT_FOUND,
             "CONFLICT" => StatusCode::CONFLICT,
             "INVALID" => StatusCode::BAD_REQUEST,
+            "ORCA_UNAVAILABLE" => StatusCode::SERVICE_UNAVAILABLE,
             "SOURCE_FORBIDDEN" => StatusCode::FORBIDDEN,
             code if code.ends_with("_INEXISTENTE")
                 || code.ends_with("_NAO_ENCONTRADA")

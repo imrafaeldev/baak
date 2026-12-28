@@ -78,6 +78,10 @@ try {
   await offlineRoutes.locator(".grafo-barra").waitFor();
   await offlineRoutes.goto(origin + "/#/p/sync-test/canvas", { waitUntil: "domcontentloaded" });
   await offlineRoutes.getByRole("heading", { name: "Biblioteca", exact: true }).waitFor();
+  await offlineRoutes.goto(origin + "/#/p/sync-test/journal", { waitUntil: "domcontentloaded" });
+  await offlineRoutes.getByText(/Cópia offline salva/).waitFor();
+  await offlineRoutes.locator(".journal-event-title").first().click();
+  await offlineRoutes.getByRole("heading", { name: "Histórico do objeto no período" }).waitFor();
   await offlineRoutes.close();
   await page.reload({ waitUntil: "domcontentloaded" });
   await click("Editar");

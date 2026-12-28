@@ -66,14 +66,22 @@ export function spaceData(
   const ids = [...view.vis.visible].filter((id) => idx.nodes.has(id)).sort();
   const at = new Map(ids.map((id, i) => [id, i]));
   const { communities, loose } = panorama(idx, { ids, realEdges: view.vis.edges });
+  const relations = view.vis.edges.filter((e) => e.from !== e.to && at.has(e.from) && at.has(e.to));
 
   const byDay = new Map<string, string[]>();
   for (const id of ids) {
     const created = idx.nodes.get(id)!.cycle.createdAt ?? "";
     const day = created.slice(0, 10);
-    byDay.set(day, [...(byDay.get(day) ?? []), id]);
+    const list = byDay.get(day);
+    if (list) list.push(id);
+    else byDay.set(day, [id]);
+  }
+  for (const e of relations) {
+    const day = e.cycle.createdAt?.slice(0, 10);
+    if (day && !byDay.has(day)) byDay.set(day, []);
   }
   const days = [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const dayIndex = new Map(days.map(([day], i) => [day, i]));
   const birth = new Map<string, number>();
   days.forEach(([, list], d) => {
     const when = (id: string) => idx.nodes.get(id)!.cycle.createdAt ?? "";
@@ -86,15 +94,14 @@ export function spaceData(
     return { id, title: n.title, type: n.type, token: token(id), status: idx.status.get(id) ?? "active", links: [], community: -1, birth: birth.get(id)!, flat: flat(id) };
   });
   const edges: SpaceEdge[] = [];
-  for (const e of view.vis.edges) {
-    const a = at.get(e.from);
-    const b = at.get(e.to);
-    if (a === undefined || b === undefined || a === b) continue;
+  for (const e of relations) {
+    const a = at.get(e.from)!;
+    const b = at.get(e.to)!;
     nodes[a].links.push({ other: b, edge: edges.length, out: true });
     nodes[b].links.push({ other: a, edge: edges.length, out: false });
     // a relação só existe depois das duas pontas e do dia em que foi registrada
     const day = (e.cycle.createdAt ?? "").slice(0, 10);
-    const own = days.findLastIndex(([d]) => d <= day);
+    const own = dayIndex.get(day) ?? -1;
     edges.push({
       a,
       b,

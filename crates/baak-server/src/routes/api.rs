@@ -44,8 +44,10 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/review-summary", get(review_summary))
         .route("/api/projects/{p}/change-reviews", get(pending_changes))
         .route("/api/projects/{p}/journal", get(journal))
+        .route("/api/projects/{p}/journal/explore", get(super::journal_explore::explore))
         .route("/api/projects/{p}/documents", get(documents))
         .route("/api/projects/{p}/document", get(document))
+        .merge(super::daily_report::router())
         .merge(super::data::router())
         .merge(super::sync::router())
 }

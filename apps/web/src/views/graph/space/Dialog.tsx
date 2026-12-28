@@ -10,6 +10,7 @@ import { useTheme } from "../../../theme";
 import { useGraph } from "../context";
 import type { SpaceData } from "./data";
 import { createScene, type Level, type SceneHandlers, type SpaceScene } from "./scene";
+import { VideoExport } from "./VideoExport";
 import "./space.css";
 
 const copy = T.graph.spatial;
@@ -271,7 +272,7 @@ export default function SpaceDialog({ data, close }: { data: SpaceData; close: (
         </button>
         <nav aria-label={copy.crumbs}>
           <button type="button" aria-current={level.kind === "all" || undefined} onClick={() => pickLevel(ALL)}>
-            {project}
+            <span>{project}</span>
           </button>
           {community >= 0 && (
             <button type="button" aria-current={level.kind === "community" || undefined} style={tone(communities[community].token)} onClick={() => pickLevel({ kind: "community", at: community })}>
@@ -291,6 +292,7 @@ export default function SpaceDialog({ data, close }: { data: SpaceData; close: (
             </button>
           </>
         )}
+        <VideoExport data={data} light={scheme === "claro"} disabled={!scene || failed || leaving} />
       </header>
       {mobile && searching && search}
       {failed && (

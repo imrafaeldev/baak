@@ -1116,9 +1116,9 @@ try {
       assert.deepEqual(await specIds(pg), ["teste/trab-base", "teste/trab-fora"]);
       assert.equal(await notice(pg, "specs").count(), 0);
       await pg.goto(`${origin}/#/p/trabalho/journal`);
-      await pg.locator(".diario li").first().waitFor();
+      await pg.locator(".diario .journal-event").first().waitFor();
       assert.equal(await notice(pg, "diario").count(), 0);
-      const journalAll = await pg.locator(".diario li").count();
+      const journalAll = await pg.locator(".diario .journal-event").count();
       await pg.goto(`${origin}/#/p/trabalho/graph`);
       await cy(pg).and(pg.locator("[data-esmaecidos]")).waitFor();
       assert.equal(await cy(pg).getAttribute("data-esmaecidos"), "0", "nada esmaecido sem Trabalho");
@@ -1170,12 +1170,12 @@ try {
       // Diário: só as entradas do Trabalho
       await pg.goto(`${origin}/#/p/trabalho/journal`);
       await notice(pg, "diario").locator(".ft-tudo:not([disabled])").waitFor();
-      const rows = await pg.locator(".diario li .muted").evaluateAll((l) => l.map((e) => e.textContent.trim()));
+      const rows = await pg.locator(".diario .journal-event .muted").evaluateAll((l) => l.map((e) => e.textContent.trim()));
       assert.ok(rows.length >= 1 && rows.every((r) => r.endsWith("· trab-x")), `só entradas de trab-x: ${rows.join(" | ")}`);
       assert.equal(await text(pg, "diario"), en ? `Only work item trab-x: ${rows.length} of ${journalAll} · ${journalAll - rows.length} left out`
         : `Só do Trabalho trab-x: ${rows.length} de ${journalAll} · ${journalAll - rows.length} fora`);
       await notice(pg, "diario").getByRole("button", { name: en ? "Show all" : "Ver tudo" }).click();
-      await pg.waitForFunction((n) => document.querySelectorAll(".diario li").length === n, journalAll);
+      await pg.waitForFunction((n) => document.querySelectorAll(".diario .journal-event").length === n, journalAll);
       assert.ok(scopes <= 1, `uma leitura do conjunto por Trabalho (${scopes})`);
       await ctx.close();
     }

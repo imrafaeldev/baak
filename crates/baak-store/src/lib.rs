@@ -138,6 +138,20 @@ pub struct ReviewLease {
     pub expires_at_ms: i64,
 }
 
+/// Stored sequence breaks ties between events written in the same second.
+#[derive(Debug)]
+pub struct JournalHeader {
+    pub seq: i64,
+    pub at: String,
+    pub operation: String,
+    pub item: String,
+    pub nature: String,
+    pub agent: Option<String>,
+    pub session: Option<String>,
+    pub task: Option<String>,
+    pub batch: Option<String>,
+}
+
 #[async_trait]
 pub trait Store: Send + Sync {
     /// Short backend name: `sqlite`, `turso`, `turso-replica` or `postgres`.
@@ -243,6 +257,24 @@ pub trait Store: Send + Sync {
         changes: &ChangeSet,
         journal: &[JournalEntry],
     ) -> Result<i64>;
+
+    /// Import historical entries without manufacturing a batch for the import itself.
+    async fn commit_import(
+        &self, project: &str, expected_revision: i64, changes: &ChangeSet, journal: &[JournalEntry],
+    ) -> Result<i64>;
+
+    /// Header projection for exact period summaries without loading event payloads.
+    async fn journal_headers(
+        &self, project: &str, since: &str, until: &str, item: Option<&str>,
+    ) -> Result<Vec<JournalHeader>>;
+    async fn journal_payloads(&self, project: &str, ids: &[i64]) -> Result<Vec<(i64, JournalEntry)>>;
+
+    /// Versioned report settings and execution state, independent of graph revisions.
+    async fn daily_report_projects(&self) -> Result<Vec<(String, Option<String>)>>;
+    async fn daily_report(&self, project: &str) -> Result<Option<(i64, String)>>;
+    async fn write_daily_report(
+        &self, project: &str, expected: Option<i64>, body: &str,
+    ) -> Result<bool>;
 
     /// Most recent journal entries first.
     async fn journal(&self, project: &str, limit: u32) -> Result<Vec<JournalEntry>>;

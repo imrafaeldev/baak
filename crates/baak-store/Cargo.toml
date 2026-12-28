@@ -28,6 +28,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-postgres = { version = "0.7", optional = true, features = ["with-serde_json-1"] }
 tracing.workspace = true
+uuid = { version = "1", features = ["v4"] }
 url = { version = "2", optional = true }
 libsql = { workspace = true, optional = true, features = ["core", "remote", "replication", "tls"] }
 sqlx = { workspace = true, optional = true, features = ["postgres", "runtime-tokio", "tls-rustls-ring", "json"] }
