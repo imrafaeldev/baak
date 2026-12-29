@@ -220,6 +220,8 @@ impl ConfigStore {
         };
         fs::create_dir_all(&dir).map_err(io)?;
         let file = fs::OpenOptions::new()
+            // Windows refuses to lock a file opened only for append
+            .read(true)
             .create(true)
             .append(true)
             .open(dir.join(".harness.lock"))

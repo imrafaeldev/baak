@@ -296,6 +296,8 @@ impl UiCycles {
     fn lock(&self) -> Result<DirLock> {
         self.ensure_dir()?;
         let file = fs::OpenOptions::new()
+            // Windows refuses to lock a file opened only for append
+            .read(true)
             .create(true)
             .append(true)
             .open(self.dir.join(".lock"))
