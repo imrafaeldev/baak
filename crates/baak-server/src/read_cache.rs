@@ -155,7 +155,11 @@ impl ReadCache {
                     }
                     None => return None,
                 };
-                let namespace = self.baak.store().cache_identity().await.ok()?;
+                let namespace = if self.baak.store().catalog().is_some() {
+                    "catalog".into()
+                } else {
+                    self.baak.store().cache_identity().await.ok()?
+                };
                 match Disk::open(path, namespace).await {
                     Ok(disk) => Some(disk),
                     Err(_) => {
@@ -231,7 +235,15 @@ pub async fn serve(State(cache): State<ReadCache>, request: Request, next: Next)
         .get("x-baak-locale")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let key = format!("{}:{dependency:?}:{bucket}:{locale}", request.uri());
+    let identity = if cache.baak.store().catalog().is_some() {
+        let Ok(identity) = cache.baak.store().project_cache_identity(&project).await else {
+            return next.run(request).await;
+        };
+        identity
+    } else {
+        String::new()
+    };
+    let key = format!("{identity}:{}:{dependency:?}:{bucket}:{locale}", request.uri());
     let stripe = Sha256::digest(key.as_bytes())[0] as usize % cache.fills.len();
     let _fill = cache.fills[stripe].lock().await;
     let validator = request

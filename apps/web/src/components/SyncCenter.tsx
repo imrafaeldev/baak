@@ -17,14 +17,16 @@ import {
 } from "../snapshots";
 import { draft, get } from "../replica";
 import { difference, type Mutation, type Pending, type Receipt, type Row } from "../merge";
-import { invalidate } from "../data";
+import { api } from "../api";
+import { invalidate, useQuery } from "../data";
 import { EDIT_EVENT, intentAction, taskId, type EditIntent } from "../edit";
-import { relationLabel, T, typeLabel, when } from "../i18n";
-import { href, nodeHref } from "../router";
+import { relationLabel, T, typeLabel, utc, when } from "../i18n";
+import { href, nodeHref, useRoute } from "../router";
 import { CanvasAI } from "./CanvasAI";
 import { Icon } from "./Icon";
 import { browserLocale } from "../i18n/locale";
 import { CANVAS_FIELD_LABEL, fieldOfPath } from "./canvasFields";
+import { NodeForm, nodeIdOf, nodeProblems, type Problems } from "./NodeForm";
 import { additions, TaskLinkForm, type LinkKind } from "./TaskLinkForm";
 import "./sync.css";
 
@@ -61,14 +63,14 @@ function receiptHref(project: string, r: Receipt): string | undefined {
 }
 const creating = T.sync.creating;
 /** O que a tela pediu, em palavras (aparece enquanto falta a cópia local). */
-function describe(i: EditIntent): string {
+function describe(i: EditIntent, title?: string): string {
   const action = intentAction(i);
   if (action === "create") {
     const base = creating[i.entity] ?? T.sync.createOther(labels[i.entity] ?? i.entity);
     return i.entity === "edges" && i.fields?.from ? T.sync.fromNode(base, String(i.fields.from)) : base;
   }
   if (action === "delete") return T.sync.intentDelete(removal[i.entity]?.label ?? T.sync.removeOther, String(i.id));
-  return (i.entity === "tasks" ? T.sync.intentLink : T.sync.intentEdit)(labels[i.entity] ?? i.entity, String(i.id));
+  return (i.entity === "tasks" ? T.sync.intentLink : T.sync.intentEdit)(labels[i.entity] ?? i.entity, title || String(i.id));
 }
 const opening = T.sync.opening;
 /** O que já está ligado à tarefa (tags `task-<id>` ou `tarefa-<id>`), para mostrar que continua ligado. */
@@ -162,8 +164,12 @@ const names = T.sync.fields;
 const print = (x: unknown) => JSON.stringify(x, null, 2);
 type Form = {
   replace?: string;
-  /** formulário guiado (Canvas simples, vínculos de tarefa) em vez dos campos JSON */
+  /** formulário guiado (nó, vínculos de tarefa) em vez dos campos JSON */
   guided?: boolean;
+  /** aberto por uma tela para este registro: a entidade e a operação não se escolhem de novo */
+  fixed?: boolean;
+  /** o que corrigir, por campo (nó guiado) */
+  problems?: Problems;
   entity: string;
   id: string;
   action: Mutation["action"];
@@ -208,7 +214,7 @@ function form(entity: string, action: Form["action"], base: Row | null): Form {
   );
   // o comando inicial é o primeiro que o estado do registro admite
   if (entity === "workflow" && base && !workflowCommands(base.state).includes(fields.command)) fields.command = workflowCommands(base.state)[0] ?? "";
-  return { entity, id: base?.id ?? base?.node ?? "", action, base, fields };
+  return { entity, id: base?.id ?? base?.node ?? "", action, base, fields, guided: (entity === "nodes" && action !== "delete") || undefined };
 }
 function mutation(f: Form): Mutation {
   const { entity, action, fields } = f;
@@ -227,6 +233,8 @@ function mutation(f: Form): Mutation {
   if (entity === "edges" && action === "create") id = [data.from, data.type, data.to].join("|");
   // "tarefa-ui", "task-ui" e "UI" são a tarefa "ui": a fila e o recibo usam o ID canônico do servidor
   if (entity === "tasks" && action === "create") id = taskId(id);
+  // sem identificador escolhido, vale o que sai do título
+  if (entity === "nodes" && action === "create" && f.guided && !id) id = nodeIdOf(fields);
   if (!id) throw Error(T.sync.errors.id);
   if (action !== "create" && !base) throw Error(T.sync.errors.pick);
   // o servidor exige o motivo do cancelamento: perguntar antes da confirmação, não depois da fila
@@ -352,7 +360,13 @@ function Resolution({
             for (const [k, v] of Object.entries(op.patch)) {
               if (k in next.fields) next.fields[k] = typeof v === "string" ? v : print(v);
             }
-            edit({ ...next, id: op.entityId, replace: op.operationId, guided: false });
+            const field = (item.field ?? "").split(/[.\[]/)[0];
+            edit({
+              ...next,
+              id: op.entityId,
+              replace: op.operationId,
+              problems: op.entity === "nodes" && field && item.error ? { [field]: item.error } : undefined,
+            });
           }}
         >
           {T.sync.fix}
@@ -408,14 +422,17 @@ export function SyncCenter({ project }: { project: string }) {
   const [follow, setFollow] = useState<string>();
   // intenção vinda de uma tela (Novo nó, Relacionar, Editar…) à espera da cópia local
   const [intent, aim] = useState<EditIntent>();
-  const begin = useRef((_: EditIntent, __: Snapshot) => {});
+  const begin = useRef((_: EditIntent, __?: Snapshot) => {});
   begin.current = (next, s) => {
     const action = intentAction(next);
     if (action === "create") {
       const blank = form(next.entity, "create", null);
-      update({ ...blank, id: next.id ?? "", fields: { ...blank.fields, ...next.fields }, guided: next.guided });
+      // a fonte é pedida à pessoa, não presumida
+      const source: Record<string, string> = next.entity === "nodes" ? { sources: print([{ kind: "conversation", reference: "" }]) } : {};
+      update({ ...blank, id: next.id ?? "", fields: { ...blank.fields, ...source, ...next.fields }, guided: next.guided ?? blank.guided, fixed: true });
       return;
     }
+    if (!s) return;
     const base = records(s, next.entity).find((r) => r.id === next.id);
     if (!base) {
       say(T.sync.errors.notFound(String(next.id)));
@@ -430,7 +447,7 @@ export function SyncCenter({ project }: { project: string }) {
       return;
     }
     const opened = form(next.entity, action, base);
-    update({ ...opened, fields: { ...opened.fields, ...next.fields }, guided: next.guided });
+    update({ ...opened, fields: { ...opened.fields, ...next.fields }, guided: next.guided ?? opened.guided, fixed: true });
   };
   useEffect(() => {
     let stopped = false;
@@ -485,8 +502,9 @@ export function SyncCenter({ project }: { project: string }) {
         s = await read(project).catch(() => s);
         if (stopped) return;
       }
-      // sem cópia local: explica o requisito e guarda a intenção para depois do download
-      if (!s) aim(next);
+      // sem cópia local: o nó novo já pode ser preenchido (o primeiro salvamento baixa a cópia); o resto depende de um
+      // registro da cópia, então explica o requisito e guarda a intenção para depois do download
+      if (!s && !(next.entity === "nodes" && intentAction(next) === "create")) aim(next);
       else begin.current(next, s);
     };
     void get<Form>("drafts", key(project))
@@ -538,10 +556,28 @@ export function SyncCenter({ project }: { project: string }) {
   const arrived = follow ? receipts.find((r) => r.operationId === follow) : undefined;
   const arrivedHref = arrived && receiptHref(project, arrived);
   const rows = snapshot && f ? records(snapshot, f.entity) : [];
+  // o formulário de nó abre antes da cópia local: o vocabulário vem do servidor enquanto ela não existe
+  const firstSave = !snapshot && f?.entity === "nodes" && f.action === "create";
+  const remote = useQuery(firstSave ? ["schema", project] : null, () => api.schema(project)).data;
+  const schema = snapshot?.schema ?? remote;
+  const nodeGuided = f?.entity === "nodes" && f.action !== "delete" && !!f.guided && (f.action === "create" || !!f.base);
+  // o objeto aberto na tela: "Editar" diz sobre o que age
+  const route = useRoute();
+  const selected = route.view === "graph" ? (route.query.get("sel") ?? "") : "";
+  const target: EditIntent | undefined =
+    selected && !selected.includes(",")
+      ? { entity: selected.split("|").length === 3 ? "edges" : "nodes", id: selected }
+      : route.view === "tasks" && route.arg
+        ? { entity: "tasks", id: taskId(route.arg), action: "update", guided: true }
+        : undefined;
+  const targetNode = useQuery(open && target?.entity === "nodes" ? ["node", project, target.id] : null, () => api.node(project, target!.id!)).data;
   const removalAction = f?.action === "delete" ? removal[f.entity] : undefined;
   const taskGuided = f?.entity === "tasks" && f.action === "update" && !!f.guided && !!f.base;
-  const start = (entity: string, action: Form["action"]) =>
-    update(form(entity, entity === "workflow" ? "update" : entity === "canvases" ? "delete" : action, null));
+  const start = (entity: string, action: Form["action"]) => {
+    const next = form(entity, entity === "workflow" ? "update" : entity === "canvases" ? "delete" : action, null);
+    if (next.guided && action === "create") next.fields.sources = print([{ kind: "conversation", reference: "" }]);
+    update(next);
+  };
   const run = async (job: () => Promise<void>) => {
     wait(true);
     say("");
@@ -554,6 +590,367 @@ export function SyncCenter({ project }: { project: string }) {
       wait(false);
     }
   };
+  const fila = snapshot && (
+    <>
+            <div className="sync-bar">
+              <span>
+                {T.sync.pendingCount(items.length)}
+              </span>
+              <button disabled={busy || !online} onClick={() => void run(() => refreshSnapshot(project))}>
+                {T.sync.syncNow}
+              </button>
+              <button
+                onClick={() => {
+                  const a = document.createElement("a");
+                  a.href = URL.createObjectURL(
+                    new Blob([print({ project, database: snapshot!.database, items, draft: f })], {
+                      type: "application/json",
+                    }),
+                  );
+                  a.download = T.sync.exportFile(project);
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+                }}
+              >
+                {T.sync.exportPending}
+              </button>
+            </div>
+            <h3 ref={queueHeading} tabIndex={-1}>
+              {T.sync.queue}
+            </h3>
+            {!items.length && <p className="dica">{T.sync.queueEmpty}</p>}
+            {items.map((p) => (
+              <Resolution
+                key={p.op.operationId}
+                project={project}
+                item={p}
+                edit={update}
+                blocked={p.op.dependencies.some((id) => failed.has(id))}
+              />
+            ))}
+            {receipts.length > 0 && (
+              <details className="recibos" open={!items.length}>
+                <summary>{T.sync.receipts(receipts.length)}</summary>
+                <ul>
+                  {receipts.map((r) => {
+                    const link = receiptHref(project, r);
+                    return (
+                      <li key={r.operationId}>
+                        <StateTag state="confirmada" /> {labels[r.entity] ?? r.entity} · {actionName(r.entity, r.action)} ·{" "}
+                        {link ? <a href={link}>{r.entityId}</a> : <code>{r.entityId}</code>}{" "}
+                        <time dateTime={r.at} title={utc(r.at)}>{when(r.at)}</time>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
+            <details className="diagnostico">
+              <summary>{T.sync.diagnostics}</summary>
+              <p className="dica">{T.sync.cursor(String(snapshot.cursor ?? T.sync.initialCursor))}</p>
+            </details>
+    </>
+  );
+  const editor = f && (
+              <form
+                noValidate={nodeGuided}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (nodeGuided) {
+                    const problems = nodeProblems(f.fields, f.id, f.action === "create" && !f.replace, (id) => rows.some((r) => r.id === id));
+                    if (Object.keys(problems).length) return update({ ...f, problems });
+                  }
+                  void run(async () => {
+                    let copy = snapshot;
+                    if (!copy) {
+                      await download(project);
+                      copy = await read(project);
+                      if (!copy) throw Error(T.sync.errors.download);
+                    }
+                    const rows = records(copy, f.entity);
+                    if (taskGuided && !additions(f.fields))
+                      throw Error(T.sync.errors.pickLink);
+                    const op = mutation(f);
+                    // a cópia local já inclui a fila: criar de novo o mesmo registro nunca enfileira duas vezes
+                    // (ao corrigir uma criação recusada, o registro local é a própria operação substituída)
+                    if (f.action === "create" && !f.replace && rows.some((r) => r.id === op.entityId))
+                      throw Error(T.sync.errors.exists(labels[f.entity], op.entityId));
+                    if (f.entity === "edges" && f.action === "create")
+                      for (const end of [op.patch.from, op.patch.to])
+                        if (!records(copy, "nodes").some((n) => n.id === end))
+                          throw Error(T.sync.errors.nodeNotFound(end || T.sync.errors.empty));
+                    if (removalAction) {
+                      const revision = f.base?.revision ?? f.base?.revisao;
+                      const target = f.entity === "measurements"
+                        ? [op.entityId, f.base?.metric, f.base?.at].join(" · ")
+                        : op.entityId;
+                      const details = [
+                        `${removalAction.label}: ${target}`,
+                        T.sync.confirmProject(project),
+                        ...(revision == null ? [] : [T.sync.confirmRevision(String(revision))]),
+                        ...(op.patch.reason ? [T.sync.confirmReason(String(op.patch.reason))] : []),
+                        removalAction.effect,
+                      ];
+                      if (!confirm(details.join("\n"))) return;
+                    }
+                    await queue(project, op, f.replace);
+                    setFollow(
+                      op.action === "create" || (op.entity === "tasks" && op.action === "update")
+                        ? op.operationId
+                        : undefined,
+                    );
+                    reset();
+                    say(
+                      (removalAction ? `${removalAction.label}: ${op.entityId}. ${removalAction.effect} ` : "") +
+                        T.sync.saved,
+                    );
+                  });
+                }}
+              >
+                {f.fixed ? (
+                  <h3>{describe({ entity: f.entity, action: f.action, id: f.id, fields: f.fields }, f.base?.title ?? f.base?.titulo)}</h3>
+                ) : (
+                <div className="sync-bar">
+                  <select aria-label={T.sync.entity} value={f.entity} onChange={(e) => start(e.target.value, "create")}>
+                    {Object.entries(labels).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={T.sync.operation}
+                    value={f.action}
+                    onChange={(e) => start(f.entity, e.target.value as Form["action"])}
+                  >
+                    {f.entity !== "workflow" && manual(f.entity, "create") && <option value="create">{T.sync.create}</option>}
+                    {f.entity !== "metrics" && manual(f.entity, "update") && (
+                      <option value="update">{f.entity === "tasks" ? T.sync.link : T.sync.editOp}</option>
+                    )}
+                    {removal[f.entity] && <option value="delete">{removal[f.entity].label}</option>}
+                  </select>
+                </div>
+                )}
+                {firstSave && <p className="dica">{online ? T.sync.firstSave : T.sync.firstSaveOffline}</p>}
+                <p className="dica">
+                  <StateTag state="rascunho" /> {STATES.rascunho.hint}
+                </p>
+                {f.entity === "specs" && (
+                  <p>{T.sync.specsHint}</p>
+                )}
+                {f.action === "create" ? (
+                  f.entity !== "edges" && !nodeGuided && (
+                    <label>
+                      {f.entity === "measurements" ? T.sync.nodeId : T.sync.identifier}
+                      <input
+                        required
+                        value={f.id}
+                        placeholder={
+                          f.entity === "nodes"
+                            ? "concept:meu-conceito"
+                            : ""
+                        }
+                        onChange={(e) => update({ ...f, id: e.target.value })}
+                      />
+                      {f.entity === "tasks" && f.id.trim() && taskId(f.id) !== f.id.trim() && (
+                        <span className="dica">
+                          {T.sync.canonical} <code>{taskId(f.id) || T.sync.errors.empty}</code>
+                        </span>
+                      )}
+                    </label>
+                  )
+                ) : f.fixed ? null : (
+                  <label>
+                    {T.sync.record}
+                    <select
+                      required
+                      value={
+                        f.base
+                          ? String(
+                              rows.findIndex((r) =>
+                                f.entity === "measurements" ? print(r) === print(f.base) : r.id === f.id,
+                              ),
+                            )
+                          : ""
+                      }
+                      onChange={(e) => update(form(f.entity, f.action, rows[Number(e.target.value)]))}
+                    >
+                      <option value="" disabled>
+                        {T.sync.select}
+                      </option>
+                      {rows.map((r, i) => (
+                        <option key={i} value={i}>
+                          {r.id ?? [r.node, r.metric, r.at].join(" · ")} {r.title ?? r.titulo ?? r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {f.entity === "workflow" && (
+                  <>
+                    {f.base && (
+                      <details>
+                        <summary>
+                          {T.sync.revisionSummary(String(f.base.revision), String(f.base.state))}
+                        </summary>
+                        <pre>{print(snapshot?.contracts.find((c) => c.contrato.id === f.id)?.contrato)}</pre>
+                      </details>
+                    )}
+                    <label>
+                      {T.sync.action}
+                      <select
+                        aria-label={T.sync.action}
+                        value={f.fields.command}
+                        onChange={(e) => update({ ...f, fields: { ...f.fields, command: e.target.value } })}
+                      >
+                        {(f.base ? workflowCommands(f.base.state) : Object.keys(WORKFLOW_COMMANDS)).map((k) => (
+                          <option key={k} value={k}>
+                            {WORKFLOW_COMMANDS[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                )}
+                {f.entity === "tasks" && f.action === "update" && f.base && (
+                  <div className="sync-bar">
+                    <button type="button" onClick={() => update({ ...f, guided: !taskGuided })}>
+                      {taskGuided ? T.sync.advanced : T.sync.guided}
+                    </button>
+                  </div>
+                )}
+                {nodeGuided && (
+                  <NodeForm
+                    project={project}
+                    id={f.action === "create" ? f.id : ""}
+                    fields={f.fields}
+                    creating={f.action === "create"}
+                    problems={f.problems}
+                    types={schema?.nodeTypes ?? []}
+                    domains={snapshot ? (records(snapshot, "domains") as never) : (schema?.domains ?? [])}
+                    exists={(id) => !f.replace && rows.some((r) => r.id === id)}
+                    onChange={(fields) => update({ ...f, fields, problems: undefined })}
+                    onId={(id) => update({ ...f, id, problems: undefined })}
+                  />
+                )}
+                {f.entity === "nodes" && f.action !== "delete" && (f.action === "create" || f.base) && (
+                  <button type="button" className="link" onClick={() => update({ ...f, guided: !f.guided, problems: undefined })}>
+                    {f.guided ? T.sync.advanced : T.sync.guided}
+                  </button>
+                )}
+                {taskGuided && snapshot && (
+                  <TaskLinkForm
+                    task={f.id}
+                    fields={f.fields}
+                    onChange={(fields) => update({ ...f, fields })}
+                    candidates={{
+                      nodes: records(snapshot, "nodes").map((n) => ({ id: n.id, title: n.title })),
+                      canvases: snapshot.documents.map((c) => ({ id: String(c.id), title: c.titulo })),
+                      specs: Object.values(snapshot.specs).map((c: Row) => ({ id: c.capacidade, title: c.proposito })),
+                    }}
+                    linked={linkedTo(snapshot, f.id)}
+                  />
+                )}
+                {!taskGuided && !nodeGuided &&
+                  Object.entries(f.fields)
+                  .filter(
+                    ([k]) =>
+                      f.entity !== "workflow" ||
+                      (
+                        {
+                          task: ["task", "status", "note"],
+                          approve: ["approvedBy", "confirmation"],
+                          evidence: ["evidence"],
+                        } as Record<string, string[]>
+                      )[f.fields.command]?.includes(k),
+                  )
+                  .map(([k, v]) => {
+                    const label = names[k] ?? k;
+                    const set = (value: string) => update({ ...f, fields: { ...f.fields, [k]: value } });
+                    // relação: origem e destino escolhidos entre os nós da cópia local, tipo pelo vocabulário
+                    if (f.entity === "edges" && (k === "from" || k === "to"))
+                      return (
+                        <label key={k}>
+                          {label}
+                          <input
+                            aria-label={label}
+                            list={titleId + "-nos"}
+                            required
+                            value={v}
+                            placeholder="concept:…"
+                            onChange={(e) => set(e.target.value)}
+                          />
+                        </label>
+                      );
+                    if (k === "type" && (f.entity === "edges" || f.entity === "nodes")) {
+                      const kinds = (f.entity === "edges" ? schema?.relationTypes : schema?.nodeTypes) ?? [];
+                      return (
+                        <label key={k}>
+                          {label}
+                          <select aria-label={label} value={v} onChange={(e) => set(e.target.value)}>
+                            {[...new Set([v, ...kinds])].filter(Boolean).map((t) => (
+                              <option key={t} value={t}>
+                                {f.entity === "edges" ? relationLabel(t) : typeLabel(t)} ({t})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    }
+                    return (
+                    <label key={k}>
+                      {label}
+                      <textarea
+                        aria-label={names[k] ?? k}
+                        rows={Math.min(
+                          14,
+                          Math.max(["summary", "details", "descricao"].includes(k) ? 3 : 1, v.split("\n").length),
+                        )}
+                        value={v}
+                        onChange={(e) => set(e.target.value)}
+                      />
+                    </label>
+                    );
+                  })}
+                {f.entity === "edges" && snapshot && (
+                  <datalist id={titleId + "-nos"}>
+                    {records(snapshot, "nodes").map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.title}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
+                <div className="sync-bar">
+                  <button
+                    type="button"
+                    disabled={index <= 0}
+                    onClick={() => {
+                      at(index - 1);
+                      void draft(key(project), history[index - 1]);
+                    }}
+                  >
+                    {T.sync.undo}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index >= history.length - 1}
+                    onClick={() => {
+                      at(index + 1);
+                      void draft(key(project), history[index + 1]);
+                    }}
+                  >
+                    {T.sync.redo}
+                  </button>
+                  <button type="button" onClick={reset}>
+                    {T.sync.discardDraft}
+                  </button>
+                  <button disabled={busy || (firstSave && !online)} type="submit">
+                    {removalAction?.label ?? (firstSave ? T.sync.downloadSave : T.sync.saveLocal)}
+                  </button>
+                </div>
+              </form>
+  );
   return (
     <>
       <button type="button" className="baak-edit fantasma" aria-haspopup="dialog" title={T.sync.edit} onClick={() => show()}>
@@ -610,330 +1007,27 @@ export function SyncCenter({ project }: { project: string }) {
               </button>
             </div>
           </section>
-        ) : !snapshot ? (
+        ) : !snapshot && !firstSave ? (
           <button disabled={busy} onClick={() => void run(() => download(project))}>
             {T.sync.download}
           </button>
         ) : (
           <>
-            <div className="sync-bar">
-              <span>
-                {T.sync.pendingCount(items.length, String(snapshot.cursor ?? T.sync.initialCursor))}
-              </span>
-              <button disabled={busy || !online} onClick={() => void run(() => refreshSnapshot(project))}>
-                {T.sync.syncNow}
-              </button>
-              <button
-                onClick={() => {
-                  const a = document.createElement("a");
-                  a.href = URL.createObjectURL(
-                    new Blob([print({ project, database: snapshot.database, items, draft: f })], {
-                      type: "application/json",
-                    }),
-                  );
-                  a.download = T.sync.exportFile(project);
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-                }}
-              >
-                {T.sync.exportPending}
-              </button>
-            </div>
-            <h3 ref={queueHeading} tabIndex={-1}>
-              {T.sync.queue}
-            </h3>
-            {!items.length && <p className="dica">{T.sync.queueEmpty}</p>}
-            {items.map((p) => (
-              <Resolution
-                key={p.op.operationId}
-                project={project}
-                item={p}
-                edit={update}
-                blocked={p.op.dependencies.some((id) => failed.has(id))}
-              />
-            ))}
-            {receipts.length > 0 && (
-              <details className="recibos" open={!items.length}>
-                <summary>{T.sync.receipts(receipts.length)}</summary>
-                <ul>
-                  {receipts.map((r) => {
-                    const link = receiptHref(project, r);
-                    return (
-                      <li key={r.operationId}>
-                        <StateTag state="confirmada" /> {labels[r.entity] ?? r.entity} · {actionName(r.entity, r.action)} ·{" "}
-                        {link ? <a href={link}>{r.entityId}</a> : <code>{r.entityId}</code>}{" "}
-                        <time dateTime={r.at}>{when(r.at)}</time>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            )}
-            {!f ? (
-              <button onClick={() => start("nodes", "create")}>{T.sync.newEdit}</button>
-            ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void run(async () => {
-                    if (taskGuided && !additions(f.fields))
-                      throw Error(T.sync.errors.pickLink);
-                    const op = mutation(f);
-                    // a cópia local já inclui a fila: criar de novo o mesmo registro nunca enfileira duas vezes
-                    // (ao corrigir uma criação recusada, o registro local é a própria operação substituída)
-                    if (f.action === "create" && !f.replace && rows.some((r) => r.id === op.entityId))
-                      throw Error(T.sync.errors.exists(labels[f.entity], op.entityId));
-                    if (f.entity === "edges" && f.action === "create")
-                      for (const end of [op.patch.from, op.patch.to])
-                        if (!records(snapshot, "nodes").some((n) => n.id === end))
-                          throw Error(T.sync.errors.nodeNotFound(end || T.sync.errors.empty));
-                    if (removalAction) {
-                      const revision = f.base?.revision ?? f.base?.revisao;
-                      const target = f.entity === "measurements"
-                        ? [op.entityId, f.base?.metric, f.base?.at].join(" · ")
-                        : op.entityId;
-                      const details = [
-                        `${removalAction.label}: ${target}`,
-                        T.sync.confirmProject(project),
-                        ...(revision == null ? [] : [T.sync.confirmRevision(String(revision))]),
-                        ...(op.patch.reason ? [T.sync.confirmReason(String(op.patch.reason))] : []),
-                        removalAction.effect,
-                      ];
-                      if (!confirm(details.join("\n"))) return;
-                    }
-                    await queue(project, op, f.replace);
-                    setFollow(
-                      op.action === "create" || (op.entity === "tasks" && op.action === "update")
-                        ? op.operationId
-                        : undefined,
-                    );
-                    reset();
-                    say(
-                      (removalAction ? `${removalAction.label}: ${op.entityId}. ${removalAction.effect} ` : "") +
-                        T.sync.saved,
-                    );
-                  });
-                }}
-              >
-                <div className="sync-bar">
-                  <select aria-label={T.sync.entity} value={f.entity} onChange={(e) => start(e.target.value, "create")}>
-                    {Object.entries(labels).map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label={T.sync.operation}
-                    value={f.action}
-                    onChange={(e) => start(f.entity, e.target.value as Form["action"])}
-                  >
-                    {f.entity !== "workflow" && manual(f.entity, "create") && <option value="create">{T.sync.create}</option>}
-                    {f.entity !== "metrics" && manual(f.entity, "update") && (
-                      <option value="update">{f.entity === "tasks" ? T.sync.link : T.sync.editOp}</option>
-                    )}
-                    {removal[f.entity] && <option value="delete">{removal[f.entity].label}</option>}
-                  </select>
-                </div>
-                <p className="dica">
-                  <StateTag state="rascunho" /> {STATES.rascunho.hint}
-                </p>
-                {f.entity === "specs" && (
-                  <p>{T.sync.specsHint}</p>
-                )}
-                {f.action === "create" ? (
-                  f.entity !== "edges" && (
-                    <label>
-                      {f.entity === "measurements" ? T.sync.nodeId : T.sync.identifier}
-                      <input
-                        required
-                        value={f.id}
-                        placeholder={
-                          f.entity === "nodes"
-                            ? "concept:meu-conceito"
-                            : ""
-                        }
-                        onChange={(e) => update({ ...f, id: e.target.value })}
-                      />
-                      {f.entity === "tasks" && f.id.trim() && taskId(f.id) !== f.id.trim() && (
-                        <span className="dica">
-                          {T.sync.canonical} <code>{taskId(f.id) || T.sync.errors.empty}</code>
-                        </span>
-                      )}
-                    </label>
-                  )
-                ) : (
-                  <label>
-                    {T.sync.record}
-                    <select
-                      required
-                      value={
-                        f.base
-                          ? String(
-                              rows.findIndex((r) =>
-                                f.entity === "measurements" ? print(r) === print(f.base) : r.id === f.id,
-                              ),
-                            )
-                          : ""
-                      }
-                      onChange={(e) => update(form(f.entity, f.action, rows[Number(e.target.value)]))}
-                    >
-                      <option value="" disabled>
-                        {T.sync.select}
-                      </option>
-                      {rows.map((r, i) => (
-                        <option key={i} value={i}>
-                          {r.id ?? [r.node, r.metric, r.at].join(" · ")} {r.title ?? r.titulo ?? r.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {f.entity === "workflow" && (
-                  <>
-                    {f.base && (
-                      <details>
-                        <summary>
-                          {T.sync.revisionSummary(String(f.base.revision), String(f.base.state))}
-                        </summary>
-                        <pre>{print(snapshot.contracts.find((c) => c.contrato.id === f.id)?.contrato)}</pre>
-                      </details>
-                    )}
-                    <label>
-                      {T.sync.action}
-                      <select
-                        aria-label={T.sync.action}
-                        value={f.fields.command}
-                        onChange={(e) => update({ ...f, fields: { ...f.fields, command: e.target.value } })}
-                      >
-                        {(f.base ? workflowCommands(f.base.state) : Object.keys(WORKFLOW_COMMANDS)).map((k) => (
-                          <option key={k} value={k}>
-                            {WORKFLOW_COMMANDS[k]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </>
-                )}
-                {f.entity === "tasks" && f.action === "update" && f.base && (
-                  <div className="sync-bar">
-                    <button type="button" onClick={() => update({ ...f, guided: !taskGuided })}>
-                      {taskGuided ? T.sync.advanced : T.sync.guided}
+            {/* com um formulário aberto, ele vem primeiro; a fila fica logo abaixo */}
+            {f && editor}
+            {snapshot && fila}
+            {!f && snapshot && (
+              <div className="sync-bar">
+                {target && !items.some((p) => p.op.entityId === target.id) && (
+                  <p className="objeto-aberto">
+                    {T.sync.openObject} <strong>{targetNode?.title ?? target.id}</strong>{" "}
+                    <button type="button" onClick={() => begin.current(target, snapshot)}>
+                      {T.sync.editOpen(labels[target.entity])}
                     </button>
-                  </div>
+                  </p>
                 )}
-                {taskGuided && (
-                  <TaskLinkForm
-                    task={f.id}
-                    fields={f.fields}
-                    onChange={(fields) => update({ ...f, fields })}
-                    candidates={{
-                      nodes: records(snapshot, "nodes").map((n) => ({ id: n.id, title: n.title })),
-                      canvases: snapshot.documents.map((c) => ({ id: String(c.id), title: c.titulo })),
-                      specs: Object.values(snapshot.specs).map((c: Row) => ({ id: c.capacidade, title: c.proposito })),
-                    }}
-                    linked={linkedTo(snapshot, f.id)}
-                  />
-                )}
-                {!taskGuided &&
-                  Object.entries(f.fields)
-                  .filter(
-                    ([k]) =>
-                      f.entity !== "workflow" ||
-                      (
-                        {
-                          task: ["task", "status", "note"],
-                          approve: ["approvedBy", "confirmation"],
-                          evidence: ["evidence"],
-                        } as Record<string, string[]>
-                      )[f.fields.command]?.includes(k),
-                  )
-                  .map(([k, v]) => {
-                    const label = names[k] ?? k;
-                    const set = (value: string) => update({ ...f, fields: { ...f.fields, [k]: value } });
-                    // relação: origem e destino escolhidos entre os nós da cópia local, tipo pelo vocabulário
-                    if (f.entity === "edges" && (k === "from" || k === "to"))
-                      return (
-                        <label key={k}>
-                          {label}
-                          <input
-                            aria-label={label}
-                            list={titleId + "-nos"}
-                            required
-                            value={v}
-                            placeholder="concept:…"
-                            onChange={(e) => set(e.target.value)}
-                          />
-                        </label>
-                      );
-                    if (k === "type" && (f.entity === "edges" || f.entity === "nodes")) {
-                      const kinds = (f.entity === "edges" ? snapshot.schema.relationTypes : snapshot.schema.nodeTypes) ?? [];
-                      return (
-                        <label key={k}>
-                          {label}
-                          <select aria-label={label} value={v} onChange={(e) => set(e.target.value)}>
-                            {[...new Set([v, ...kinds])].filter(Boolean).map((t) => (
-                              <option key={t} value={t}>
-                                {f.entity === "edges" ? relationLabel(t) : typeLabel(t)} ({t})
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      );
-                    }
-                    return (
-                    <label key={k}>
-                      {label}
-                      <textarea
-                        aria-label={names[k] ?? k}
-                        rows={Math.min(
-                          14,
-                          Math.max(["summary", "details", "descricao"].includes(k) ? 3 : 1, v.split("\n").length),
-                        )}
-                        value={v}
-                        onChange={(e) => set(e.target.value)}
-                      />
-                    </label>
-                    );
-                  })}
-                {f.entity === "edges" && (
-                  <datalist id={titleId + "-nos"}>
-                    {records(snapshot, "nodes").map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.title}
-                      </option>
-                    ))}
-                  </datalist>
-                )}
-                <div className="sync-bar">
-                  <button
-                    type="button"
-                    disabled={index <= 0}
-                    onClick={() => {
-                      at(index - 1);
-                      void draft(key(project), history[index - 1]);
-                    }}
-                  >
-                    {T.sync.undo}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={index >= history.length - 1}
-                    onClick={() => {
-                      at(index + 1);
-                      void draft(key(project), history[index + 1]);
-                    }}
-                  >
-                    {T.sync.redo}
-                  </button>
-                  <button type="button" onClick={reset}>
-                    {T.sync.discardDraft}
-                  </button>
-                  <button disabled={busy} type="submit">
-                    {removalAction?.label ?? T.sync.saveLocal}
-                  </button>
-                </div>
-              </form>
+                <button onClick={() => start("nodes", "create")}>{T.sync.newEdit}</button>
+              </div>
             )}
           </>
         )}

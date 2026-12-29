@@ -1,7 +1,7 @@
 // Peças compartilhadas das telas de Changes e specs: selo de estado, progresso, indicadores e alertas.
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
-import { ago, T } from "../../i18n";
+import { ago, T, utc } from "../../i18n";
 import { type Alert, percent, stateLabel, when } from "./model";
 
 const K = T.changes;
@@ -67,7 +67,7 @@ export function AlertBadges({ alerts }: { alerts: Alert[] }) {
 export function Time({ iso }: { iso?: string | null }) {
   if (!iso) return <span>—</span>;
   return (
-    <time dateTime={iso} title={when(iso)}>
+    <time dateTime={iso} title={`${when(iso)} · ${utc(iso)}`}>
       {ago(iso)}
     </time>
   );

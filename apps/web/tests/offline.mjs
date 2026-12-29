@@ -22,7 +22,7 @@ socket.close();
 const origin = "http://" + addr;
 const url = origin + "/api/projects/sync-test";
 const server = spawn(baak, ["serve", "--web", "apps/web/dist", "--addr", addr, ...db], {
-  env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+  env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
   stdio: "inherit",
 });
 let browser;
@@ -87,7 +87,7 @@ try {
   await click("Editar");
   await click("Nova edição");
   await dialog.getByLabel("Operação", { exact: true }).selectOption("update");
-  await dialog.locator("select").last().selectOption("0");
+  await dialog.getByLabel("Registro").selectOption("0");
   await dialog.getByLabel("Título", { exact: true }).fill("Título local");
   await dialog.getByLabel("Resumo", { exact: true }).fill("Resumo atualizado sem conexão");
   await click("Salvar localmente");
@@ -100,7 +100,7 @@ try {
   assert.equal(await dialog.locator("fieldset").count(), 1);
   await dialog.locator("input[type=radio]").first().check();
   await click("Aplicar escolhas");
-  await dialog.getByText(/^0 pendente/).waitFor();
+  await dialog.getByText(/^0 ediç(ão|ões) pendente/).waitFor();
   const after = await node();
   assert.equal(after.title, "Título local");
   assert.equal(after.summary, "Resumo atualizado sem conexão");
@@ -110,9 +110,17 @@ try {
   const create = async (entity, id, fields) => {
     await click("Nova edição");
     await dialog.getByLabel("Entidade", { exact: true }).selectOption(entity);
+    if (entity === "nodes") {
+      // o identificador sai do título; à mão, fica em "Mais campos"
+      await dialog.getByText(/^Mais campos/).click();
+      await dialog.getByLabel("Quem disse e quando", { exact: true }).fill("teste offline");
+    }
     await dialog.getByLabel("Identificador", { exact: true }).fill(id);
-    for (const [field, value] of Object.entries(fields))
-      await dialog.getByLabel(field, { exact: true }).fill(value);
+    for (const [field, value] of Object.entries(fields)) {
+      const input = dialog.getByLabel(field, { exact: true });
+      if (field === "Domínio") await input.selectOption(value);
+      else await input.fill(value);
+    }
     await click("Salvar localmente");
     await dialog.getByText("Nova edição").waitFor();
   };
@@ -123,7 +131,7 @@ try {
     Domínio: "offline",
     Resumo: "Sobrevive à recarga do navegador",
   });
-  await dialog.getByText(/^3 pendente/).waitFor();
+  await dialog.getByText(/^3 ediç(ão|ões) pendente/).waitFor();
   let dropped = false;
   await page.route("**/sync/push", async (route) => {
     if (!dropped) {
@@ -133,7 +141,7 @@ try {
     } else await route.continue();
   });
   await context.setOffline(false);
-  await dialog.getByText(/^0 pendente/).waitFor({ timeout: 20000 });
+  await dialog.getByText(/^0 ediç(ão|ões) pendente/).waitFor({ timeout: 20000 });
   assert.equal(dropped, true);
   const graph = await (await fetch(url + "/graph")).json();
   assert.equal(graph.nodes.find((n) => n.id === "concept:local-graph").domain, "offline");
@@ -154,13 +162,13 @@ try {
   });
   await click("Invalidar nó");
   assert.match(prompt, /Invalidar nó: concept:test-offline\nProjeto: sync-test\n.*obsoleto/);
-  await dialog.getByText(/^0 pendente/).waitFor();
+  await dialog.getByText(/^0 ediç(ão|ões) pendente/).waitFor();
   await record.waitFor();
   page.once("dialog", (confirmation) => confirmation.accept());
   await click("Invalidar nó");
-  await dialog.getByText(/^1 pendente/).waitFor();
+  await dialog.getByText(/^1 ediç(ão|ões) pendente/).waitFor();
   await context.setOffline(false);
-  await dialog.getByText(/^0 pendente/).waitFor({ timeout: 20000 });
+  await dialog.getByText(/^0 ediç(ão|ões) pendente/).waitFor({ timeout: 20000 });
   const invalidated = (await (await fetch(url + "/graph")).json()).nodes.find((n) => n.id === entityId);
   assert.equal(invalidated.cycle.status, "obsolete");
   assert.equal(invalidated.cycle.history.filter((event) => event.result === "invalid").length, 1);

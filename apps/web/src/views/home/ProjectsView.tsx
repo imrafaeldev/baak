@@ -8,6 +8,7 @@ import { fmt, T } from "../../i18n";
 import { browserLocale } from "../../i18n/locale";
 import { href } from "../../router";
 import "../../styles/home.css";
+import { ProjectCatalog } from "./ProjectCatalog";
 
 const P = T.projects;
 const english = browserLocale() === "en-US";
@@ -34,6 +35,7 @@ export function ProjectsView() {
   return (
     <div className="pagina">
       <ScreenHeader title={P.title} sub={P.sub} />
+      <ProjectCatalog />
       {desktop && !!projects.data?.length && (
         <p>
           <AddFolder />
@@ -60,7 +62,7 @@ export function ProjectsView() {
               ).filter(([, n]) => typeof n === "number");
               return (
                 <li key={p.name} className="projeto">
-                  <a className="cartao projeto-cartao" href={href(p.name)} aria-label={P.open(p.name)}>
+                  <a className="cartao projeto-cartao" href={href(p.name)}>
                     <strong>{p.name}</strong>
                     {p.nodes !== undefined && p.edges !== undefined && <span className="muted">{P.totals(p.nodes, p.edges, p.canvases)}</span>}
                     {p.root && <code className="muted">{p.root}</code>}

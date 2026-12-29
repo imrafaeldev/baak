@@ -433,6 +433,7 @@ export function createScene(
     y: number;
     w: number;
     h: number;
+    above: boolean;
     leaving: number;
   }
   const tags = new Map<string, Tag>();
@@ -464,6 +465,8 @@ export function createScene(
   let nextTags = 0;
   let slotsNow: ReturnType<typeof wheel> = [];
 
+  /** poucas peças: todo nome aparece, mesmo por cima de outra peça, para ninguém depender só do símbolo */
+  const few = count <= 24;
   function chooseTags(now: number) {
     const wanted: { key: string; node: number; community: number; kind: string }[] = [];
     if (!folded && playing === false) {
@@ -476,7 +479,7 @@ export function createScene(
         });
       }
     }
-    if (!folded && level.kind !== "node" && !marked && hover < 0)
+    if (!folded && level.kind !== "node" && !marked && hover < 0 && !(few && communities.length === 1))
       communities.forEach((c, i) => {
         if (level.kind === "community") {
           // a comunidade aberta já tem o nome no alto; as outras só se não estiverem na frente dela
@@ -492,7 +495,7 @@ export function createScene(
       const about = hover >= 0 ? nodes[hover].links.map((l) => l.other) : null;
       for (const i of about ?? order) {
         if (dimGoal[i] > 0.4 || i === hover || scaleGoal[i] === 0) continue;
-        if (!marked && !about && screen[i * 4 + 2] < (mobile ? 8 : 9)) continue;
+        if (!few && !marked && !about && screen[i * 4 + 2] < (mobile ? 8 : 9)) continue;
         wanted.push({ key: `n${i}`, node: i, community: -1, kind: "no" });
         if (wanted.length > 160) break;
       }
@@ -512,13 +515,21 @@ export function createScene(
       const wide = measure(text, font) + 4;
       const wTag = Math.min(room, wide);
       const hTag = line * (wide > room ? 2 : 1) + (big ? 16 : 0);
-      const [ax, y] = anchor(w.node, w.community, hTag);
-      const x = keepIn(ax, wTag);
-      if (Math.abs(x - ax) > (mobile ? 74 : 40) || y < insets.top - 6 || y + hTag > height - insets.bottom + 4) continue;
-      const mine = [x - wTag / 2 - 5, y - 2, x + wTag / 2 + 5, y + hTag + 2];
-      if (taken.some((b) => mine[0] < b[2] && mine[2] > b[0] && mine[1] < b[3] && mine[3] > b[1]) && w.kind !== "alvo") continue;
+      const place = (above: boolean) => {
+        const [ax, y] = anchor(w.node, w.community, hTag, above);
+        const x = keepIn(ax, wTag);
+        const box = [x - wTag / 2 - 5, y - 2, x + wTag / 2 + 5, y + hTag + 2];
+        const fits = Math.abs(x - ax) <= (mobile ? 74 : 40) && y >= insets.top - 6 && y + hTag <= height - insets.bottom + 4;
+        const free = w.kind === "alvo" || !taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+        return { x, y, mine: box, above, ok: fits && free };
+      };
+      // embaixo da peça; se outro nome já está ali, em cima. O nome fica do lado em que entrou enquanto couber.
+      const was = tags.get(w.key)?.above ?? false;
+      const spot = [place(was), ...(few && !big ? [place(!was)] : [])].find((p) => p.ok);
+      if (!spot) continue;
+      const { x, y, mine } = spot;
       // nomes não cobrem as peças em destaque; os das maiores comunidades podem, para a vista geral não ficar muda
-      if ((w.kind === "no" || ((mobile || crowded) && w.kind === "vizinho") || (big && w.community > 5)) && nodes.some((_, j) => j !== w.node && dimGoal[j] < 0.4 && screen[j * 4 + 2] > 5 && screen[j * 4 + 3] > 0 && inside(j, mine))) continue;
+      if (!few && (w.kind === "no" || ((mobile || crowded) && w.kind === "vizinho") || (big && w.community > 5)) && nodes.some((_, j) => j !== w.node && dimGoal[j] < 0.4 && screen[j * 4 + 2] > 5 && screen[j * 4 + 3] > 0 && inside(j, mine))) continue;
       taken.push(mine);
       keep.add(w.key);
       let tag = tags.get(w.key);
@@ -534,12 +545,13 @@ export function createScene(
           el.style.setProperty("--cor", `var(${c.token})`);
         }
         host.append(el);
-        tag = { el, key: w.key, node: w.node, community: w.community, x, y, w: wTag, h: hTag, leaving: 0 };
+        tag = { el, key: w.key, node: w.node, community: w.community, x, y, w: wTag, h: hTag, above: spot.above, leaving: 0 };
         tags.set(w.key, tag);
         void el.offsetWidth; // a entrada parte da opacidade zero
       }
       tag.w = wTag;
       tag.h = hTag;
+      tag.above = spot.above;
       tag.leaving = 0;
       tag.el.className = `tag ${w.kind} visivel`;
       tag.el.style.width = `${Math.ceil(wTag) + 2}px`;
@@ -558,10 +570,10 @@ export function createScene(
   };
   /** o nome inteiro na tela, mesmo com a peça encostada na borda */
   const keepIn = (x: number, w: number) => Math.max(w / 2 + 8, Math.min(width - insets.right - w / 2 - 8, x));
-  const anchor = (node: number, community: number, h: number): [number, number] =>
+  const anchor = (node: number, community: number, h: number, above: boolean): [number, number] =>
     community >= 0
       ? [hubs[community * 4], crest[community] - 6 - h]
-      : [screen[node * 4], screen[node * 4 + 1] + screen[node * 4 + 2] * 1.25 + 5];
+      : [screen[node * 4], above ? screen[node * 4 + 1] - screen[node * 4 + 2] * 1.25 - 5 - h : screen[node * 4 + 1] + screen[node * 4 + 2] * 1.25 + 5];
   function placeTags(now: number) {
     if (now > nextTags || reduced) {
       nextTags = now + 110;
@@ -573,7 +585,7 @@ export function createScene(
         tags.delete(tag.key);
         continue;
       }
-      [tag.x, tag.y] = anchor(tag.node, tag.community, tag.h);
+      [tag.x, tag.y] = anchor(tag.node, tag.community, tag.h, tag.above);
       tag.x = keepIn(tag.x, tag.w);
       tag.el.style.transform = `translate(${tag.x.toFixed(1)}px,${tag.y.toFixed(1)}px) translateX(-50%)`;
     }
@@ -894,7 +906,7 @@ export function createScene(
       if (!folded) return;
       folded = false;
       stiff = 2.5;
-      nextTags = performance.now() + 1700; // os nomes esperam as comunidades se formarem
+      nextTags = performance.now() + (few ? 350 : 1700); // com muitas peças, os nomes esperam as comunidades se formarem
       for (let i = 0; i < count; i++) wait[i] = 0.55 + (Math.hypot(spot[i * 3], spot[i * 3 + 1]) / space.extent) * 0.5 + seed[i] * 0.18;
       direct();
       frame(3);

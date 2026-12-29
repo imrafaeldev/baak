@@ -345,6 +345,24 @@ export interface ReviewBacklog {
   recurring: number;
 }
 
+export interface ReviewDecisionBody {
+  id: string;
+  result: "unchanged" | "changed" | "invalid" | "bounded";
+  expected: unknown;
+  note?: string;
+  until?: string;
+}
+
+export interface ReviewRecorded {
+  id: string;
+  item: Node | Edge | null;
+  /** dependentes que ficaram suspeitos com a decisão */
+  propagated: string[];
+  /** alertas que a decisão retirou de outros itens */
+  withdrawn: string[];
+  obsoletedEdges: string[];
+}
+
 export interface ReviewSummary {
   nodes: ReviewBacklog;
   edges: ReviewBacklog;
@@ -1428,7 +1446,8 @@ export interface CanvasIndexEntry {
   nos: string[];
   citados: string[];
   estado: "atual" | "desatualizado" | string;
-  apoioSuspeito: string[];
+  /** nós explicados pelo canvas que estão suspeitos agora */
+  apoioSuspeito: { id: string; titulo?: string; divergencias?: string[] }[];
   secoes: number;
   trilhasReferenciando: string[];
   trilha?: Record<string, unknown>;
@@ -1999,6 +2018,15 @@ export const api = {
   searchReport: (project: string, q: string, limit = 20, f: SearchFilters = {}, signal?: AbortSignal) =>
     json<SearchReport>(`${p(project)}/search`, { ...searchQuery(q, limit, { mode: "auto", ...f }), facets: true }, undefined, signal),
   pending: (project: string) => json<PendingItem[]>(`${p(project)}/pending`),
+  /** Registra uma decisão de revisão. `expected` é o item como a pessoa o leu: se ele mudou, responde 409 e nada é gravado. */
+  review: async (project: string, body: ReviewDecisionBody) => {
+    const response = await send(`${p(project)}/review`, undefined, {
+      method: "POST",
+      headers: { Accept: "application/json", "content-type": "application/json", "x-baak-sync": "1" },
+      body: JSON.stringify(body),
+    });
+    return (await response.json()) as ReviewRecorded;
+  },
   reviewSummary: (project: string) => json<ReviewSummary>(`${p(project)}/review-summary`),
   /** `objeto`: só os eventos de um nó (e das relações diretas), relação, Change ou requisito (`capacidade#requisito`). */
   dailyReport: (project: string, signal?: AbortSignal) =>

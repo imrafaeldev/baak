@@ -136,7 +136,8 @@ describe("aparência", () => {
     const look = nodeLook(n, T, false);
     expect(look.ring?.color).toBe("#selection");
     expect(look.halo?.color).toBe("#selection");
-    expect(look.opacity).toBe(0.18);
+    expect(look.opacity).toBe(0.25);
+    expect(look.opacity * look.textOpacity).toBeGreaterThan(0.6);
   });
 
   it("no celular a cor toma o lugar do ícone", () => {

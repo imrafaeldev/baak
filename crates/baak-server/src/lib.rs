@@ -33,6 +33,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use tracing::Instrument;
 
 mod auth;
+mod catalog;
 pub mod config_panel;
 mod legacy_view;
 mod read_cache;
@@ -69,7 +70,8 @@ pub async fn canvas_indexes(
         .into_iter()
         .map(|(_, doc)| doc)
         .collect();
-    Ok(legacy_view::canvas_indexes(&docs, &graph))
+    let ids = baak.id_map(project).await?;
+    Ok(legacy_view::canvas_indexes(&docs, &graph, &ids))
 }
 
 /// The API router, optionally serving a built PWA (`apps/web/dist`) as fallback (SPA routing).
@@ -82,19 +84,27 @@ pub fn router(baak: Baak, static_dir: Option<PathBuf>, snapshot_dir: Option<Path
 /// [`router`] with the extra `Host` names the server answers to (a tunnel's, for instance).
 /// Every route sits behind the `Host` check; cross-origin reads are limited to local origins
 /// and `GET`/`HEAD` (decision D6).
+/// An embedded router needs the setup code because the listener address is unknown here.
 pub fn router_with(
     baak: Baak,
     static_dir: Option<PathBuf>,
     snapshot_dir: Option<PathBuf>,
     policy: Policy,
 ) -> Router {
+    let auth = match auth::Auth::from_process(true) {
+        Ok(auth) => auth,
+        Err(error) => {
+            tracing::error!(%error, "could not initialize viewer authentication");
+            return Router::new().fallback(|| async { axum::http::StatusCode::SERVICE_UNAVAILABLE });
+        }
+    };
     router_with_source_access(
         baak,
         static_dir,
         snapshot_dir,
         policy,
         std::env::var("BAAK_FONTES_REMOTAS").as_deref() == Ok("1"),
-        auth::Config::from_env(),
+        auth,
     )
 }
 
@@ -104,7 +114,7 @@ fn router_with_source_access(
     snapshot_dir: Option<PathBuf>,
     policy: Policy,
     source_access: bool,
-    auth: Option<auth::Config>,
+    auth: auth::Auth,
 ) -> Router {
     let cache = read_cache::ReadCache::new(baak.clone());
     let app = routes::api::router()
@@ -124,6 +134,7 @@ fn router_with_source_access(
         None => app,
     };
     app.layer(Extension(source_access))
+        .layer(Extension(auth.clone()))
         .layer(from_fn(request_locale))
         .layer(from_fn(trace_response))
         .layer(security::cors())
@@ -173,6 +184,9 @@ pub async fn serve(
     dotenvy::dotenv().ok();
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let bound = listener.local_addr()?;
+    let policy = Policy::from_env();
+    let exposed = !bound.ip().is_loopback() || !policy.allowed_hosts.is_empty();
+    let auth = auth::Auth::from_process(exposed)?;
     tracing::info!(%bound, "baak http server listening");
     on_bound(bound);
     let _daily_scheduler = routes::daily_report::start(baak.clone());
@@ -182,10 +196,12 @@ pub async fn serve(
             baak,
             static_dir,
             snapshot_dir,
-            Policy::from_env(),
+            policy,
             routes::data::source_access_allowed(bound),
-            auth::Config::from_env(),
-        ),
+            auth,
+        )
+        .layer(Extension(catalog::LocalAccess(!exposed)))
+        .into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await
 }
@@ -209,7 +225,7 @@ mod code_place_tests {
         let baak = Baak::new(baak_store::open("sqlite::memory:", Default::default()).await.unwrap());
         baak.create_project("p", Some(&root.display().to_string()), None).await.unwrap();
         for access in [false, true] {
-            let app = router_with_source_access(baak.clone(), None, None, Policy::default(), access, None);
+            let app = router_with_source_access(baak.clone(), None, None, Policy::default(), access, auth::Auth::default());
             let get = |uri: &str| app.clone().oneshot(Request::builder().uri(uri).header("host", "127.0.0.1").body(Body::empty()).unwrap());
             let refs = get("/api/projects/p/code?names=some_function").await.unwrap();
             assert_eq!(refs.status(), 200);

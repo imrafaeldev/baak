@@ -37,7 +37,7 @@ try {
     }),
   });
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "inherit",
   });
   for (let n = 0; n < 50; n++) {
@@ -72,8 +72,8 @@ try {
     await page.getByRole("heading", { name: "Biblioteca", exact: true }).waitFor();
     const activity = nav.getByRole("button", { name: "Atividade", exact: true });
     await activity.tap();
-    await page.getByRole("dialog", { name: "Atividade" }).getByRole("link", { name: "Revisão", exact: true }).tap();
-    await page.getByRole("heading", { name: "A revisar", exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Atividade" }).getByRole("link", { name: "Revisão do conhecimento", exact: true }).tap();
+    await page.getByRole("heading", { name: "Revisão do conhecimento", exact: true }).waitFor();
     await nav.getByRole("button", { name: "Trabalho", exact: true }).tap();
     await page.getByRole("dialog", { name: "Trabalho" }).getByRole("link", { name: "Trabalhos", exact: true }).tap();
     await page.getByRole("heading", { name: "Trabalhos", exact: true }).waitFor();
@@ -89,7 +89,7 @@ try {
     await page.getByRole("dialog", { name: "Detalhes" }).getByText("Gateway", { exact: true }).first().waitFor();
     await page.goBack();
     await page.getByRole("dialog", { name: "Detalhes" }).waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: /Explicado em 1 canvas/ }).first().tap();
+    await page.locator(".previa-no").getByRole("button", { name: "Canvas", exact: true }).tap();
     await page.getByRole("dialog", { name: "Canvas", exact: true }).getByText(longTitle, { exact: true }).first().waitFor();
 
     await page.goto(projectUrl + "graph?mud=2026-12-01");
@@ -112,17 +112,17 @@ try {
     await more.focus();
     await more.press("Enter");
     await more.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Revisão");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Revisão do conhecimento");
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Atividade");
-    await nav.getByRole("link", { name: "Revisão", exact: true }).waitFor({ state: "hidden" });
+    await nav.getByRole("link", { name: "Revisão do conhecimento", exact: true }).waitFor({ state: "hidden" });
     // IA-03: cada destino em um único grupo primário, agora por intenção
     const groups = await nav.locator(":scope > details").evaluateAll((all) => all.map((d) =>
       [d.querySelector("summary").textContent, [...d.querySelectorAll(".nav-destinos a")].map((a) => a.textContent)]));
     assert.deepEqual(groups, [
-      ["Trabalho", ["Trabalhos", "Changes", "Revisões", "Roadmap"]],
+      ["Trabalho", ["Trabalhos", "Changes", "Revisões de código", "Roadmap"]],
       ["Conhecimento", ["Grafo", "Biblioteca"]],
-      ["Atividade", ["Revisão", "Diário", "Todos os projetos", "Administração local"]],
+      ["Atividade", ["Revisão do conhecimento", "Diário", "Todos os projetos", "Administração local"]],
     ]);
     assert.equal(await nav.locator(":scope > a[data-grupo='nav-requirements']").textContent(), "Requisitos");
     await context.close();

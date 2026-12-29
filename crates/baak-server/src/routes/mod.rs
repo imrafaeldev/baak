@@ -52,8 +52,9 @@ impl IntoResponse for ApiError {
         let status = match self.0.code.as_str() {
             "NOT_FOUND" | "TASK_UNKNOWN" | "TASK_DESCONHECIDA" => StatusCode::NOT_FOUND,
             "CONFLICT" => StatusCode::CONFLICT,
-            "INVALID" => StatusCode::BAD_REQUEST,
-            "ORCA_UNAVAILABLE" => StatusCode::SERVICE_UNAVAILABLE,
+            "INVALID" | "VALIDADE_SEM_NOTA" => StatusCode::BAD_REQUEST,
+            "SOURCE_UNVERIFIABLE" => StatusCode::UNPROCESSABLE_ENTITY,
+            "ORCA_UNAVAILABLE" | "CONNECTION_UNAVAILABLE" => StatusCode::SERVICE_UNAVAILABLE,
             "SOURCE_FORBIDDEN" => StatusCode::FORBIDDEN,
             code if code.ends_with("_INEXISTENTE")
                 || code.ends_with("_NAO_ENCONTRADA")

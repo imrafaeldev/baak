@@ -1,3 +1,5 @@
+import { AgentRequestWatch } from "./AgentRequests";
+import { useObjectTitle } from "./objectTitle";
 import { CanvasAIHost } from "./CanvasAI";
 import { SyncCenter } from "./SyncCenter";
 // Casca de todas as telas: "ir ao conteúdo", cabeçalho (marca, projeto, menu, tema), aviso de conexão, conteúdo,
@@ -10,7 +12,7 @@ import { browserLocale } from "../i18n/locale";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
 import {
-  adminHref, contextualOrigin, href, navigate, parseHash, projectSwitchHref, projectsHref, rememberProject, restoreRoutePosition,
+  adminHref, contextualOrigin, objectOfRoute, href, navigate, parseHash, projectSwitchHref, projectsHref, rememberProject, restoreRoutePosition,
   returnToOrigin, routePlace, saveListState, syncWorkParam, type Route,
 } from "../router";
 import { PROJECT_MENU, SCREENS, type ScreenDef } from "../screens";
@@ -83,11 +85,11 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
         <div className="topo-acoes">
           {/* no Grafo, a barra do palco já tem o botão da paleta do Grafo (que também tem "Ir para") */}
           {project && !inGraph && (
-            <button type="button" className="abrir-paleta" aria-haspopup="dialog" aria-label={T.palette.openLabel} aria-keyshortcuts="Control+K Meta+K"
+            <button type="button" className="abrir-paleta" aria-haspopup="dialog" title={T.palette.openLabel} aria-keyshortcuts="Control+K Meta+K"
               onClick={() => setPalette(true)}>
               <Icon name="lupa" />
               <span>{T.palette.open}</span>
-              <kbd>{T.palette.shortcut}</kbd>
+              {" "}<kbd>{T.palette.shortcut}</kbd>
             </button>
           )}
           {project && <SyncCenter key={project} project={project} />}
@@ -100,6 +102,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
       </header>
       <ConnectionNotice />
       {project && <CanvasAIHost key={project} project={project} />}
+      {project && <AgentRequestWatch key={`pedidos:${project}`} project={project} />}
       {project && <WorkBar project={project} />}
       {project && <RouteContext project={project} route={route} />}
       <main id={MAIN_ID} ref={main} tabIndex={-1}>
@@ -111,10 +114,13 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   );
 }
 
+/** O caminho da tela mostra o título do objeto; o código fica ao lado, em segundo plano. */
 function RouteContext({ project, route }: { project: string; route: Route }) {
   const current = route.arg ?? (route.view === "graph"
     ? route.query.get("c") ?? route.query.get("sel") ?? route.query.get("t")
     : route.view === "canvas" && route.query.has("comparar") ? T.nav.comparison : null);
+  const object = objectOfRoute(route);
+  const { title } = useObjectTitle(project, route.view === "graph" && !contextualOrigin(project) ? null : object);
   if (!current) return null;
   const fallback = href(project, route.view);
   const origin = contextualOrigin(project);
@@ -130,7 +136,7 @@ function RouteContext({ project, route }: { project: string; route: Route }) {
         <span aria-hidden="true">›</span>
         <a href={fallback}>{label}</a>
         <span aria-hidden="true">›</span>
-        <span aria-current="page" title={current}>{current}</span>
+        <span aria-current="page" title={current}>{object ? title : current}</span>
       </nav>
       {originView && (
         <button type="button" className="link" onClick={() => returnToOrigin(project, fallback)}>

@@ -3,7 +3,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { Investigate } from "../../components/Investigate";
 import { Async, CopyButton, Empty } from "../../components/ui";
 import { useQuery } from "../../data";
-import { clock, fmt, localZone, T, when } from "../../i18n";
+import { clock, fmt, T, when, utc } from "../../i18n";
 import { href } from "../../router";
 import { kindLabel, L, locale, opLabel } from "./labels";
 import { eventHref, exploreJournal, type Counts, type JournalEvent, type JournalQuery, type JournalResults, nature, operation, zone } from "./model";
@@ -15,7 +15,7 @@ function displayTitle(event: JournalEvent) {
 }
 
 function Stamp({ at }: { at: string }) {
-  return <time dateTime={at} title={`${when(at)} (${localZone})`}>{clock(at)}</time>;
+  return <time dateTime={at} title={`${when(at)} · ${utc(at)}`}>{clock(at)}</time>;
 }
 
 function Row({ project, event, active, select }: {
@@ -175,7 +175,7 @@ export function Preview({ project, event, period, offline, select, follow }: {
         </div>
       </div>
       <dl className="journal-metadata">
-        <dt>{L.time}</dt><dd><time dateTime={data.at}>{when(data.at)}</time></dd>
+        <dt>{L.time}</dt><dd><time dateTime={data.at} title={utc(data.at)}>{when(data.at)}</time></dd>
         {data.by && <><dt>{L.author}</dt><dd>{data.by}</dd></>}
         {data.task && <><dt>{L.task}</dt><dd><a href={href(project, "tasks", data.task)}>{data.task}</a></dd></>}
         {data.session && <><dt>{L.session}</dt><dd>{data.session}</dd></>}

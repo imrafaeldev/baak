@@ -3,13 +3,14 @@
 // layout, agrupamento, camadas e movimento). Opções que o aparelho não oferece (minimapa no celular) não aparecem.
 import { type ReactNode, useState } from "react";
 import { FilterChips, type FilterOption, Sheet } from "../../components/ui";
+import { CanvasState } from "../../components/CanvasState";
 import { Icon } from "../../components/Icon";
-import { fmt, relationLabel, statusLabel, T, typeLabel } from "../../i18n";
+import { fmt, relationLabel, statusLabel, T, typeLabel, LOCALE } from "../../i18n";
 import { closeSheet } from "../../layers";
 import { href } from "../../router";
 import { domainColor, STATUS_VAR, typeColor } from "../../theme";
 import { AnalysesMenu, ColorSearches, Reach } from "./Analyses";
-import { activeMode, EXPLORATION_MODES, MODE_ICON } from "./commands";
+import { activeMode, ANALYSIS, EXPLORATION_MODES, MODE_ICON } from "./commands";
 import { useGraph } from "./context";
 import { ActiveChips, ForcedNote, NONE, useActiveFilters } from "./Cut";
 import { CATEGORIES, CATEGORY, CATEGORY_TOKEN, GROUP_MODES, LENSES, type LensId, lensActive, lensBands, defaultMapLimit, NO_DOMAIN, STATUSES, canonicalTag } from "./model";
@@ -131,11 +132,22 @@ function Section({ id, title, summary, children, open: initial = false, hidden =
 }
 
 function SidebarBody() {
-  const { canvases, state } = useGraph();
+  const { canvases, state, idx } = useGraph();
+  if (!idx.graph.nodes.length && !canvases.length) {
+    return (
+      <div className="lateral-corpo">
+        <p className="muted lateral-vazia">{T.graph.sideEmpty}</p>
+      </div>
+    );
+  }
   return (
     <div className="lateral-corpo">
       <Modes />
-      <AnalysesMenu />
+      <section className="grupo-lateral" aria-label={T.graph.analysesTitle}>
+        <Section id="analises" title={T.graph.analysesTitle} summary={state.analysis ? ANALYSIS[state.analysis].label : ""} open={!!state.analysis}>
+          <AnalysesMenu />
+        </Section>
+      </section>
       <Filters />
       {canvases.length > 0 && (
         <section className="grupo-lateral" aria-labelledby="t-explicacoes">
@@ -200,7 +212,7 @@ function Canvases() {
                 <Icon name="documento" />
                 <span className="tit">{c.titulo}</span>
                 <small>{T.graph.canvasNodes(canvasNodes(c).length)}</small>
-                {c.estado === "desatualizado" && <span className="selo suspeito">{T.graph.outdated}</span>}
+                <CanvasState entry={c} quiet />
               </button>
             </li>
           ))}
@@ -495,7 +507,7 @@ function Filters() {
         </div>
         <div className="campo-num bloco-range">
           <label>
-            {T.graph.proximity} <output>{f.prox.toLocaleString("pt-BR")}</output>
+            {T.graph.proximity} <output>{f.prox.toLocaleString(LOCALE)}</output>
             <input type="range" min={0} max={1} step={0.05} value={f.prox} onChange={(e) => actions.setFilters({ prox: +e.target.value })} />
           </label>
         </div>

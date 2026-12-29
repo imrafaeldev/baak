@@ -1,6 +1,7 @@
 // Peças da tela Trabalhos: contadores, selo de estado e os cartões de nó, canvas, spec e Change da página do Trabalho.
+import { CanvasState, CanvasVersion } from "../../components/CanvasState";
 import type { CSSProperties } from "react";
-import type { TaskChange, TaskCounts, TaskItem, TaskSpec } from "../../api";
+import type { CanvasIndexEntry, TaskChange, TaskCounts, TaskItem, TaskSpec } from "../../api";
 import { Icon, type IconName, typeIcon } from "../../components/Icon";
 import { changeStateLabel, fmt, statusLabel, T, typeLabel } from "../../i18n";
 import { typeColor, STATUS_VAR } from "../../theme";
@@ -28,11 +29,17 @@ function Counter({ icon, n, label, alert }: CounterProps) {
 type Counts = Pick<TaskCounts, "nodes" | "canvases" | "specs" | "pending"> & Partial<Pick<TaskCounts, "edges" | "obsolete" | "changes">>;
 
 /** Nós, canvases e specs (e relações, pendentes e obsoletos quando houver), como os contadores do viewer. */
-export function Counters({ counts, label, className = "" }: { counts: Counts; label: string; className?: string }) {
+export function Counters({ counts, label, className = "", linked = false }: {
+  counts: Counts;
+  label: string;
+  className?: string;
+  /** no dossiê, a contagem de canvases é só a dos vinculados */
+  linked?: boolean;
+}) {
   return (
     <ul className={`pt-conts ${className}`} aria-label={label}>
       <Counter icon="atomo" n={counts.nodes} label={U.nodes(counts.nodes)} />
-      <Counter icon="camadas" n={counts.canvases} label={U.canvases(counts.canvases)} />
+      <Counter icon="camadas" n={counts.canvases} label={(linked ? U.linkedCanvases : U.canvases)(counts.canvases)} />
       <Counter icon="documento" n={counts.specs} label={U.specs(counts.specs)} />
       {!!counts.changes && <Counter icon="garfo" n={counts.changes} label={U.changes(counts.changes)} />}
       {counts.edges !== undefined && <Counter icon="rede" n={counts.edges} label={U.edges(counts.edges)} />}
@@ -85,7 +92,7 @@ export function NodeCard({ project, item }: { project: string; item: TaskItem })
   );
 }
 
-export function CanvasCard({ project, item }: { project: string; item: TaskItem }) {
+export function CanvasCard({ project, item, entry }: { project: string; item: TaskItem; entry?: CanvasIndexEntry }) {
   return (
     <li className="pt-no pt-no-canvas">
       <div className="pt-no-topo">
@@ -93,7 +100,7 @@ export function CanvasCard({ project, item }: { project: string; item: TaskItem 
           {T.tasks.canvasKind}
         </Tag>
         {item.revision != null && <span className="pt-rev">{T.tasks.revision(item.revision)}</span>}
-        {item.state && item.state !== "atual" && <span className="pt-status" style={{ "--cor-status": "var(--st-suspeito)" } as CSSProperties}>{T.tasks.canvasState[item.state] ?? item.state}</span>}
+        {entry ? <CanvasState entry={entry} /> : item.state && <CanvasVersion state={item.state} />}
         {item.project && item.project !== project && <span className="pt-rev">{item.project}</span>}
       </div>
       <h3>

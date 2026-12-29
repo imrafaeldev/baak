@@ -2,10 +2,10 @@ import { Investigate } from "../components/Investigate";
 import { browserLocale } from "../i18n/locale";
 import { useId, useRef, useState } from "react";
 import type { PendingItem } from "../api";
-import { StatusChip, SuspicionReasons, suspicionOf } from "../components/common";
+import { sourceDivergence, StatusChip, SuspicionReasons, suspicionOf } from "../components/common";
 import { fetchReviewable, ReviewHandoff, type Reviewable } from "../components/ReviewHandoff";
 import { Async, Empty, List, ScreenHeader, TabPanel, Tabs } from "../components/ui";
-import { invalidate, useApi, useQuery } from "../data";
+import { useApi, useQuery } from "../data";
 import { ago, statusLabel, T } from "../i18n";
 import { href, nodeHref, useUrlParam } from "../router";
 
@@ -32,19 +32,26 @@ export function PendingView({ project }: { project: string }) {
       <AutonomousReview project={project} />
       <Async of={pending}>
         {(items) => {
-          const group=(p:PendingItem)=>p.divergences?.[0]||statusLabel(p.status);
+          const group=(p:PendingItem)=>p.divergences?.[0]||p.status;
+          const names=new Map(items.map(i=>[i.id,i.title]));
+          // a causa em palavras: a fonte que mudou ou o item do qual este depende
+          const causeLabel=(c:string)=>c.startsWith("dependency: ")?T.pending.causeNeighbor(names.get(c.slice(12))??c.slice(12)):sourceDivergence(c)!==c?sourceDivergence(c):statusLabel(c);
           const counts=new Map<string,number>();
           for(const item of items)counts.set(group(item),1+(counts.get(group(item))??0));
           const fresh = items.filter((p) => (filter === "all" || p.status === filter)&&(!cause||cause===group(p)));
           // os revisados ficam na posição em que estavam quando a revisão foi aberta
           const shown: (PendingItem & { resolved?: Resolved })[] = fresh.filter((p) => !resolved.has(p.id));
           for (const r of [...resolved.values()].sort((a, b) => a.index - b.index)) shown.splice(Math.min(r.index, shown.length), 0, { ...r.item, resolved: r });
+          const nextOf = (index: number) => {
+            const n = [...shown.slice(index + 1), ...shown.slice(0, index)].find((p) => !p.resolved);
+            return n && { title: n.title, go: () => setReviewing(n.id) };
+          };
           return (
             <>
               {items.length>0&&<div className="baak-investigate">
                 <select aria-label={browserLocale()==="en-US"?"Cause":"Causa"} value={cause} onChange={e=>pickCause(e.target.value)}>
                   <option value="">{browserLocale()==="en-US"?"All causes":"Todas as causas"}</option>
-                  {[...counts].map(([name,n])=><option key={name} value={name}>{name} ({n})</option>)}
+                  {[...counts].map(([name,n])=><option key={name} value={name}>{causeLabel(name)} ({n})</option>)}
                 </select>
                 {fresh.length>0&&<Investigate project={project} ids={fresh.filter(p=>p.nature==="node").map(p=>p.id)} context={JSON.stringify(fresh.slice(0,12).map(p=>[p.title,p.status,group(p)]))}/>}
               </div>}
@@ -79,11 +86,10 @@ export function PendingView({ project }: { project: string }) {
                         resolved={p.resolved}
                         open={reviewing === p.id}
                         onToggle={() => setReviewing(reviewing === p.id ? "" : p.id)}
+                        next={nextOf(index)}
                         neighborTitle={(id) => items.find((x) => x.id === id)?.title ?? id}
                         onReviewed={(record) => {
                           setResolved((m) => new Map(m).set(p.id, { item: p, index, status: record.cycle.status }));
-                          invalidate("revisao-item", project, p.id);
-                          void pending.reload();
                         }}
                       />
                     ))}
@@ -122,7 +128,7 @@ function AutonomousReview({ project }: { project: string }) {
             {run.nextAttemptAt && <> · {T.pending.nextAttempt(ago(run.nextAttemptAt))}</>}
           </>
         ) : (
-          T.pending.noRun
+          T.pending.noRun.split("`").map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))
         )}
       </p>
     </section>
@@ -137,6 +143,7 @@ function PendingRow({
   onToggle,
   neighborTitle,
   onReviewed,
+  next,
 }: {
   project: string;
   item: PendingItem;
@@ -145,6 +152,7 @@ function PendingRow({
   onToggle: () => void;
   neighborTitle: (id: string) => string;
   onReviewed: (record: Reviewable) => void;
+  next?: { title: string; go: () => void };
 }) {
   const panel = useId();
   const status = resolved?.status ?? p.status;
@@ -155,7 +163,7 @@ function PendingRow({
           <span className="lista-meta">
             <span className="chip small">{T.pending.nature[p.nature] ?? p.nature}</span>
             <StatusChip status={status} />
-            {!resolved && <span className="muted">{T.pending.review(ago(p.nextReviewAt))}</span>}
+            {!resolved && <span className="muted">{T.pending.review(ago(p.nextReviewAt), +new Date(p.nextReviewAt) <= Date.now())}</span>}
             {!resolved && (p.overdueDays ?? 0) >= 1 && <span className="muted">{T.pending.overdue(Math.floor(p.overdueDays!))}</span>}
             {!resolved && !!p.recurrences && <span className="muted">{T.pending.recurrences(p.recurrences)}</span>}
           </span>
@@ -184,13 +192,13 @@ function PendingRow({
         </button>
       </div>
       <div id={panel} hidden={!open}>
-        {open && <ReviewPanel project={project} item={p} onReviewed={onReviewed} />}
+        {open && <ReviewPanel project={project} item={p} onReviewed={onReviewed} next={next} />}
       </div>
     </li>
   );
 }
 
-function ReviewPanel({ project, item, onReviewed }: { project: string; item: PendingItem; onReviewed: (record: Reviewable) => void }) {
+function ReviewPanel({ project, item, onReviewed, next }: { project: string; item: PendingItem; onReviewed: (record: Reviewable) => void; next?: { title: string; go: () => void } }) {
   const record = useQuery(["revisao-item", project, item.id], () => fetchReviewable(project, item.id, item.nature));
   // a base da comparação é o registro lido na abertura; as releituras posteriores não a trocam sem a pessoa pedir
   const first = useRef<Reviewable | null>(null);
@@ -198,7 +206,7 @@ function ReviewPanel({ project, item, onReviewed }: { project: string; item: Pen
     <Async of={record} loading={T.review.loading} empty={(r) => !r} emptyText={T.review.gone}>
       {(r) => {
         first.current ??= r;
-        return <ReviewHandoff project={project} item={first.current!} nature={item.nature} onReviewed={onReviewed} />;
+        return <ReviewHandoff project={project} item={first.current!} nature={item.nature} onReviewed={onReviewed} next={next} />;
       }}
     </Async>
   );

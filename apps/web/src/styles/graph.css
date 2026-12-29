@@ -77,7 +77,7 @@
 }
 kbd {
   font-family: var(--fonte-mono);
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 5px;
   border: 1px solid var(--borda-forte);
   border-bottom-width: 2px;
@@ -125,7 +125,7 @@ kbd {
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   background: var(--atencao-fundo);
   color: var(--texto);
 }
@@ -288,7 +288,7 @@ kbd {
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   text-align: center;
   background: var(--acento);
@@ -406,7 +406,12 @@ input.switch:focus-visible {
   margin-left: auto;
   border: 1px solid var(--borda-controle);
   border-radius: var(--raio-p);
-  overflow: hidden;
+}
+.segmentado label:first-of-type {
+  border-radius: calc(var(--raio-p) - 1px) 0 0 calc(var(--raio-p) - 1px);
+}
+.segmentado label:last-of-type {
+  border-radius: 0 calc(var(--raio-p) - 1px) calc(var(--raio-p) - 1px) 0;
 }
 .segmentado label {
   padding: 3px 10px;
@@ -422,9 +427,15 @@ input.switch:focus-visible {
   background: var(--azul);
   color: var(--texto-inverso);
 }
+/* o anel fica por fora: por cima do azul da opção marcada ele não se veria */
 .segmentado label:has(input:focus-visible) {
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--foco);
-  outline-offset: -2px;
+  outline-offset: 2px;
+}
+.segmentado input:focus-visible {
+  outline: none;
 }
 .segmentado label:has(input:disabled) {
   opacity: 0.5;
@@ -1292,7 +1303,7 @@ input.switch:focus-visible {
   text-align: left;
 }
 .evento .hora {
-  font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--texto-3);
 }
 .riscado {
@@ -1816,4 +1827,91 @@ input.switch:focus-visible {
   .barra-tempo {grid-template-columns:auto minmax(0,1fr) auto;width:calc(100% - 20px);min-width:0}
   .barra-tempo .barra-tempo-dia {grid-row:2;grid-column:1/-1}
   .invest-tools.analise button,.barra-tempo button {min-height:40px}
+}
+
+/* mapa sem nada a mostrar: base vazia (primeiros passos) ou recorte que esconde tudo */
+.palco-vazio {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  align-items: safe center;
+  justify-items: center;
+  overflow: auto;
+  padding: 56px 20px 24px;
+  background: var(--sup-0);
+}
+.recorte-vazio {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 52ch;
+  text-align: center;
+}
+.recorte-vazio h2,
+.recorte-vazio p {
+  margin: 0;
+}
+.lateral-vazia {
+  padding: 16px;
+}
+
+/* topo do painel: afirmação, risco e prova antes das ações */
+.topo-risco,
+.topo-prova {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 6px 0;
+}
+.topo-risco > span,
+.topo-prova > span {
+  flex: 1 1 60%;
+  min-width: 0;
+}
+.topo-risco > svg,
+.topo-prova > svg {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 3px;
+}
+.topo-risco {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--atencao-fundo);
+}
+.topo-prova {
+  color: var(--texto-2);
+}
+.rotulo-grupo {
+  margin: 14px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto-2);
+}
+.relacao-canvas {
+  margin: 0 6px;
+  font-size: 13px;
+}
+.no-tecnico code.id {
+  display: block;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+/* prévia no celular: todas as ações com rótulo, sem rolagem lateral (4 por linha a 320 px) */
+.previa-acoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  overflow: visible;
+}
+.previa-acoes button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px;
+  line-height: 1.2;
+  text-align: center;
 }

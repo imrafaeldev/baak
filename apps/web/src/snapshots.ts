@@ -297,6 +297,8 @@ export async function localQuery(key: unknown[]) {
       }
       break;
     case "canvasIndex":
+      value = withSupport(snapshot);
+      break;
     case "canvasTexts":
     case "idMap":
     case "graph":
@@ -569,6 +571,17 @@ function overlay(s: Snapshot, op: Mutation) {
       s.canvasTexts.push({ ...info, texto: JSON.stringify(doc.blocos) } as CanvasText);
     }
   }
+}
+/** O apoio suspeito depende dos nós, que mudam sem o canvas mudar: sai do grafo da cópia, como no servidor. */
+function withSupport(s: Snapshot): CanvasIndexEntry[] {
+  const suspect = new Map(s.graph.nodes.filter((n) => n.cycle.status === "suspect").map((n) => [n.id, n]));
+  return s.canvasIndex.map((c) => ({
+    ...c,
+    apoioSuspeito: (c.nos ?? []).flatMap((id) => {
+      const n = suspect.get(id) ?? suspect.get(s.idMap[id]);
+      return n ? [{ id, titulo: n.title, divergencias: n.cycle.divergences ?? [] }] : [];
+    }),
+  }));
 }
 export function hasPending(project: string) {
   return current?.project.name === project && !!current?.queue.length;

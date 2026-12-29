@@ -78,7 +78,7 @@ async function mcp(calls, proj = project) {
 
 async function serve(address) {
   const child = spawn(baak, ["serve", ...db, "--addr", address, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 100; n++) {

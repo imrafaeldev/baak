@@ -639,7 +639,7 @@ a.projeto-cartao code {
 }
 .in-cat {
   fill: var(--texto-3);
-  font-size: 10.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 /* UI-03: a tabela da figura rola dentro da própria região (focável) em vez de cortar a 320 CSS px */
@@ -890,4 +890,55 @@ a.projeto-cartao code {
   .in-revisar-tudo > summary .in-seta {
     transition: none;
   }
+}
+
+.project-catalog {
+  margin-block: 1rem;
+}
+
+.project-catalog-panel {
+  display: grid;
+  gap: 1rem;
+  max-width: 52rem;
+  margin-block-start: .75rem;
+  padding: 1rem;
+  border: 1px solid var(--borda);
+  border-radius: .75rem;
+}
+
+.project-catalog-panel fieldset {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.project-catalog-panel label,
+.project-catalog-files {
+  display: grid;
+  gap: .35rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.project-catalog-panel input,
+.project-catalog-panel select {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.project-catalog-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.project-catalog-modes button[aria-pressed="true"] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .25em;
 }

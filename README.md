@@ -120,8 +120,14 @@ target/debug/baak project create baak --root . --database-url sqlite:baak.db
 target/debug/baak serve --database-url sqlite:baak.db
 ```
 
-Open [127.0.0.1:7420](http://127.0.0.1:7420) and select **baak**. The data stays in `baak.db`, a local SQLite file that
-Git ignores.
+Open [127.0.0.1:7420](http://127.0.0.1:7420), create your viewer account, and select **baak**. The server stores the
+account in `viewer-auth.json` in the Baak configuration directory and verifies passwords with Argon2id. First access
+also applies to installations that previously set `BAAK_AUTH_USER` and `BAAK_AUTH_PASSWORD`. Project data stays in
+`baak.db`, a local SQLite file that Git ignores.
+
+When the server listens on the network or has `BAAK_ALLOWED_HOSTS` set, enter the setup code printed in the server log.
+Open the setup page on the server itself or over HTTPS. For local development, `BAAK_AUTH_MODE=off` skips sign-in on a
+loopback listener with no extra allowed hosts.
 
 <p align="right"><a href="#baak">↑ back to top</a></p>
 

@@ -408,12 +408,53 @@ export function lastTrail(project: string): { t: string; passo: string } | null 
   }
 }
 
+/** Um objeto aberto: a tela que o mostra e o id. Relações e seleções múltiplas não entram. */
+export interface ObjectRef {
+  view: "canvas" | "changes" | "tasks" | "specs" | "graph";
+  id: string;
+}
+
+const objectKey = (project: string) => `baak.objeto:${project}`;
+const OBJECT_VIEWS = ["canvas", "changes", "tasks", "specs"];
+
+export function objectOfRoute(route: Route): ObjectRef | undefined {
+  if (route.arg && OBJECT_VIEWS.includes(route.view)) return { view: route.view as ObjectRef["view"], id: route.arg };
+  if (route.view !== "graph") return undefined;
+  const canvas = route.query.get("c");
+  if (canvas) return { view: "canvas", id: canvas };
+  const sel = route.query.get("sel") ?? "";
+  return sel.includes(":") && !/[|,]/.test(sel) ? { view: "graph", id: sel } : undefined;
+}
+
+/** Último objeto aberto no projeto, por navegador: só a tela e o id, para o Início oferecer a retomada. */
+function rememberObject(route: Route) {
+  const object = route.project ? objectOfRoute(route) : undefined;
+  if (!object) return;
+  try {
+    localStorage.setItem(objectKey(route.project!), JSON.stringify(object));
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
+export function lastObject(project: string): ObjectRef | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(objectKey(project)) ?? "null") as ObjectRef | null;
+    return v && typeof v.id === "string" && [...OBJECT_VIEWS, "graph"].includes(v.view) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const objectHref = (project: string, o: ObjectRef) => (o.view === "graph" ? nodeHref(project, o.id) : href(project, o.view, o.id));
+
 /**
  * Guarda, por projeto e tela, os parâmetros do índice vigente (busca, facetas, filtros, seleção do Grafo) na sessão.
  * Detalhes (`arg`) e a Configuração, que não é do projeto, não entram.
  */
 export function saveListState(route: Route) {
   rememberTrail(route);
+  rememberObject(route);
   if (!route.project || route.arg || route.view === "config" || route.view === "projects") return;
   try {
     const params = new URLSearchParams(route.query);

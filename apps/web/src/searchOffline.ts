@@ -1,7 +1,20 @@
-import type { SearchHit, SearchNature, SearchReport, SearchFilters } from "./api";
+import type { Node, SearchHit, SearchNature, SearchReport, SearchFilters } from "./api";
 import type { Snapshot } from "./snapshots";
 import { effectiveStatus } from "./views/graph/model";
 import { FACETS, facetValues } from "./views/search/model";
+
+/** O campo que casou com a busca, com o mesmo nome que o servidor dá (`snippetField`). */
+function excerptOf(n: Node, words: string[], normalize: (t: string) => string): { snippet: string; snippetField?: string } {
+  const has = (t?: string) => !!t && words.length > 0 && words.some((w) => normalize(t).includes(w));
+  if (!words.length || has(n.summary) || has(n.title)) return { snippet: n.summary, snippetField: "summary" };
+  const aliases = (n.aliases ?? []).filter((a) => has(a));
+  if (aliases.length) return { snippet: aliases.join(", "), snippetField: "aliases" };
+  if (has(n.details)) {
+    const at = Math.max(0, normalize(n.details!).indexOf(words.find((w) => normalize(n.details!).includes(w))!) - 40);
+    return { snippet: (at ? "…" : "") + n.details!.slice(at, at + 160), snippetField: "details" };
+  }
+  return { snippet: n.summary, snippetField: "summary" };
+}
 
 // The worker keeps a single immutable snapshot until the next local write.
 const normalized = new WeakMap<object, { title: string; text: string }>();
@@ -38,7 +51,7 @@ export function localSearch(data: Snapshot, term: string, filters: SearchFilters
         domain: n.domain,
         tags: n.tags,
         summary: n.summary,
-        snippet: n.summary,
+        ...excerptOf(n, words, normalize),
         score: 0,
       },
       () => [n.details, ...(n.aliases ?? [])].join(" "),

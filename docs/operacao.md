@@ -184,6 +184,24 @@ reunidas no topo e trechos iguais em vários cenários aparecem uma vez. `SHALL`
 `MUST` e `DEVE` aparecem numa palavra só, no idioma da tela; a original fica na
 dica. O guia `escrita.md` da skill diz aos agentes como escrever para isso.
 
+## Registrar e revisar pela tela
+
+- **Primeiro registro.** Num projeto vazio, o Início oferece criar um nó,
+  conectar um agente ou ver um exemplo. O nó pede título, resumo e fonte. O
+  identificador sai do título e pode ser trocado antes de salvar.
+- **Revisão do conhecimento.** A fila fica em **Atividade**. Abra um item,
+  confira a fonte e registre a decisão, com uma nota se quiser. A gravação leva a versão que
+  a tela mostrou: se outra pessoa ou um agente mudou o item nesse meio-tempo, o
+  servidor recusa e a tela mostra a versão nova para comparar. Essa gravação
+  precisa de rede. O caminho pelo terminal continua disponível.
+- **Estado de um canvas.** A Busca, a Biblioteca e o leitor mostram duas
+  informações separadas: a versão do texto e quantos nós de apoio precisam de
+  conferência.
+- **Pedidos ao agente.** O pedido copiado leva um código, como
+  `pedido-1a2b3c4d`. O agente o repete na nota da revisão do canvas, e o Início
+  mostra o pedido como concluído quando acha o código. O acompanhamento fica
+  neste navegador e não guarda o texto do pedido.
+
 ## Cache de leitura e uso offline
 
 Para usar o editor, abra um projeto no PWA e selecione **Editar → Baixar para
@@ -193,7 +211,8 @@ localhost para permitir o service worker. Use a mesma origem ao voltar.
 
 - Use **Nova edição** ou abra o inspetor de um nó ou relação. O formulário
   guarda o rascunho no dispositivo e permite desfazer ou refazer durante a sessão.
-  Campos estruturados, como fontes, blocos e contratos, usam JSON.
+  Um nó tem campos próprios para tags, apelidos e fontes. Blocos e contratos
+  usam JSON, que também está disponível como modo avançado.
 - **Salvar localmente** grava a operação no IndexedDB. A lista mostra pendências,
   conflitos e erros que precisam de correção. **Exportar pendências** salva
   um arquivo JSON com o rascunho e a fila. O arquivo pode conter dados privados.

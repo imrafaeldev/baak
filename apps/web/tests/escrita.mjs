@@ -32,7 +32,7 @@ let browser;
 const done = [];
 try {
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -70,6 +70,14 @@ try {
   const dialog = page.locator(".baak-sync");
   const indicator = page.locator(".baak-sync-indicador");
   const button = (name) => dialog.getByRole("button", { name, exact: true });
+  /** Preenche o nó guiado com identificador próprio (em "Mais campos") e fonte. */
+  const fillNode = async (id, title, summary) => {
+    await dialog.getByLabel("Título", { exact: true }).fill(title);
+    await dialog.getByLabel("Resumo", { exact: true }).fill(summary);
+    await dialog.getByLabel("Quem disse e quando", { exact: true }).fill("Teste de escrita");
+    await dialog.getByText(/^Mais campos/).click();
+    await dialog.getByLabel("Identificador", { exact: true }).fill(id);
+  };
 
   // ------------------------------------------------------------------ EDT-04
   await page.goto(`${origin}/#/p/${project}/home`);
@@ -87,9 +95,7 @@ try {
   await button("Nova edição").click();
   await dialog.getByText("Rascunho local", { exact: true }).waitFor();
   await indicator.filter({ hasText: "Rascunho local" }).waitFor();
-  await dialog.getByLabel("Identificador", { exact: true }).fill("concept:novo-offline");
-  await dialog.getByLabel("Título", { exact: true }).fill("Criado sem rede");
-  await dialog.getByLabel("Resumo", { exact: true }).fill("Nó criado sem conexão");
+  await fillNode("concept:novo-offline", "Criado sem rede", "Nó criado sem conexão");
   await button("Salvar localmente").click();
   await dialog.getByText(/Salvo neste dispositivo\. Aguarda envio/).waitFor();
   const queued = dialog.locator("article[data-estado=fila]");
@@ -147,9 +153,7 @@ try {
   await otherIndicator.filter({ hasText: "Tudo confirmado" }).waitFor();
   await context.setOffline(true);
   await button("Nova edição").click();
-  await dialog.getByLabel("Identificador", { exact: true }).fill("concept:duas-abas");
-  await dialog.getByLabel("Título", { exact: true }).fill("Visto nas duas abas");
-  await dialog.getByLabel("Resumo", { exact: true }).fill("Criado com duas abas abertas");
+  await fillNode("concept:duas-abas", "Visto nas duas abas", "Criado com duas abas abertas");
   await button("Salvar localmente").click();
   await otherIndicator.filter({ hasText: "1 aguarda envio" }).waitFor();
   await context.setOffline(false);
@@ -200,8 +204,9 @@ try {
     assert.equal(await b("Salvar localmente").count(), 0, "nada a enviar antes da cópia local");
     await b("Baixar e continuar").click();
     await b("Salvar localmente").waitFor();
-    assert.equal(await d.getByLabel("Entidade", { exact: true }).inputValue(), "edges");
-    assert.equal(await d.getByLabel("Operação", { exact: true }).inputValue(), "create");
+    // a tela já disse o que fazer: o formulário não pergunta de novo entidade e operação
+    await d.getByRole("heading", { name: "Nova relação a partir de concept:a" }).waitFor();
+    assert.equal(await d.getByLabel("Entidade", { exact: true }).count(), 0);
     assert.equal(await d.getByLabel("Origem", { exact: true }).inputValue(), "concept:a", "relação sugere A");
     await d.getByLabel("Destino", { exact: true }).fill("concept:b");
     await d.getByLabel("Descrição", { exact: true }).fill("A usa B");
@@ -225,12 +230,12 @@ try {
     await p.locator(".grafo-barra").getByRole("button", { name: /paleta/i }).click();
     await p.locator(".paleta").getByRole("combobox").fill(">Novo nó");
     await p.locator(".paleta").getByRole("combobox").press("Enter");
-    assert.equal(await d.getByLabel("Entidade", { exact: true }).inputValue(), "nodes");
+    await d.getByLabel("Quem disse e quando", { exact: true }).waitFor();
     await b("Descartar rascunho").click();
     await b("Fechar").click();
     await p.locator(".grafo-barra").getByRole("button", { name: "Novo nó" }).click();
-    assert.equal(await d.getByLabel("Entidade", { exact: true }).inputValue(), "nodes");
-    assert.equal(await d.getByLabel("Operação", { exact: true }).inputValue(), "create");
+    assert.equal(await d.getByLabel("Título", { exact: true }).inputValue(), "");
+    await d.getByText(/^Mais campos/).click();
     assert.equal(await d.getByLabel("Identificador", { exact: true }).inputValue(), "");
     await b("Descartar rascunho").click();
     await b("Fechar").click();
@@ -394,7 +399,7 @@ try {
     assert.equal(created.titulo, response.titulo);
     await link.click();
     await page.locator(".leitor-avulso[data-canvas]").waitFor();
-    await page.locator(".doc-acoes a[href*='/graph?']").click();
+    await page.locator(".doc-acoes a[href*='/graph?']").first().click();
     await page.locator(".canvas-encaixado").waitFor();
     assert.equal(new URLSearchParams(page.url().split("?")[1]).get("sel"), "concept:a");
     await page.goto(`${origin}/#/p/${project}/home`);
@@ -498,15 +503,15 @@ try {
     await remote("tasks", "ui", "update", tasks.ui, { nodes: ["concept:b"], canvases: [], specs: [], remove: { nodes: [], canvases: [], specs: [] } });
     await openTask.click();
     await page.waitForURL(noWork(`${origin}/#/p/${project}/tasks/ui`));
-    await page.getByRole("heading", { name: "ui", level: 1 }).waitFor();
+    await page.locator(".pt-hero").getByText("ui", { exact: true }).waitFor();
 
     // vincular conhecimento e Canvas no dossiê, sem JSON, e reler as seções
-    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
+    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou requisitos" }).click();
     await dialog.getByRole("group", { name: "Vincular ao Trabalho ui" }).waitFor();
     await button("Sincronizar").click();
     await dialog.getByText("1 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
     await button("Salvar localmente").click();
-    await dialog.getByText("Escolha ao menos um nó, Canvas ou Spec para vincular.").waitFor();
+    await dialog.getByText("Escolha ao menos um nó, Canvas ou requisito para vincular.").waitFor();
     await dialog.getByLabel("Nó a vincular", { exact: true }).fill("concept:a");
     await button("Vincular").click();
     await dialog.getByLabel("Tipo de vínculo").selectOption("canvases");
@@ -516,7 +521,7 @@ try {
     await button("Salvar localmente").click();
     await dialog.getByText("Confirmada no projeto: vínculo de Trabalho ui.").waitFor({ timeout: 20000 });
     await button("Fechar").click();
-    const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Conhecimento/ }) });
+    const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Outros nós/ }) });
     await knowledge.getByRole("link", { name: "Armazenamento de eventos" }).waitFor();
     await knowledge.getByRole("link", { name: "Política de retenção" }).waitFor();
     await page.locator("section", { has: page.getByRole("heading", { name: /^Canvases/ }) }).getByText("Guia de retenção").first().waitFor();
@@ -546,7 +551,7 @@ try {
     // aliases: endereço e busca com tarefa-… chegam ao ID canônico
     await page.goto(`${origin}/#/p/${project}/tasks/tarefa-ui`);
     await page.waitForURL(noWork(`${origin}/#/p/${project}/tasks/ui`));
-    await page.getByRole("heading", { name: "ui", level: 1 }).waitFor();
+    await page.locator(".pt-hero").getByText("ui", { exact: true }).waitFor();
     await page.goto(`${origin}/#/p/${project}/tasks?q=tarefa-ui`);
     await page.locator(".pt-cartao", { hasText: "ui" }).first().waitFor();
     assert.equal(await page.locator(".pt-cartao").count(), 1);
@@ -577,18 +582,18 @@ try {
     seed(["change", "archive", "esc-spec", "--revision", "1"]);
     await remote("tasks", "vinc", "create", null, {});
     const linkForm = dialog.getByRole("group", { name: "Vincular ao Trabalho vinc" });
-    const specsRow = linkForm.locator(".vinculos", { hasText: "Specs" });
+    const specsRow = linkForm.locator(".vinculos", { hasText: "Requisitos" });
     const nodesRow = linkForm.locator(".vinculos", { hasText: "Conhecimento (nós)" });
 
     // vincular a Spec e dois nós no modo guiado
     await page.goto(`${origin}/#/p/${project}/tasks/vinc`);
-    await page.getByRole("heading", { name: "vinc", level: 1 }).waitFor();
-    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
+    await page.locator(".pt-hero").getByText("vinc", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou requisitos" }).click();
     await linkForm.waitFor();
     await button("Sincronizar").click();
     await dialog.getByLabel("Tipo de vínculo").selectOption("specs");
     await page.waitForFunction((id) => [...document.querySelectorAll(".baak-sync datalist option")].some((o) => o.value === id), spec, { timeout: 20000 });
-    await dialog.getByLabel("Spec a vincular", { exact: true }).fill(spec);
+    await dialog.getByLabel("Requisitos a vincular", { exact: true }).fill(spec);
     await button("Vincular").click();
     await dialog.getByRole("button", { name: `Retirar ${spec}` }).waitFor();
     await dialog.getByLabel("Tipo de vínculo").selectOption("nodes");
@@ -601,24 +606,24 @@ try {
     let task = (await graph()).tasks.vinc;
     assert.deepEqual(task.specs, [spec], "Spec vinculada no servidor");
     await button("Fechar").click();
-    const specsSection = page.locator("section", { has: page.getByRole("heading", { name: /^Specs/ }) });
+    const specsSection = page.locator("section", { has: page.getByRole("heading", { name: /^Requisitos/ }) });
     await specsSection.getByRole("link", { name: spec }).waitFor();
 
     // reabrir: a Spec e os nós aparecem como já vinculados (mantidos), não como novas escolhas
-    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou Spec" }).click();
+    await page.getByRole("button", { name: "Vincular conhecimento, Canvas ou requisitos" }).click();
     await linkForm.waitFor();
     await specsRow.getByText("1 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
     await nodesRow.getByText("2 já vinculado(s), mantidos").waitFor({ timeout: 20000 });
     assert.equal(await linkForm.getByRole("button", { name: /^Retirar / }).count(), 0, "nada novo escolhido ao reabrir");
     await dialog.getByLabel("Tipo de vínculo").selectOption("specs");
-    await dialog.getByLabel("Spec a vincular", { exact: true }).fill(spec);
+    await dialog.getByLabel("Requisitos a vincular", { exact: true }).fill(spec);
     await dialog.getByText("Já vinculado a este Trabalho.").waitFor();
     assert.ok(await button("Vincular").isDisabled(), "não vincula de novo");
 
     // modo avançado (JSON): retirar a Spec e um nó; o outro nó continua
     await button("Modo avançado (JSON)").click();
     await dialog.getByLabel("Vínculos a retirar", { exact: true }).fill(JSON.stringify({ nodes: ["concept:a"], canvases: [], specs: [spec] }));
-    assert.equal(await dialog.getByLabel("Specs a vincular", { exact: true }).inputValue(), "[]", "o modo avançado não repete os vínculos atuais");
+    assert.equal(await dialog.getByLabel("Requisitos a vincular", { exact: true }).inputValue(), "[]", "o modo avançado não repete os vínculos atuais");
     await button("Salvar localmente").click();
     await dialog.getByText("Confirmada no projeto: vínculo de Trabalho vinc.").waitFor({ timeout: 20000 });
     task = (await graph()).tasks.vinc;
@@ -628,9 +633,9 @@ try {
     assert.ok(nodes.find((n) => n.id === "concept:b").tags.includes("task-vinc"), "concept:b mantido");
     await button("Fechar").click();
     await page.reload();
-    await page.getByRole("heading", { name: "vinc", level: 1 }).waitFor();
-    await specsSection.getByText("Nenhuma spec vinculada ou citada.", { exact: false }).waitFor();
-    const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Conhecimento/ }) });
+    await page.locator(".pt-hero").getByText("vinc", { exact: true }).waitFor();
+    await specsSection.getByText("Nenhuma spec de requisitos vinculada ou citada.", { exact: false }).waitFor();
+    const knowledge = page.locator("section", { has: page.getByRole("heading", { name: /^Outros nós/ }) });
     await knowledge.getByRole("link", { name: "Política de retenção" }).waitFor();
     assert.equal(await knowledge.getByRole("link", { name: "Armazenamento de eventos" }).count(), 0, "concept:a saiu do dossiê");
   }

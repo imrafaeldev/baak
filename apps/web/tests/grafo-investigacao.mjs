@@ -102,7 +102,7 @@ try {
   writeFileSync(join(root, "regra.txt"), "linha UM mudou\nlinha dois\nlinha três\n");
   runTrust(["verify-sources"]);
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -123,7 +123,9 @@ try {
     await sidebar.waitFor();
     // Explicações aparece quando os canvases do projeto chegam, depois da lateral
     await sidebar.locator(".grupo-lateral > h2", { hasText: "Explicações" }).waitFor();
-    assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Análises", "Recorte", "Explicações", "Aparência"]);
+    assert.deepEqual(await sidebar.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2").allTextContents(), ["Modo", "Recorte", "Explicações", "Aparência"]);
+    // as análises ficam recolhidas entre o modo e o recorte
+    assert.equal(await sidebar.locator("#sec-analises").evaluate((d) => d.open), false);
     await sidebar.getByText(/^1 filtro ativo · \d+ de 4 nós na visão$/).waitFor();
     // seleção fora do recorte é explicada no palco
     await page.locator(".grafo-centro .nota-forcados").getByText("“Módulo legado” está fora do recorte: aparece porque está selecionado.").waitFor();
@@ -157,7 +159,7 @@ try {
     // modo e recorte (com total ativo, chips e nota) antes dos ajustes de aparência
     const order = await sheet.locator(".grupo-lateral > h2, .grupo-lateral > .cab-filtros > h2, .resumo-recorte, .chips-recorte, .nota-forcados")
       .evaluateAll((all) => all.map((el) => el.className.includes("resumo") ? "total" : el.className.includes("chips") ? "chips" : el.className.includes("nota") ? "nota" : el.textContent));
-    assert.deepEqual(order, ["Modo", "Análises", "Recorte", "total", "chips", "nota", "Explicações", "Aparência"]);
+    assert.deepEqual(order, ["Modo", "Recorte", "total", "chips", "nota", "Explicações", "Aparência"]);
     await sheet.getByText("1 filtro ativo", { exact: false }).waitFor();
     // nenhuma opção de minimapa no celular (nem com a seção aberta, nem na paleta)
     await sheet.locator("#sec-visao > summary").tap();
@@ -290,7 +292,7 @@ try {
     await page.waitForFunction((id) => new URLSearchParams(location.hash.split("?")[1]).get("sel") === id, SERVICE);
     assert.equal(await service.getAttribute("aria-current"), "true");
     await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Abrir os detalhes de Serviço de pedidos");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Abrir detalhes de Serviço de pedidos");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.activeElement?.id === "grafo-inspector");
     const inspector = page.locator(".grafo-inspector");
@@ -376,7 +378,7 @@ try {
     // o canvas associado separa os motivos e leva às fontes de cada nó no grafo
     await page.goto(trustUrl + `canvas/${trustCanvas}`);
     await page.locator("#apoio-suspeito summary").click();
-    const evidence = page.getByRole("link", { name: "Ver as fontes de Origem da regra no grafo" });
+    const evidence = page.getByRole("link", { name: "Ver fontes no grafo: Origem da regra" });
     assert.equal(decodeURIComponent(await evidence.getAttribute("href")), `#/p/${trust}/graph?sel=concept:origem`);
     const support = page.locator("#apoio-suspeito");
     await support.getByText("a fonte .:regra.txt mudou desde a validação").waitFor();

@@ -3,7 +3,7 @@ import { api } from "../../api";
 import { Icon, typeIcon } from "../../components/Icon";
 import { Empty, Failure, Loading } from "../../components/ui";
 import { useQuery } from "../../data";
-import { fmt, relationLabel, T, typeLabel, when } from "../../i18n";
+import { fmt, relationLabel, T, typeLabel, when, utc } from "../../i18n";
 import { href, nodeHref, setParams } from "../../router";
 import { ResizeHandle } from "../graph/Sidebar";
 import {
@@ -464,7 +464,7 @@ function FindingDetails({ finding, project, review, run, chooseFinding, refresh 
           <ol>
             {finding.validations.map((validation, index) => (
               <li key={index}>
-                <ReviewState value={validation.decision} /> <strong>{validation.actor}</strong> · <time dateTime={validation.at}>{when(validation.at)}</time>
+                <ReviewState value={validation.decision} /> <strong>{validation.actor}</strong> · <time dateTime={validation.at} title={utc(validation.at)}>{when(validation.at)}</time>
                 <p>{validation.refutation}</p>
                 <EvidenceList label={R.evidence} entries={validation.evidence} />
               </li>

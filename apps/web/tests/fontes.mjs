@@ -39,7 +39,7 @@ try {
       { id: "fluxo", tipo: "diagrama", titulo: "Fluxo", nos: [{ id: "a", rotulo: "Configuração inicial por sessão" }, { id: "b", rotulo: "Exportação autônoma" }], arestas: [{ id: "ab", de: "a", para: "b", rotulo: "alimenta a revisão" }] },
     ],
   })).id;
-  server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "" }, stdio: "ignore" });
+  server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_MODE: "off" }, stdio: "ignore" });
   for (let n = 0; n < 100 && !(await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)); n++) await sleep(100);
 
   browser = await chromium.launch();
@@ -129,6 +129,8 @@ try {
 
   // exportação: HTML com as fontes embutidas e sem apontar para o servidor; PNG gerado
   const save = async (format) => {
+    const more = page.locator(".leitor-barra, .doc-acoes").getByRole("button", { name: "Mais", exact: true }).first();
+    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
     const button = page.locator('[title^="Exportar como"]').first();
     if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
     const waiting = page.waitForEvent("download");

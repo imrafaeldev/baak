@@ -68,7 +68,9 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             .await?;
         }
         Cmd::Mcp => {
-            baak_mcp::Server::new(ctx.baak.clone(), std::env::current_dir()?)
+            let mut env = baak_mcp::Env::from_process();
+            env.project = ctx.project.clone().or(env.project);
+            baak_mcp::Server::with_env(ctx.baak.clone(), std::env::current_dir()?, env)
                 .run_stdio()
                 .await?
         }

@@ -166,12 +166,15 @@ async fn run() -> Result<()> {
     };
     // hooks never break the agent session: a missing database yields the neutral output
     let neutral = cli.command.neutral_output();
+    let catalog_mode = matches.value_source("database_url") != Some(clap::parser::ValueSource::CommandLine);
+    let keep_running = matches!(cli.command, Command::Serve(commands::serve::Cmd::Serve { .. } | commands::serve::Cmd::Mcp));
     let opened = match preopened {
         Some(store) => Ok(store),
-        None => baak_store::open(&url, options).await,
+        None => baak_store::open(&url, options.clone()).await,
     };
     let store = match opened {
-        Ok(s) => s,
+        Ok(s) => Some(s),
+        Err(_) if catalog_mode && keep_running => None,
         Err(e) => {
             if let Some(neutral) = neutral {
                 if std::env::var("BAAK_DEBUG").is_ok() {
@@ -182,6 +185,13 @@ async fn run() -> Result<()> {
             }
             return Err(e).context(help_locale::tr("abrindo o banco", "opening database"));
         }
+    };
+    let store = if catalog_mode {
+        let setup_file = setup_store.path();
+        let directory = setup_file.parent().context("missing configuration directory")?;
+        baak_store::catalog::Catalog::wrap(directory, url, options, store).await?
+    } else {
+        store.context("database unavailable")?
     };
     let ctx = Ctx {
         baak: Baak::new(store.clone()).with_env(),

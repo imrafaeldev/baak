@@ -2,7 +2,7 @@
 // palco e o grupo "Recorte" da barra lateral (folha Explorar no celular); a nota explica por que um item fora do
 // recorte continua à vista (seleção, modo ou canvas aberto o trazem).
 import { Icon } from "../../components/Icon";
-import { fmt, relationLabel, statusLabel, T, typeLabel } from "../../i18n";
+import { fmt, relationLabel, statusLabel, T, typeLabel, LOCALE } from "../../i18n";
 import { useGraph } from "./context";
 import { DEFAULT_STATUS, lensActive, lensBands, defaultMapLimit, NO_DOMAIN } from "./model";
 
@@ -33,7 +33,7 @@ export function useActiveFilters(): ActiveFilter[] {
   list(T.graph.tags, f.tags, (t) => `#${t}`, (tags) => actions.setFilters({ tags }));
   list(T.graph.repos, f.repos, (r) => r, (repos) => actions.setFilters({ repos }));
   if (f.levelMin > 0 || f.levelMax < 5) chips.push({ key: "nivel", label: T.graph.chip(T.graph.level, `${f.levelMin}–${f.levelMax}`), remove: () => actions.setFilters({ levelMin: 0, levelMax: 5 }) });
-  if (f.prox > 0) chips.push({ key: "prox", label: T.graph.chip(T.graph.proximity, `≥ ${f.prox.toLocaleString("pt-BR")}`), remove: () => actions.setFilters({ prox: 0 }) });
+  if (f.prox > 0) chips.push({ key: "prox", label: T.graph.chip(T.graph.proximity, `≥ ${f.prox.toLocaleString(LOCALE)}`), remove: () => actions.setFilters({ prox: 0 }) });
   if (f.due !== null) chips.push({ key: "vence", label: T.graph.chip(T.graph.due, `${fmt(f.due)} ${T.graph.dueDays}`), remove: () => actions.setFilters({ due: null }) });
   if (f.limit !== defaultMapLimit()) chips.push({ key: "limite", label: T.graph.chip(T.graph.limit, fmt(f.limit)), remove: () => actions.setFilters({ limit: defaultMapLimit() }) });
   for (const id of state.out) {

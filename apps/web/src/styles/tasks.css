@@ -225,15 +225,26 @@
   gap: 10px;
   min-width: 0;
 }
-.pt-cartao-id {
+.pt-cartao-titulo {
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
   color: var(--azul-forte);
-  font: 650 15.5px/1.3 var(--fonte-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.pt-cartao:hover .pt-cartao-id {
+.pt-cartao-id,
+.pt-codigo {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--texto-2);
+  font: 13px/1.4 var(--fonte-mono);
+}
+.pt-cartao:hover .pt-cartao-titulo {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -246,7 +257,7 @@
   border-radius: 999px;
   border: 1px solid var(--borda);
   color: var(--texto-3);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .pt-estado::before {
@@ -353,8 +364,7 @@
   overflow-wrap: anywhere;
 }
 .pt-hero .pt-titulo {
-  font-family: var(--fonte-mono);
-  font-size: clamp(26px, 7vw, 38px);
+  font-size: clamp(23px, 6vw, 32px);
   letter-spacing: -0.01em;
 }
 .pt-hero .pt-lede {
@@ -512,7 +522,7 @@
   background: color-mix(in srgb, var(--cor-tipo) 11%, transparent);
   color: var(--texto-2);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cor-tipo) 30%, transparent);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 650;
 }
 .pt-tipo .ico {
@@ -531,7 +541,7 @@
   border: 1px solid color-mix(in srgb, var(--cor-status) 55%, transparent);
   border-radius: 999px;
   color: var(--cor-status);
-  font-size: 11px;
+  font-size: 12px;
 }
 .pt-no h3 {
   margin: 0;
@@ -563,7 +573,7 @@
 }
 .pt-id {
   color: var(--texto-3);
-  font: 11.5px var(--fonte-mono);
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .pt-acoes {
@@ -611,7 +621,7 @@
   border-radius: 999px;
   background: var(--sup-2);
   color: var(--texto-3);
-  font: 11.5px var(--fonte-mono);
+  font-size: 12px;
   white-space: nowrap;
 }
 .pt-secao:focus-within,
@@ -714,4 +724,11 @@
 .pt-acoes .pt-nota {
   color: var(--texto-2);
   font-size: 13px;
+}
+.pt-subtitulo {
+  margin: 12px 0 8px;
+  font-size: 15px;
+}
+.pt-secao .pt-nota {
+  margin: 0 0 8px;
 }

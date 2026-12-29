@@ -564,7 +564,17 @@ fn cited(v: &Value, claim: bool, out: &mut Vec<String>) {
     }
 }
 
-pub fn canvas_indexes(docs: &[Value], graph: &Value) -> (Vec<Value>, Vec<Value>) {
+/// `graph` is the projected graph and `ids` maps the original ID of a node to its current one: a canvas may name a node
+/// by either, while the projection only knows the original.
+pub fn canvas_indexes(
+    docs: &[Value],
+    graph: &Value,
+    ids: &HashMap<String, String>,
+) -> (Vec<Value>, Vec<Value>) {
+    let originals: HashMap<String, String> = ids
+        .iter()
+        .map(|(old, new)| (new.clone(), old.clone()))
+        .collect();
     let mut indexes = Vec::new();
     let mut texts = Vec::new();
     for doc in docs {
@@ -586,7 +596,8 @@ pub fn canvas_indexes(docs: &[Value], graph: &Value) -> (Vec<Value>, Vec<Value>)
         let nodes = graph.get("nos").and_then(Value::as_array);
         let support: Vec<Value> = o.get("nos").and_then(Value::as_array).into_iter().flatten().filter_map(|n| {
             let id = n.as_str()?;
-            let node = nodes?.iter().find(|n| n["id"] == id && n["ciclo"]["status"] == "suspeito")?;
+            let shown = projected_id(ids.get(id).map_or(id, String::as_str), &originals);
+            let node = nodes?.iter().find(|n| n["id"] == shown && n["ciclo"]["status"] == "suspeito")?;
             Some(json!({"id":id, "titulo":node["titulo"], "divergencias":node["ciclo"]["divergencias"].as_array().cloned().unwrap_or_default()}))
         }).collect();
         let mut r = Map::new();
@@ -850,4 +861,35 @@ pub fn journal(
     });
     json!({"eventos":events,"resumo":{"total":events.len(),"porOperacao":ops,"porNatureza":natures,
         "porTipo":types,"porDominio":domains,"itens":items}})
+}
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+
+    /// The projection renames the nodes, a canvas keeps the current ID: both must meet in the support state.
+    #[test]
+    fn index_lists_suspect_support_by_current_and_imported_id() {
+        let suspect = |id: &str| json!({"id": id, "titulo": id, "ciclo": {"status": "suspeito", "divergencias": ["mudou"]}});
+        let graph = json!({"nos": [
+            suspect("conceito:pedido"),
+            suspect("tema:reserva"),
+            {"id": "conceito:recibo", "titulo": "Recibo", "ciclo": {"status": "ativo"}},
+        ]});
+        let ids = HashMap::from([("tema:reserva".to_string(), "concept:reserva".to_string())]);
+        let support = |nodes: Value| {
+            let (index, _) = canvas_indexes(&[json!({"id": "loja", "nos": nodes})], &graph, &ids);
+            index[0]["apoioSuspeito"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n["id"].as_str().unwrap().to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            support(json!(["concept:pedido", "concept:reserva", "concept:recibo"])),
+            ["concept:pedido", "concept:reserva"]
+        );
+        assert_eq!(support(json!(["tema:reserva"])), ["tema:reserva"]);
+    }
 }

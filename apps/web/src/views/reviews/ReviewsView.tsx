@@ -4,7 +4,7 @@ import { Icon } from "../../components/Icon";
 import { Empty, Failure, Loading, TabPanel, Tabs } from "../../components/ui";
 import { WorkTabs } from "../../components/WorkTabs";
 import { invalidate, useQuery } from "../../data";
-import { fmt, T, when } from "../../i18n";
+import { fmt, T, when, utc } from "../../i18n";
 import { href, setParams } from "../../router";
 import type { ScreenProps } from "../../screens";
 import { ActionPlan, ContextReading, DiffReading, Overview, ReviewState, kindLabel, type ReadingProps } from "./ReviewPerspectives";
@@ -121,7 +121,7 @@ function ReviewRows({ project, reviews, filters, status }: { project: string; re
               <div><dt>{R.findings}</dt><dd>{fmt(review.findingCount)}</dd></div>
               <div><dt>{R.confirmed}</dt><dd>{fmt(review.confirmedCount)}</dd></div>
             </dl>
-            <time dateTime={review.updatedAt}>{when(review.updatedAt)}</time>
+            <time dateTime={review.updatedAt} title={utc(review.updatedAt)}>{when(review.updatedAt)}</time>
             <Icon name="avancar" />
           </a>
         </li>

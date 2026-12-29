@@ -2,6 +2,8 @@
 // não se misturam — "Ir para" (telas do projeto e da instalação), "Encontrar" (busca do servidor no projeto) e
 // "Nesta tela" (copiar o link, voltar à origem). Nenhuma opção altera dados: só navega ou copia. No Grafo o atalho
 // continua abrindo a paleta do Grafo, que tem os comandos próprios e também "Ir para".
+import { requestEdit } from "../edit";
+import { graphOfCanvas } from "../canvas/return";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useQuery } from "../data";
@@ -43,14 +45,32 @@ export function ProjectPalette({ project, onClose }: { project: string; onClose:
   }, []);
 
   const options = useMemo<Option[]>(() => {
-    const out: Option[] = destinations(project, term).map((d) => ({
+    // primeiro o que dá para fazer com o que está aberto; depois os destinos
+    const out: Option[] = [];
+    const matches = (label: string) => !term || label.toLowerCase().includes(term.toLowerCase());
+    const route = currentRoute();
+    const here = (key: string, label: string, icon: IconName, run: () => void, group: string = T.palette.context) => {
+      if (matches(label)) out.push({ key, group, label, hint: SCREENS[route.view]?.label ?? "", icon, run });
+    };
+    if (route.arg && route.view === "canvas") here("objeto:grafo", T.palette.openInGraph, "rede", () => navigate(graphOfCanvas(project, route.arg!)), T.palette.object(route.arg));
+    if (route.arg && route.view === "tasks") {
+      here("objeto:vincular", T.palette.linkWork, "elo", () => requestEdit({ entity: "tasks", id: route.arg, action: "update", guided: true }), T.palette.object(route.arg));
+    }
+    const origin = contextualOrigin(project);
+    if (origin) {
+      const view = parseHash(origin.hash).view;
+      here("voltar", T.palette.back(SCREENS[view]?.label ?? view), "voltar", () => returnToOrigin(project, href(project, route.view)));
+    }
+    here("copiar", T.palette.copyLink, "copiar", () => void writeClipboard(location.href).then(() => announce(T.palette.copied)));
+    here("no", T.palette.newNode, "mais", () => requestEdit({ entity: "nodes", action: "create" }));
+    out.push(...destinations(project, term).map((d) => ({
       key: d.key,
       group: T.palette.goTo,
       label: d.label,
       hint: d.scope,
       icon: d.icon,
       run: () => navigate(d.href),
-    }));
+    })));
     if (term.length >= 2) {
       out.push({
         key: "buscar",
@@ -71,22 +91,6 @@ export function ProjectPalette({ project, onClose }: { project: string; onClose:
           run: () => navigate(canvas ? href(project, "canvas", h.id) : nodeHref(project, h.id)),
         });
       }
-    }
-    if (!term) {
-      const origin = contextualOrigin(project);
-      if (origin) {
-        const view = parseHash(origin.hash).view;
-        const label = SCREENS[view]?.label ?? view;
-        out.push({ key: "voltar", group: T.palette.context, label: T.palette.back(label), hint: T.palette.scopeProject(project), icon: "voltar", run: () => returnToOrigin(project, href(project, currentRoute().view)) });
-      }
-      out.push({
-        key: "copiar",
-        group: T.palette.context,
-        label: T.palette.copyLink,
-        hint: SCREENS[currentRoute().view]?.label ?? "",
-        icon: "copiar",
-        run: () => void writeClipboard(location.href).then(() => announce(T.palette.copied)),
-      });
     }
     return out;
   }, [project, term, search.data]);

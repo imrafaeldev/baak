@@ -93,9 +93,7 @@ function Waiting({ of, children }: { of: Loaded<unknown>; children: ReactNode })
 export function AnalysesMenu() {
   const { state, actions } = useGraph();
   return (
-    <section className="grupo-lateral" aria-labelledby="t-analises">
-      <h2 id="t-analises">{t("Análises", "Analyses")}</h2>
-      <nav className="modos" aria-labelledby="t-analises">
+      <nav className="modos" aria-label={t("Análises", "Analyses")}>
         {ANALYSES.map((id) => (
           <button
             key={id}
@@ -109,7 +107,6 @@ export function AnalysesMenu() {
           </button>
         ))}
       </nav>
-    </section>
   );
 }
 

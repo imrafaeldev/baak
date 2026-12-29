@@ -33,7 +33,7 @@ export function TrailConductor({ doc }: { doc: Resource<CanvasDoc> }) {
         <p className="erro">{T.graph.trailError(doc.error.message)}</p>
       ) : (
         <>
-          {entry?.estado === "desatualizado" && <p className="aviso">{T.graph.trailOutdated(entry.apoioSuspeito.join(", "))}</p>}
+          {entry?.estado === "desatualizado" && <p className="aviso">{T.graph.trailOutdated(entry.apoioSuspeito.map((n) => n.titulo ?? n.id).join(", "))}</p>}
           {step && (
             <p className="passo" aria-live="polite">
               {T.graph.trailStep(n, step.porque ?? "")}

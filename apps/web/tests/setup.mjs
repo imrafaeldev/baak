@@ -19,15 +19,14 @@ const env = {
   XDG_CONFIG_HOME: join(temp, "xdg-config"),
   BAAK_CONFIG_DIR: join(temp, "config"),
   XDG_DATA_HOME: join(temp, "data"),
-  BAAK_AUTH_USER: "",
-  BAAK_AUTH_PASSWORD: "",
+  BAAK_AUTH_MODE: "off",
   BAAK_READ_CACHE_PATH: "",
 };
 delete env.BAAK_DATABASE_URL;
 delete env.BAAK_DATABASE_TOKEN;
 delete env.BAAK_LANG;
 for (const key of Object.keys(env)) {
-  if (key.startsWith("BAAK_") && !["BAAK_CONFIG_DIR", "BAAK_AUTH_USER", "BAAK_AUTH_PASSWORD", "BAAK_READ_CACHE_PATH"].includes(key)) delete env[key];
+  if (key.startsWith("BAAK_") && !["BAAK_CONFIG_DIR", "BAAK_AUTH_MODE", "BAAK_READ_CACHE_PATH"].includes(key)) delete env[key];
 }
 const setupFile = join(env.BAAK_CONFIG_DIR, "setup.json");
 const database = join(temp, "fixture.db");

@@ -166,7 +166,9 @@ export function AgentHandoff({ project, selection, onClose }: { project: string;
   const ids = useId();
   const [question, setQuestion] = useState("");
   const [state, setState] = useState<{ kind: "idle" | "loading" } | { kind: "ok"; data: HandoffPackage } | { kind: "error"; text: string }>({ kind: "idle" });
+  const [copied, setCopied] = useState("");
   const build = async () => {
+    setCopied("");
     setState({ kind: "loading" });
     try {
       setState({ kind: "ok", data: await api.handoff(project, selection, question) });
@@ -182,6 +184,7 @@ export function AgentHandoff({ project, selection, onClose }: { project: string;
     } catch {
       /* o texto continua visível */
     }
+    setCopied(done);
     announce(done);
   };
   return (
@@ -244,6 +247,7 @@ export function AgentHandoff({ project, selection, onClose }: { project: string;
               <Icon name="elo" /> {S.copyLink}
             </button>
           </div>
+          {copied && <p className="po-copiado">{copied}</p>}
         </div>
       )}
     </section>

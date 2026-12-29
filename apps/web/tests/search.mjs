@@ -47,7 +47,7 @@ export async function checkSearch(browser, origin, project) {
     await retry.click();
     await page.getByRole("status").filter({ hasText: `Nenhum resultado para “${failedTerm}”.` }).waitFor();
     assert.equal(await report.count(), 0, "o vazio é anunciado uma vez");
-    await page.getByRole("button", { name: "Remover os filtros" }).click();
+    await page.getByRole("button", { name: /^Remover / }).click();
     await page.waitForURL((url) => !url.hash.includes("natureza="));
 
     await search("Grafo durável");

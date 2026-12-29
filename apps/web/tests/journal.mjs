@@ -66,7 +66,7 @@ export async function checkJournal(browser, origin, project, baak, db) {
       assert.match(message, new RegExp(`^${label}: ${id}\\nProjeto: ${project}\\n`));
       assert.ok(message.includes(effect));
       if (entity !== "tasks") assert.ok(message.includes("Revisão: 1"));
-      await editor.getByText(/^0 pendente/).waitFor();
+      await editor.getByText(/^0 ediç(ão|ões) pendente/).waitFor();
       await record.waitFor();
     }
     await button("Fechar").click();

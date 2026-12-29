@@ -10,6 +10,9 @@ import { labelPatch, documentParts, revisions, scriptPatch, textPatch, type Sugg
 import { key, download, read, queue, refreshSnapshot, uuid } from "../snapshots";
 import { href } from "../router";
 import { slug } from "../edit";
+import { requestCode, track } from "../agentRequests";
+import { useQuery } from "../data";
+import { AgentRequests } from "./AgentRequests";
 import { unsupported } from "../canvas/grounding";
 import { relationLabel, statusLabel, T } from "../i18n";
 import type { Row } from "../merge";
@@ -19,6 +22,88 @@ import "./canvas-ai.css";
 
 const en = browserLocale() === "en-US";
 const tr = (pt: string, english: string) => (en ? english : pt);
+/** Tipo do bloco em palavras; o código do bloco fica nos detalhes. */
+const KIND: Record<string, [string, string]> = {
+  markdown: ["texto", "text"],
+  cabecalho: ["título", "heading"],
+  destaque: ["destaque", "highlight"],
+  aviso: ["aviso", "notice"],
+  lista: ["lista", "list"],
+  checklist: ["lista de conferência", "checklist"],
+  tabela: ["tabela", "table"],
+  codigo: ["código", "code"],
+  metrica: ["métrica", "metric"],
+  cartoes: ["cartões", "cards"],
+  etapas: ["etapas", "steps"],
+  comparacao: ["comparação", "comparison"],
+  abas: ["abas", "tabs"],
+  sanfona: ["seções recolhidas", "collapsible sections"],
+  arvore: ["árvore", "tree"],
+  grade: ["grade", "grid"],
+  grafo: ["recorte do grafo", "graph excerpt"],
+  diagrama: ["diagrama", "diagram"],
+  visual: ["visual", "visual"],
+};
+const kindName = (tipo: string) => (KIND[tipo] ? tr(...KIND[tipo]) : tipo);
+/** Os textos de um bloco, em ordem, para reconhecer o alvo sem saber o código dele. */
+function textsOf(value: unknown, out: string[] = []): string[] {
+  if (Array.isArray(value)) value.forEach((v) => textsOf(v, out));
+  else if (typeof value === "string") out.push(value);
+  else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      if (["titulo", "texto", "rotulo", "itens", "etapas", "cartoes", "blocos", "nos", "linhas", "colunas", "legenda"].includes(k)) textsOf(v, out);
+    }
+  }
+  return out;
+}
+const excerpt = (b: Row, max: number) => {
+  const text = textsOf(b)
+    .map((t) => t.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join(" · ");
+  return text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text;
+};
+const blockName = (b: Row) => b.titulo || excerpt(b, 60) || kindName(b.tipo);
+
+/** O alvo do pedido em palavras: título do documento e da seção, ou os nós escolhidos. Os códigos ficam em detalhes. */
+function Scope({ project, doc, section, block, ids }: { project: string; doc?: CanvasDoc; section?: string; block?: Row; ids: string[] }) {
+  const part = doc?.secoes?.find((s) => s.id === section);
+  const codes = doc ? [doc.id, section, block?.id].filter(Boolean) : ids;
+  return (
+    <div className="baak-ai-scope">
+      {doc ? (
+        <p>
+          <strong>{doc.titulo}</strong> · {part ? part.titulo : tr("documento inteiro", "entire document")} · r{doc.revisao}
+        </p>
+      ) : ids.length ? (
+        <p>
+          <strong>
+            {ids.slice(0, 3).map((id, i) => (
+              <span key={id}>
+                {i > 0 && " · "}
+                <NodeTitle project={project} id={id} />
+              </span>
+            ))}
+          </strong>
+          {ids.length > 3 && tr(` e mais ${ids.length - 3}`, ` and ${ids.length - 3} more`)}
+        </p>
+      ) : (
+        <p>{project}</p>
+      )}
+      {block && <blockquote>{excerpt(block, 240) || kindName(block.tipo)}</blockquote>}
+      {codes.length > 0 && (
+        <details>
+          <summary>{tr("Identificadores", "Identifiers")}</summary>
+          <code>{codes.slice(0, 50).join(" · ")}</code>
+        </details>
+      )}
+    </div>
+  );
+}
+function NodeTitle({ project, id }: { project: string; id: string }) {
+  return <>{useQuery(id.includes("|") ? null : ["node", project, id], () => api.node(project, id)).data?.title ?? id}</>;
+}
+
 type Props = {
   project: string;
   selection?: string[];
@@ -122,6 +207,9 @@ function Request({
   const [confirmed, confirmReceipt] = useState(false);
   const [saving, save] = useState(false);
   const [target, pick] = useState(block ?? "");
+  // código do pedido copiado: o agente o devolve na nota da revisão e vira o comprovante
+  const [code] = useState(requestCode);
+  const [copied, tell] = useState(false);
   const items = base ? blocksAt(base, section) : [];
   const original = items.find((b) => b.id === target);
   const ids = [...new Set(selection.length ? selection : (base?.nos ?? []))];
@@ -172,6 +260,12 @@ function Request({
       : tr(
           "Mostre a proposta antes de gravar. Preserve IDs, fontes e blocos fora do escopo. Confira a revisão, não altere o Grafo e devolva o link do Canvas.",
           "Show the proposal before saving. Preserve IDs, sources and unrelated blocks. Check revision, leave graph unchanged and return the Canvas link.",
+        ),
+    intent === "answer"
+      ? ""
+      : tr(
+          `Código do pedido: ${code}. Inclua este código em "note" ao gravar, para o Baak confirmar a conclusão a quem pediu.`,
+          `Request code: ${code}. Put this code in "note" when you save, so Baak can confirm completion to whoever asked.`,
         ),
     question.trim(),
   ].join("\n");
@@ -411,9 +505,7 @@ function Request({
         </p>
       ) : (
         <>
-          <p className="baak-ai-scope">
-            {base ? [base.titulo, "r" + base.revisao, section].filter(Boolean).join(" · ") : ids.join(" · ") || project}
-          </p>
+          <Scope project={project} doc={base} section={section} block={original} ids={ids} />
           {relabel&&<p>{tr("A IA pode revisar os rótulos. As ligações e os alvos do roteiro serão preservados.","AI can revise labels. Connections and script targets will be preserved.")}</p>}
           {script && base?.roteiro && (
             <p role="status">
@@ -483,7 +575,7 @@ function Request({
                   .filter((b) => b.id)
                   .map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.titulo || b.id} · {b.tipo}
+                      {blockName(b)} · {kindName(b.tipo)}
                     </option>
                   ))}
               </select>
@@ -550,8 +642,32 @@ function Request({
               )}
             </p>
             {question.trim() && (
-              <CopyButton text={prompt} label={tr("Copiar pedido para o agente", "Copy agent request")} />
+              <CopyButton
+                text={prompt}
+                label={tr("Copiar pedido para o agente", "Copy agent request")}
+                onCopied={() => {
+                  tell(true);
+                  if (intent === "answer") return;
+                  const part = base?.secoes?.find((s) => s.id === section)?.titulo;
+                  track(project, {
+                    code,
+                    at: new Date().toISOString(),
+                    title: base ? [base.titulo, part].filter(Boolean).join(" · ") : tr("Novo canvas", "New canvas") + (ids.length ? ` (${ids.length} ${ids.length === 1 ? tr("nó", "node") : tr("nós", "nodes")})` : ""),
+                    canvas: base?.id,
+                    section,
+                    revision: base?.revisao,
+                  });
+                }}
+              />
             )}
+            {copied && (
+              <p role="status" className="baak-ai-copiado">
+                {intent === "answer"
+                  ? tr("Copiado, cole no agente. A resposta aparece lá; nada é gravado no Baak.", "Copied, paste it into the agent. The answer shows up there; nothing is saved in Baak.")
+                  : tr("Copiado, cole no agente. Este pedido fica no Início até o agente gravar.", "Copied, paste it into the agent. This request stays on Home until the agent saves.")}
+              </p>
+            )}
+            {copied && intent !== "answer" && <AgentRequests project={project} code={code} heading={false} />}
           </details>
           {local && ids.length <= 50 && (
             <details open>

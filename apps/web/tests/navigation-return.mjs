@@ -72,7 +72,7 @@ try {
     blocos: [{ id: "intro", tipo: "markdown", texto: "Corpo revisado." }],
   });
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -144,7 +144,7 @@ try {
     // destinos são links de navegação, não abas ARIA (UI-01)
     const tabs = page.getByRole("navigation", { name: "Trabalho" });
     await tabs.waitFor();
-    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Trabalhos", "Changes", "Specs vigentes", "Revisões", "Roadmap"]);
+    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Trabalhos", "Changes", "Requisitos", "Revisões de código", "Roadmap"]);
     assert.equal(await tabs.locator("[aria-current=page]").getAttribute("href"), `#/p/${project}/${view}`);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, `h1 em ${view}`);
   }
@@ -213,12 +213,12 @@ try {
   const palette = page.getByRole("dialog", { name: "Ir para ou encontrar" });
   await palette.waitFor();
   const groups = await palette.locator(".paleta-grupo").allTextContents();
-  assert.deepEqual(groups, ["Ir para", "Nesta tela"]);
+  assert.deepEqual(groups, ["Nesta tela", "Ir para"], "ações do que está aberto antes dos destinos");
   await page.keyboard.type("diár");
   assert.equal(await palette.getByRole("option").first().locator(".rot").textContent(), "Diário");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => location.hash.endsWith("/journal"));
-  const opener = page.getByRole("button", { name: /^Abrir a paleta/ });
+  const opener = page.getByRole("button", { name: /^Ir para/ });
   await opener.click();
   await palette.waitFor();
   await page.keyboard.type("gateway");
@@ -236,7 +236,7 @@ try {
 
   // CAN-01: do canvas no Grafo ao leitor e de volta com nó e canvas; revisão antiga não troca sozinha para a atual
   await page.goto(projectUrl + `graph?sel=${encodeURIComponent(node)}&c=${canvases[0]}`);
-  const inspectorToggle = page.locator(".grafo-barra").getByRole("button", { name: /inspector/ });
+  const inspectorToggle = page.locator(".grafo-barra").getByRole("button", { name: /detalhes/ });
   if (!(await page.locator(".grafo-inspector").count())) await inspectorToggle.click();
   await page.getByRole("link", { name: "Abrir no leitor" }).click();
   await page.waitForFunction((c) => location.hash.includes(`/canvas/${c}`), canvases[0]);
@@ -245,7 +245,9 @@ try {
   assert.match(await hash(), new RegExp(`sel=${node}.*c=${canvases[0]}|c=${canvases[0]}.*sel=${node}`));
   await page.goto(projectUrl + `canvas/${canvases[23]}?rev=1`);
   await page.getByText("Mostrando a revisão guardada 1.").waitFor();
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
   await page.getByRole("button", { name: "Copiar link desta revisão" }).waitFor();
+  await page.keyboard.press("Escape");
   const compare = page.getByRole("link", { name: "Comparar com a atual (r2)" });
   await compare.waitFor({ timeout: 10000 });
   await compare.click();

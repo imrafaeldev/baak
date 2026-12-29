@@ -7,16 +7,17 @@ import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from 
 import { api, inverseOf, type Edge, type Node } from "../../api";
 import { BarsChart, LinesChart, PieChart } from "../../components/Charts";
 import { Markdown, StatusChip, SuspicionReasons, TypeChip, suspicionOf } from "../../components/common";
+import { CanvasState } from "../../components/CanvasState";
 import { Icon } from "../../components/Icon";
 import { CodeText } from "../../components/CodeText";
 import { ContextPanel } from "../../components/ContextPanel";
 import { SourceList } from "../../components/SourceList";
-import { ReviewHandoff } from "../../components/ReviewHandoff";
+import { ReviewHandoff, justReviewed } from "../../components/ReviewHandoff";
 import { RecordedBadge, SuggestionChip, TimelinePanel, useSuggestion, ValidityBadge, validityState } from "../../components/Confidence";
 import { Async, Failure, FilterChips, Sheet, TabPanel, Tabs } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
-import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, relationReading, natureLabel, T, typeLabel, when } from "../../i18n";
-import { setSheetHeight, useSheet, useSheetBack } from "../../layers";
+import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, relationReading, natureLabel, shortDate, T, typeLabel, when, LOCALE } from "../../i18n";
+import { closeSheet, setSheetHeight, useSheet, useSheetBack } from "../../layers";
 import { requestEdit } from "../../edit";
 import { href } from "../../router";
 import { domainColor, typeColor } from "../../theme";
@@ -46,6 +47,15 @@ export function InspectorArea() {
   useEffect(() => {
     if (halfDetails && engine?.has(state.sel)) engine.goTo([state.sel], { zoomMin: 0.8 });
   }, [halfDetails, engine, state.sel]);
+  // no celular, fechar a folha fecha o documento: o endereço não continua dizendo que ele está aberto
+  const keepCanvas = useRef(false);
+  const lastSheet = useRef(open);
+  useEffect(() => {
+    const was = lastSheet.current;
+    lastSheet.current = open;
+    if (mobile && was === "canvas" && !open && state.canvas && !keepCanvas.current) actions.closeCanvas();
+    if (open) keepCanvas.current = false;
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [panelTab, setPanelTab] = useState<"inspector" | "canvas">(state.canvas ? "canvas" : "inspector");
   const panelTabs = useId();
   const lastCanvas = useRef(state.canvas);
@@ -103,8 +113,16 @@ export function InspectorArea() {
           title={T.graph.canvasSheet}
           footer={
             mobile && state.canvas ? (
-              <button type="button" className="primario" onClick={() => actions.frameCanvas()}>
-                {T.graph.backToGraph}
+              <button
+                type="button"
+                className="primario"
+                onClick={() => {
+                  keepCanvas.current = true;
+                  closeSheet({ keepFocus: true });
+                  actions.frameCanvas();
+                }}
+              >
+                {T.graph.canvasOnMap}
               </button>
             ) : undefined
           }
@@ -130,7 +148,7 @@ function InspectorBody() {
 // ------------------------------------------------------------------ canvas encaixado
 
 function CanvasDock() {
-  const { project, state, actions, idMap } = useGraph();
+  const { project, state, actions, idMap, mobile } = useGraph();
   const doc = useApi("canvas", project, state.canvas);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -143,16 +161,21 @@ function CanvasDock() {
     <div className="canvas-encaixado">
       <div className="canvas-acoes" role="toolbar" aria-label={T.graph.tabCanvas}>
         {doc.data && <CanvasAI project={project} doc={doc.data} section={state.section || undefined} />}
-        <button type="button" className="icone" onClick={() => actions.frameCanvas()} aria-label={T.graph.frameCanvas} title={T.graph.frameCanvasTitle}>
-          <Icon name="ajustar" />
-        </button>
+        {/* no celular a folha já tem a sua saída (fechar) e o rodapé leva aos nós: aqui não se repetem */}
+        {!mobile && (
+          <button type="button" className="icone" onClick={() => actions.frameCanvas()} aria-label={T.graph.frameCanvas} title={T.graph.frameCanvasTitle}>
+            <Icon name="ajustar" />
+          </button>
+        )}
         <a className="botao icone" href={href(project, "canvas", state.canvas, { secao: state.section, foco: state.canvasFocus })}
           onClick={()=>rememberCanvas(project,state.canvas,state.section)} aria-label={T.graph.openStandalone} title={T.graph.openStandalone}>
           <Icon name="expandir" />
         </a>
-        <button type="button" className="icone" onClick={() => actions.closeCanvas()} aria-label={T.graph.closeCanvas} title={T.graph.closeCanvas}>
-          <Icon name="fechar" />
-        </button>
+        {!mobile && (
+          <button type="button" className="icone" onClick={() => actions.closeCanvas()} aria-label={T.graph.closeCanvas} title={T.graph.closeCanvas}>
+            <Icon name="fechar" />
+          </button>
+        )}
       </div>
       <div ref={box} className="canvas-rolagem">
         <Async of={doc}>{(c) => <CanvasDocument project={project} canvas={c} idMap={idMap} />}</Async>
@@ -196,7 +219,7 @@ function CanvasPicker() {
 function ChangesPanel() {
   const { changes, idx, actions } = useGraph();
   if (!changes) return null;
-  const period = T.graph.periods[changes.period] ?? T.graph.since(new Date(`${changes.period}T00:00:00`).toLocaleDateString("pt-BR"));
+  const period = T.graph.periods[changes.period] ?? T.graph.since(new Date(`${changes.period}T00:00:00`).toLocaleDateString(LOCALE));
   const days = new Map<string, typeof changes.events>();
   for (const e of [...changes.events].sort((a, b) => (a.em < b.em ? 1 : -1))) {
     const d = e.em.slice(0, 10);
@@ -480,14 +503,31 @@ const TABS = ["geral", "relacoes", "dependencias", "impacto", "tempo"] as const;
 type Tab = (typeof TABS)[number];
 
 function NodeDetails({ node }: { node: Node }) {
-  const { idx, actions, view, project } = useGraph();
+  const { idx, actions, view, project, canvases: allCanvases, resolve } = useGraph();
   const [tab, setTab] = usePref<Tab>("aba-inspector", "geral");
   const tabs = useId();
   const st = idx.status.get(node.id) ?? "active";
   const domain = node.domain ? idx.domainName(node.domain) : "";
   const hub = view.hubs.get(node.id);
-  const canvases = idx.canvasesOf.get(node.id) ?? [];
+  const explaining = idx.canvasesOf.get(node.id) ?? [];
+  // cada canvas aparece uma vez, com a relação que ele tem com o nó: explica ou só cita
+  const citing = allCanvases.filter((c) => !explaining.includes(c) && c.citados?.some((raw) => resolve(raw) === node.id));
+  const canvases = [...explaining.map((c) => ({ c, why: T.graph.canvasExplains })), ...citing.map((c) => ({ c, why: T.graph.canvasCites }))];
   const h = health(idx, node);
+  const risk = T.graph.risk[st] ?? (h.critical ? T.graph.criticalNote(st, idx.highDegree) : "");
+  const [target, aim] = useState("");
+  // "Revisar" e "Ver fontes" levam à parte certa da visão geral, mesmo com outra aba aberta
+  useEffect(() => {
+    if (!target || tab !== "geral") return;
+    const el = document.getElementById(target);
+    aim("");
+    el?.scrollIntoView({ block: "start" });
+    (el?.querySelector<HTMLElement>("a, button, input") ?? el)?.focus({ preventScroll: true });
+  }, [target, tab]);
+  const goTo = (id: string) => {
+    setTab("geral");
+    aim(id);
+  };
   return (
     <article className="detalhe-no">
       <header>
@@ -504,8 +544,29 @@ function NodeDetails({ node }: { node: Node }) {
           <ValidityBadge item={node} compact />
         </div>
         <h2>{node.title}</h2>
-        <CanvasAI project={project} selection={[node.id]} />
+        {node.summary && <p className="summary"><CodeText text={node.summary} /></p>}
+        {risk && (
+          <p className="topo-risco">
+            <Icon name="alerta" />
+            <span>{risk}</span>
+            {(st === "suspect" || st === "expired") && (
+              <button type="button" className="link" onClick={() => goTo(`revisao-${node.id}`)}>
+                {T.graph.riskReview}
+              </button>
+            )}
+          </p>
+        )}
+        <p className="topo-prova">
+          <Icon name={st === "suspect" || st === "expired" ? "relogio" : "confere"} />
+          <span>{T.graph.proof(node.sources.length, shortDate(node.cycle.validatedAt))}</span>
+          {node.sources.length > 0 && (
+            <button type="button" className="link" onClick={() => goTo(`fontes-${node.id}`)}>
+              {T.trust.seeSources}
+            </button>
+          )}
+        </p>
         <div className="acoes-edicao">
+          <CanvasAI project={project} selection={[node.id]} />
           <button type="button" onClick={() => requestEdit({ entity: "nodes", id: node.id })}>
             <Icon name="lapis" /> {T.graph.editNode}
           </button>
@@ -514,15 +575,14 @@ function NodeDetails({ node }: { node: Node }) {
             <Icon name="elo" /> {T.graph.relate}
           </button>
         </div>
-        <a className="botao" href={href(project, "reviews", undefined, { node: node.id })}>{T.reviews.contextLink}</a>
-        <code className="id">{node.id}</code>
         {(node.aliases?.length ?? 0) > 0 && (
           <p className="apelidos" title={T.graph.aliasesTitle}>
             {T.graph.also} {node.aliases!.join(", ")}
           </p>
         )}
       </header>
-      <div className="acoes-no" role="toolbar" aria-label={T.graph.nodeActions}>
+      <h3 id={`${tabs}-mapa`} className="rotulo-grupo">{T.graph.showOnMap}</h3>
+      <div className="acoes-no" role="toolbar" aria-labelledby={`${tabs}-mapa`}>
         <button type="button" onClick={() => actions.focus(node.id)}>
           <Icon name="mira" /> {T.graph.actFocus}
         </button>
@@ -535,9 +595,6 @@ function NodeDetails({ node }: { node: Node }) {
         <button type="button" onClick={() => actions.path(node.id)}>
           <Icon name="rota" /> {T.graph.actPath}
         </button>
-        <button type="button" onClick={() => actions.copyId(node.id)}>
-          <Icon name="copiar" /> {T.graph.actCopy}
-        </button>
         {hub && (
           <button type="button" onClick={() => actions.toggleHub(node.id)}>
             <Icon name="expandir" /> {T.graph.hubToggle(hub.collapsed, hub.leaves)}
@@ -546,20 +603,21 @@ function NodeDetails({ node }: { node: Node }) {
       </div>
       {canvases.length > 0 && (
         <section className="explicado-em" aria-label={T.graph.canvasesOfNode}>
-          <h3>{T.graph.explainedIn(canvases.length)}</h3>
+          <h3>{T.graph.canvasesTitle(canvases.length)}</h3>
           <ul>
-            {canvases.map((c) => (
+            {canvases.map(({ c, why }) => (
               <li key={c.id}>
                 <button type="button" className="link" onClick={() => actions.openCanvas(c.id)}>
                   <Icon name="documento" /> {c.titulo}
                 </button>
-                {c.estado === "desatualizado" && <span className="chip small suspeito">{T.graph.outdated}</span>}
+                <span className="muted relacao-canvas">{why}</span>
+                <CanvasState entry={c} quiet />
               </li>
             ))}
           </ul>
         </section>
       )}
-      <ContextPanel key={node.id} project={project} id={node.id} kind="node" inGraph />
+      <h3 className="rotulo-grupo">{T.graph.readInPanel}</h3>
       <Tabs ids={tabs} label={T.graph.sections} active={tab} onChange={(id) => setTab(id as Tab)} items={TABS.map((t) => ({ id: t, label: T.graph.tabs[t] }))} />
       <TabPanel ids={tabs} active={tab} className="aba-conteudo">
         {tab === "geral" && <GeneralTab node={node} />}
@@ -568,6 +626,17 @@ function NodeDetails({ node }: { node: Node }) {
         {tab === "impacto" && <AnalysisTab node={node} direction="impactados" />}
         {tab === "tempo" && <TimelinePanel project={project} id={node.id} />}
       </TabPanel>
+      <ContextPanel key={node.id} project={project} id={node.id} kind="node" inGraph listed />
+      <details className="sec sub no-tecnico">
+        <summary>{T.graph.technical}</summary>
+        <code className="id">{node.id}</code>
+        <div className="acoes-edicao">
+          <button type="button" onClick={() => actions.copyId(node.id)}>
+            <Icon name="copiar" /> {T.graph.actCopy}
+          </button>
+          <a className="botao" href={href(project, "reviews", undefined, { node: node.id })}>{T.reviews.contextLink}</a>
+        </div>
+      </details>
     </article>
   );
 }
@@ -584,9 +653,8 @@ function GeneralTab({ node }: { node: Node }) {
   const main = [...(idx.edgesOf.get(node.id) ?? [])].sort((a, b) => b.proximity - a.proximity).slice(0, 5);
   return (
     <>
-      {node.summary && <p className="summary"><CodeText text={node.summary} /></p>}
       <ReviewFacts item={node} sourcesId={`fontes-${node.id}`} />
-      {(st === "expired" || st === "suspect") && <ReviewBlock item={node} nature="node" />}
+      <ReviewBlock item={node} nature="node" status={st} />
       {node.details && (
         <section>
           <h3>{T.panel.details}</h3>
@@ -693,7 +761,7 @@ function NodeCharts({ node, out, inc }: { node: Node; out: Edge[]; inc: Edge[] }
     const lines =
       hist.length >= 2
         ? {
-            categorias: [...(before ? [T.graph.chartBefore] : []), ...last.map((h) => new Date(h.at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }))],
+            categorias: [...(before ? [T.graph.chartBefore] : []), ...last.map((h) => new Date(h.at).toLocaleDateString(LOCALE, { day: "2-digit", month: "2-digit" }))],
             series: [{ rotulo: T.graph.chartReviewsSeries, valores: [...(before ? [before] : []), ...last.map((_, i) => before + i + 1)] }],
             unidade: T.graph.chartReviewsUnit,
           }
@@ -725,7 +793,7 @@ function RelationLine({ edge, from }: { edge: Edge; from: string }) {
       <button type="button" className="link" onClick={() => actions.selectId(edge.id, { keepMode: true })} title={T.graph.seeRelation} data-leitura={reading.inverse ? "inversa" : "verbo"}>
         {outgoing || reading.inverse ? "→" : "←"} {reading.text}
       </button>{" "}
-      <NodeButton id={other} /> <span className="muted">{edge.proximity.toLocaleString("pt-BR")}</span>
+      <NodeButton id={other} /> <span className="muted">{edge.proximity.toLocaleString(LOCALE)}</span>
       {st !== "active" && <StatusChip status={st} />}
       {validityState(edge.validade) === "ended" && <ValidityBadge item={edge} compact />}
     </li>
@@ -866,7 +934,7 @@ function EdgeDetails({ edge }: { edge: Edge }) {
       {suggestion && <SuggestionChip suggestion={suggestion} />}
       {sug?.failed && <p className="muted">{T.confidence.suggestionFailed}</p>}
       <ReviewFacts item={edge} sourcesId={`fontes-${edge.id}`} />
-      {(st === "expired" || st === "suspect") && <ReviewBlock item={edge} nature="edge" />}
+      <ReviewBlock item={edge} nature="edge" status={st} />
       {edge.sources.length > 0 && (
         <section id={`fontes-${edge.id}`} tabIndex={-1}>
           <h3>{T.graph.edgeSources}</h3>
@@ -1003,13 +1071,16 @@ function ReviewFacts({ item, sourcesId }: { item: Node | Edge; sourcesId: string
 }
 
 /** GOV-01: decisão de revisão com o comando da CLI e o caminho para a fila, onde a posição é preservada. */
-function ReviewBlock({ item, nature }: { item: Node | Edge; nature: "node" | "edge" }) {
+function ReviewBlock({ item, nature, status }: { item: Node | Edge; nature: "node" | "edge"; status: string }) {
   const { project } = useGraph();
+  // revisado aqui, o item sai da fila mas a confirmação continua à vista
+  const confirmed = justReviewed(project, item);
+  if (!confirmed && status !== "expired" && status !== "suspect") return null;
   return (
-    <div className="warn revalidar">
-      <p>{T.graph.revalidateWarn}</p>
+    <div id={`revisao-${item.id}`} tabIndex={-1} className={confirmed ? "revalidar" : "warn revalidar"}>
+      {!confirmed && <p>{T.graph.revalidateWarn}</p>}
       <ReviewHandoff project={project} item={item} nature={nature} showReasons={false} />
-      <a href={href(project, "pending", undefined, { rev: item.id })}>{T.graph.openInQueue}</a>
+      {!confirmed && <a href={href(project, "pending", undefined, { rev: item.id })}>{T.graph.openInQueue}</a>}
     </div>
   );
 }

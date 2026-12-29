@@ -57,6 +57,8 @@ jobs:
         working-directory: .
       - run: node apps/web/tests/governanca.mjs
         working-directory: .
+      - run: node apps/web/tests/experiencia.mjs
+        working-directory: .
       - run: node apps/web/tests/engineering-reviews.mjs
         working-directory: .
       - run: node apps/web/tests/fontes.mjs

@@ -1,4 +1,5 @@
 // Matemática dos gráficos: escalas, faixas do histograma e formatação. Funções puras, testadas em charts-math.test.ts.
+import { browserLocale } from "../i18n/locale";
 
 export interface Scale {
   min: number;
@@ -47,7 +48,7 @@ export function histogram(values: number[], bins?: number): Bin[] {
 }
 
 export function formatNumber(v: number, max = 2): string {
-  return v.toLocaleString("pt-BR", { maximumFractionDigits: max });
+  return v.toLocaleString(browserLocale(), { maximumFractionDigits: max });
 }
 
 /** Cor da série `i`: variáveis CSS `--serie-1…6`, que mudam com o tema. */

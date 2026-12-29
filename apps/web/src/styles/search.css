@@ -45,18 +45,13 @@
 }
 .pb-centro {
   display: grid;
-  grid-template-columns: minmax(0, 720px) minmax(0, 340px);
-  column-gap: 24px;
+  grid-template-columns: minmax(0, 820px);
   row-gap: 14px;
   align-content: start;
   min-width: 0;
 }
 .pb-centro > * {
   grid-column: 1;
-}
-.pb-centro > .pb-destaque {
-  grid-column: 2;
-  grid-row: 1 / span 6;
 }
 .pb-centro[aria-busy="true"] .pb-lista {
   opacity: 0.6;
@@ -117,7 +112,7 @@
   border-radius: 999px;
   background: var(--azul);
   color: var(--texto-inverso);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* aviso de resultado parcial ou vazio */
@@ -175,7 +170,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--texto-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 .pb-res-titulo {
   margin: 2px 0;
@@ -274,7 +269,7 @@
 .pb-dest-sec h3 {
   margin: 0 0 4px;
   color: var(--texto-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -309,7 +304,7 @@
 .pb-rel {
   flex: none;
   color: var(--texto-3);
-  font-family: var(--fonte-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
 .pb-dest-acoes {
@@ -397,3 +392,37 @@
 .pb-trabalho-contagens dd { margin: 0; font-size: 18px; font-weight: 600; }
 .pb-trabalho-grupo ul { margin: 4px 0 8px; padding-left: 18px; }
 .pb-trabalho-grupo li { overflow-wrap: anywhere; }
+
+/* origem do trecho, ordem do destaque e caminhos quando nada foi encontrado */
+.pb-origem {
+  color: var(--texto-2);
+  font-weight: 600;
+}
+.pb-dest-ordem {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto-2);
+}
+.pb-recuperar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pb-recuperar p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.pb-recuperar .botao {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* o aviso com caminhos lê de cima para baixo: a frase, depois as saídas */
+.aviso:has(> .pb-recuperar) {
+  flex-direction: column;
+}
+.aviso:has(> .pb-recuperar) > * {
+  max-width: 100%;
+  margin: 0;
+}

@@ -1,3 +1,5 @@
+import { AgentRequests } from "../../components/AgentRequests";
+import { CanvasSupport, CanvasVersion } from "../../components/CanvasState";
 import { graphOfCanvas } from "../../canvas/return";
 // Leitor de canvas (app.js do viewer): documento contínuo com índice e Foco, destaques semânticos, notas de estado,
 // diferenças entre revisões, roteiro, documentação deep, exportação e atualização ao vivo. Somente leitura.
@@ -18,13 +20,12 @@ import { Icon } from "../../components/Icon";
 import { ContextPanel } from "../../components/ContextPanel";
 import { lookupNode, NodeRef, nodeStatus } from "../../components/NodeRef";
 import { SuspicionReasons, suspicionOf } from "../../components/common";
-import { Async, Notice, CopyButton, announce } from "../../components/ui";
+import { MoreMenu, Async, Notice, CopyButton, announce, Stamp } from "../../components/ui";
 import { invalidate, useQuery } from "../../data";
-import { ROLE_LABEL, T } from "../../i18n";
+import { ROLE_LABEL, T, utc, when } from "../../i18n";
 import { useMobile } from "../../layers";
 import { href, navigate, nodeHref, useUrlParam } from "../../router";
 import { useTheme } from "../../theme";
-import { stamp } from "../../canvas/reading";
 import { DeepPanel, SectionEvidence } from "./Deep";
 import { DiffPanel } from "./Diff";
 import { useCanvasEnv, useTerms } from "./env";
@@ -232,15 +233,15 @@ function Reader({
     suspects.length > 0 ? (
       <details className="apoio-suspeito" id="apoio-suspeito">
         <summary>
-          <span className="selo suspeito">{D.suspect}</span>
-          <span className="meta"> {suspects.length === 1 ? D.suspectOne : D.suspectMany(suspects.length)}</span>
+          <CanvasSupport count={suspects.length} />
+          <span className="meta"> {D.seeSupport}</span>
         </summary>
+        <p>{T.canvas.supportDecision(suspects.length)}</p>
         <ul>
           {suspects.map((n) => (
             <SuspectNode key={n} ctx={ctx} id={n} />
           ))}
         </ul>
-        <p className="meta">{D.suspectHint}</p>
       </details>
     ) : null;
 
@@ -281,12 +282,13 @@ function Reader({
             </button>
           </div>
         )}
-        <DocHeader project={project} doc={doc} mobile={mobile} suspects={suspects.length} extras={{ suspect, nodes: nodesRow, legend }}>
+        <DocHeader project={project} doc={doc} stored={revision > 0} mobile={mobile} suspects={suspects.length} extras={{ suspect, nodes: nodesRow, legend }}>
           <div className="doc-acoes" role="toolbar" aria-label={D.toolbar}>
             {!revision && <CanvasAI project={project} doc={doc} section={reading.hasSections ? reading.section : undefined} />}
             <a className="acao botao" href={graphOfCanvas(project, id, reading.hasSections ? reading.section : undefined)}>
               <Icon name="rede" /> {T.nav.graph}
             </a>
+            <MoreMenu>
             <ExportMenu onChoose={choose} label={X.button} className="acao" />
             {/* link permanente (CAN-01): a revisão aberta e a seção vigente, para quem recebe não cair noutra versão */}
             <CopyButton
@@ -295,8 +297,10 @@ function Reader({
               load={async () => `${location.origin}${location.pathname}${href(project, "canvas", id, { rev: String(doc.revisao ?? 1), secao: reading.section || undefined })}`}
             />
             <ComparePicker project={project} id={id} />
+            </MoreMenu>
           </div>
         </DocHeader>
+        {id && !revision && <AgentRequests project={project} canvas={id} />}
         {doc.estado === "desatualizado" && <Outdated doc={doc} />}
         {diff && (
           <>
@@ -369,6 +373,7 @@ function Reader({
 function DocHeader({
   project,
   doc,
+  stored,
   mobile,
   suspects,
   extras,
@@ -376,6 +381,8 @@ function DocHeader({
 }: {
   project: string;
   doc: CanvasDoc;
+  /** a revisão aberta é uma guardada, não a atual */
+  stored: boolean;
   mobile: boolean;
   suspects: number;
   extras: { suspect: React.ReactNode; nodes: React.ReactNode; legend: React.ReactNode };
@@ -406,9 +413,9 @@ function DocHeader({
         </p>
       )}
       <div className="meta">
-        <span className={`selo ${doc.estado || "atual"}`}>{D.state[doc.estado || "atual"] ?? doc.estado}</span>
+        <CanvasVersion state={doc.estado} stored={stored} />
         <span id="revisao-atual">{D.revision(doc.revisao ?? 1)}</span>
-        <span>{D.updated(stamp(doc.atualizadoEm), doc.atualizadoPor ?? "")}</span>
+        <span title={utc(doc.atualizadoEm)}>{D.updated(when(doc.atualizadoEm), doc.atualizadoPor ?? "")}</span>
         {tags.map((t) => (
           <a key={t} className="selo" href={href(project, "canvas", undefined, { tag: t })} title={D.tagFilter(t)}>
             #{t}
@@ -432,8 +439,7 @@ function DocHeader({
           <details className="sobre-compacto">
             <summary>
               <span>{D.about}</span>
-              {nodeCount > 0 && <span className="sobre-qtd">{D.aboutNodes(nodeCount)}</span>}
-              {suspects > 0 && <span className="selo suspeito">{D.aboutSuspect(suspects)}</span>}
+              {suspects > 0 ? <CanvasSupport count={suspects} /> : nodeCount > 0 && <span className="sobre-qtd">{D.aboutNodes(nodeCount)}</span>}
             </summary>
             <div className="sobre-corpo">
               {extras.suspect}
@@ -441,12 +447,16 @@ function DocHeader({
               {extras.legend}
             </div>
             <dl>
-              <dt>{D.dlState}</dt>
-              <dd>{D.state[doc.estado || "atual"] ?? doc.estado}</dd>
+              <dt>{T.canvas.versionAxis}</dt>
+              <dd>
+                <CanvasVersion state={doc.estado} stored={stored} />
+              </dd>
+              <dt>{T.canvas.supportAxis}</dt>
+              <dd>{suspects ? T.canvas.support(suspects) : T.canvas.supportOk}</dd>
               <dt>{D.dlRevision}</dt>
               <dd>r{doc.revisao ?? 1}</dd>
               <dt>{D.dlUpdated}</dt>
-              <dd>{D.updated(stamp(doc.atualizadoEm), doc.atualizadoPor ?? "")}</dd>
+              <dd title={utc(doc.atualizadoEm)}>{D.updated(when(doc.atualizadoEm), doc.atualizadoPor ?? "")}</dd>
               {tags.length > 0 && (
                 <>
                   <dt>{D.dlTags}</dt>
@@ -520,7 +530,7 @@ function ComparePicker({ project, id }: { project: string; id: string }) {
       <select aria-label={D.compareWith} value={pick} onChange={(e) => setOther(e.target.value)}>
         {others.map((x) => (
           <option key={x.id} value={x.id}>
-            {x.id}
+            {x.titulo || x.id}
           </option>
         ))}
       </select>
@@ -577,7 +587,7 @@ function About({ project, doc, diff }: { project: string; doc: CanvasDoc; diff: 
                     <>r{h.revisao}</>
                   )}
                 </td>
-                <td>{stamp(h.em)}</td>
+                <td><Stamp iso={h.em} /></td>
                 <td>{h.por}</td>
                 <td>{h.nota ?? ""}</td>
               </tr>

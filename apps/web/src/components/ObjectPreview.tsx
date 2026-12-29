@@ -20,7 +20,7 @@ import { CodeText } from "./CodeText";
 import { ContextPanel } from "./ContextPanel";
 import { Icon, typeIcon } from "./Icon";
 import { RecordedBadge, ValidityBadge, validityState } from "./Confidence";
-import { ReviewHandoff } from "./ReviewHandoff";
+import { ReviewHandoff, justReviewed } from "./ReviewHandoff";
 import { SourceList } from "./SourceList";
 
 const P = T.preview;
@@ -218,6 +218,7 @@ function PreviewCard({
   }
   const n = node.data;
   const status = effectiveStatus(n, Date.now());
+  const confirmed = justReviewed(project, n);
   return (
     <article className="po-cartao" data-objeto={id} aria-label={P.label(n.title)}>
       {header(n.title, n.type, status)}
@@ -276,8 +277,8 @@ function PreviewCard({
       </section>
       <EvidenceList project={project} id={n.id} />
       {/* grafo-conhecimento/confianca#alerta-localizado: suspeito ou vencido abre o motivo, a fonte e as decisões aqui */}
-      {(status === "suspect" || status === "expired") && (
-        <div className="po-alerta">
+      {(confirmed || status === "suspect" || status === "expired") && (
+        <div className={confirmed ? undefined : "po-alerta"}>
           <ReviewHandoff project={project} item={n} nature="node" />
         </div>
       )}

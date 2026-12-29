@@ -45,7 +45,7 @@ try {
     deltas: [{ id: "d1", capacidade: "teste/pedidos", operacao: "adicionar", requisito: "req", nome: "Req", conteudo: { enunciado: "O sistema DEVE contar.", cenarios: [{ id: "c1", nome: "C", passos: ["WHEN ocorre", "THEN conta"] }] } }],
     tarefas: [{ id: "t1", titulo: "Tarefa", obrigatoria: true, depende: [], cenarios: ["teste/pedidos#req#c1"], escopo: ["x"], criterios: ["y"] }],
   });
-  server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_EDITOR: "vscode" }, stdio: "ignore" });
+  server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_EDITOR: "vscode" }, stdio: "ignore" });
   for (let n = 0; n < 100 && !(await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)); n++) await sleep(100);
 
   browser = await chromium.launch();

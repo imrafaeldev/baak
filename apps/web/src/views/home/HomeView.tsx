@@ -1,15 +1,18 @@
+import { AgentRequests } from "../../components/AgentRequests";
+import { objectKind, useObjectTitle } from "../../components/objectTitle";
+import { FirstSteps } from "../../components/FirstSteps";
 import { lastCanvas, graphOfCanvas } from "../../canvas/return";
 import { browserLocale } from "../../i18n/locale";
 // Tela Início (inicio.html do viewer): retomada do trabalho pela Change em destaque (`GET /changes` e, só para ela,
 // `GET /changes/{id}/next`) e atividade recente do projeto (`GET /api/projects/{p}/home`). As duas carregam e falham
 // de forma independente; o Início só orienta, nunca executa transições.
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, type ChangeIndexEntry, type ChangeReview, type ChangeReviewItem, type HomeData, type Project } from "../../api";
 import { Icon, typeIcon, type IconName } from "../../components/Icon";
 import { Async, Notice, ScreenHeader } from "../../components/ui";
 import { useApi, useQuery } from "../../data";
-import { clock, fmt, localDay, localZone, natureLabel, T, when } from "../../i18n";
-import { adminHref, href, lastTrail, legacyHref, useActiveWork } from "../../router";
+import { clock, fmt, localDay, localZone, natureLabel, T, typeLabel, when, utc } from "../../i18n";
+import { href, lastObject, lastTrail, objectHref, legacyHref, useActiveWork } from "../../router";
 import { DaysChart } from "./DaysChart";
 import { useConnection } from "../../offline";
 import { dayName, groupByDay, guidance, lastChange, percent, pickResume, variation, verbs, type Recent } from "./model";
@@ -31,27 +34,67 @@ export function HomeView({ project }: { project: string }) {
   }, [missing, project]);
   const data = home.data;
   const items = data ? data.totals.nodes + data.totals.edges + data.totals.canvases : 0;
+  // projeto que já tem Changes, mas nenhum nó: retomar continua no topo e os primeiros passos vêm depois
+  const unwritten = !!data && items === 0;
+  const blank = unwritten && data.byDay.every((d) => !d.events);
   return (
     <div className="pagina inicio">
       <ScreenHeader title={H.title} sub={data ? T.projects.totals(data.totals.nodes, data.totals.edges, data.totals.canvases) : project} />
-      {resume && <ResumeCanvas project={project} point={resume} />}
+      {!blank && <ResumeObject project={project} canvas={resume} />}
+      {/* sem conhecimento ainda: os primeiros passos vêm antes de saúde, atalhos de leitura e métricas */}
+      {blank && <FirstSteps />}
       {/* primeira dobra: o que retomar, ao lado do estado do conhecimento e dos atalhos */}
       <div className="in-topo">
         <ResumeWork key={project} project={project} />
-        <div className="in-lado">
-          {!summaries.error && <Health project={project} summary={summary} />}
-          <Start project={project} summary={summary} empty={items === 0} />
-        </div>
+        {/* sem saber ainda se há conhecimento, nada: trocar os atalhos pelos primeiros passos piscaria */}
+        {!blank && (data || summary?.nodes || home.error) && (
+          <div className="in-lado">
+            {!summaries.error && <Health project={project} summary={summary} />}
+            <Start project={project} summary={summary} empty={items === 0} />
+          </div>
+        )}
       </div>
+      {unwritten && !blank && <FirstSteps />}
+      <AgentRequests project={project} />
       <ReviewAfterChanges project={project} />
-      <Async of={home} loading={H.loading}>
+      <Async of={home} loading={H.loading} part={H.partNumbers}>
         {(d) => <Dashboard project={project} data={d} />}
       </Async>
     </div>
   );
 }
 
-function ResumeCanvas({ project, point }: {project: string; point: NonNullable<ReturnType<typeof lastCanvas>>}) {
+/** Uma linha antes das métricas: o último objeto aberto e, se houver, o Trabalho ativo. */
+function ResumeObject({ project, canvas }: { project: string; canvas: ReturnType<typeof lastCanvas> }) {
+  const [object] = useState(() => lastObject(project));
+  const work = useActiveWork(project)?.id;
+  const { title, known } = useObjectTitle(project, object);
+  if (canvas && (!object || object.view === "canvas")) return <ResumeCanvas project={project} point={canvas} work={work} />;
+  if (!object || !known) return null;
+  return (
+    <section className="retomar-canvas" data-objeto={object.id}>
+      <div>
+        <span className="muted">
+          {H.resumeObject} · {objectKind(object.view)}
+        </span>
+        <h2>{title}</h2>
+        <WorkLine project={project} work={object.view === "tasks" && object.id === work ? undefined : work} />
+      </div>
+      <a className="botao primario" href={objectHref(project, object)}>
+        {H.resumeObjectOpen}
+      </a>
+    </section>
+  );
+}
+
+const WorkLine = ({ project, work }: { project: string; work?: string }) =>
+  work ? (
+    <a className="retomar-trabalho" href={href(project, "tasks", work)}>
+      {H.resumeInWork(work)}
+    </a>
+  ) : null;
+
+function ResumeCanvas({ project, point, work }: {project: string; point: NonNullable<ReturnType<typeof lastCanvas>>; work?: string}) {
   const doc = useApi("canvasIndex", project).data?.find(c=>c.id === point.id);
   if (!doc) return null;
   return (
@@ -59,6 +102,7 @@ function ResumeCanvas({ project, point }: {project: string; point: NonNullable<R
       <div>
         <span className="muted">{browserLocale()==="en-US" ? "Resume investigation" : "Retomar investigação"}</span>
         <h2>{doc.titulo}</h2>
+        <WorkLine project={project} work={work} />
       </div>
       <a className="botao" href={graphOfCanvas(project, doc.id, point.section)}><Icon name="rede" />{T.nav.graph}</a>
       <a className="botao primario" href={href(project, "canvas", doc.id, { secao: point.section })}>{T.nav.canvas}</a>
@@ -70,15 +114,7 @@ function Dashboard({ project, data }: { project: string; data: HomeData }) {
   const today = data.generatedAt.slice(0, 10);
   const total = data.byDay.reduce((t, x) => t + x.events, 0);
   const items = data.totals.nodes + data.totals.edges + data.totals.canvases;
-  if (total === 0 && items === 0) {
-    return (
-      <div className="in-conteudo">
-        <Notice live>
-          {H.emptyProject} <a href={adminHref}>{H.emptyProjectHow}</a>
-        </Notice>
-      </div>
-    );
-  }
+  if (total === 0 && items === 0) return null;
   return (
     <div className="in-conteudo">
       {total === 0 && <Notice live>{H.quietProject(data.totals.nodes)}</Notice>}
@@ -352,6 +388,7 @@ function recentIcon(it: Recent): IconName {
 
 /** As últimas mudanças em nós, canvases e Changes. As relações só entram na contagem, a menos que não haja outra coisa. */
 function Recents({ project, items, today }: { project: string; items: Recent[]; today: string }) {
+  const changes = useApi("changes", project).data;
   if (items.length === 0) return <p className="in-vazio">{H.noRecent}</p>;
   const main = items.filter((it) => it.nature !== "edge");
   const shown = (main.length ? main : items).slice(0, RECENT_SHOWN);
@@ -363,22 +400,25 @@ function Recents({ project, items, today }: { project: string; items: Recent[]; 
           <h3>{dayName(day, today)}</h3>
           <ul>
             {list.map((it) => {
-              const nature = natureLabel(it.nature) + (it.type && it.nature !== "canvas" ? ` · ${it.type}` : "");
+              const nature = natureLabel(it.nature) + (it.type && it.nature !== "canvas" ? ` · ${typeLabel(it.type)}` : "");
               const meta = [verbs(it.operations), nature, it.by].filter(Boolean).join(" · ");
+              // o servidor não resolve Change: título e link saem do índice que o cartão de retomada já leu
+              const change = it.nature === "change" ? changes?.find((c) => c.id === it.id) : undefined;
+              const link = change ? href(project, "changes", it.id) : it.link && !it.removed ? legacyHref(project, it.link) : "";
               return (
                 <li key={`${it.nature}-${it.id}`} className={`in-item in-${it.nature}`}>
                   <span className="in-ico" aria-hidden="true">
                     <Icon name={recentIcon(it)} />
                   </span>
                   <div className="in-item-txt">
-                    {it.link && !it.removed ? (
-                      <a href={legacyHref(project, it.link)}>{it.title}</a>
+                    {link ? (
+                      <a href={link}>{change?.title ?? it.title}</a>
                     ) : (
                       <span className="in-removido">{`${it.title} (${H.removed})`}</span>
                     )}
                     <small>{meta}</small>
                   </div>
-                  <time dateTime={it.last} title={`${when(it.last)} (${localZone})`}>
+                  <time dateTime={it.last} title={`${when(it.last)} · ${utc(it.last)}`}>
                     {clock(it.last)}
                   </time>
                 </li>
@@ -425,7 +465,7 @@ function ResumeCard({ project, work, workChanges }: { project: string; work?: st
       <div className="in-retomar-falha" role="status">
         <p>{H.resumeLoadFailed}</p>
         <button type="button" onClick={() => void list.reload()}>
-          {T.ui.retry}
+          {T.ui.reloadPart(H.partChanges)}
         </button>
       </div>
     );
@@ -514,7 +554,7 @@ function Situation({ project, entry, reloadList }: { project: string; entry: Cha
   const open = href(project, "changes", entry.id);
   const retry = (
     <button type="button" onClick={() => void next.reload()}>
-      {T.ui.retry}
+      {T.ui.reloadPart(H.partSituation)}
     </button>
   );
   let body: ReactNode;
@@ -565,7 +605,7 @@ function Situation({ project, entry, reloadList }: { project: string; entry: Cha
         <>
           <p>{H.resumeDiverged}</p>
           <button type="button" onClick={() => void Promise.all([reloadList(), next.reload()])}>
-            {T.ui.retry}
+            {T.ui.reloadPart(H.partSituation)}
           </button>
         </>
       );

@@ -19,11 +19,10 @@ const env = {
   XDG_DATA_HOME: join(temp, "xdg-data"),
   BAAK_CONFIG_DIR: join(temp, "config"),
   BAAK_READ_CACHE_PATH: "",
-  BAAK_AUTH_USER: "",
-  BAAK_AUTH_PASSWORD: "",
+  BAAK_AUTH_MODE: "off",
 };
 for (const key of Object.keys(env)) {
-  if (key.startsWith("BAAK_") && !["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_USER", "BAAK_AUTH_PASSWORD"].includes(key)) delete env[key];
+  if (key.startsWith("BAAK_") && !["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_MODE"].includes(key)) delete env[key];
 }
 mkdirSync(env.HOME, { recursive: true });
 const db = ["--database-url", "sqlite:" + join(temp, "test.db")];
@@ -64,14 +63,15 @@ try {
   // um projeto: a lista atualiza sem recarregar a página
   execFileSync(baak, ["project", "create", "ent-vazio", ...db], { env, stdio: "ignore" });
   await page.getByRole("button", { name: "Atualizar a lista" }).click();
-  await page.getByRole("link", { name: "Abrir o projeto ent-vazio" }).waitFor();
+  await page.getByRole("link", { name: /^ent-vazio/ }).waitFor();
   assert.equal(await page.getByText("Nenhum projeto nesta instalação ainda").count(), 0);
 
   // IA-01: projeto vazio explica como adicionar e leva à administração
   await page.goto(`${origin}/#/p/ent-vazio/home`);
-  await page.getByRole("heading", { name: "Por onde começar" }).waitFor();
-  await page.getByText("ainda não tem conhecimento registrado").waitFor();
-  assert.match(await page.getByRole("link", { name: "Para ligar um agente, veja Administração local." }).getAttribute("href"), /#\/admin$/);
+  const steps = page.getByRole("region", { name: "Comece a registrar o conhecimento" });
+  await steps.getByRole("button", { name: "Criar o primeiro nó" }).waitFor();
+  await steps.getByText("baak install --dry-run", { exact: true }).waitFor();
+  assert.match(await steps.getByRole("link", { name: "Abrir a administração local" }).getAttribute("href"), /#\/admin$/);
   await page.goto(`${origin}/#/p/ent-vazio/search`);
   await page.getByRole("status").filter({ hasText: "Ainda não há itens para buscar neste projeto." }).waitFor();
 
@@ -87,7 +87,7 @@ try {
   await englishPage.goto(`${origin}/#/`);
   assert.equal(await englishPage.locator("html").getAttribute("lang"), "en-US");
   await englishPage.getByRole("heading", { name: "Projects", exact: true }).waitFor();
-  await englishPage.getByRole("link", { name: "Open project ent-cheio" }).waitFor();
+  await englishPage.getByRole("link", { name: /^ent-cheio/ }).waitFor();
   await englishPage.goto(`${origin}/#/p/ent-cheio/home`);
   await englishPage.getByRole("heading", { name: "Getting started" }).waitFor();
   await englishPage.getByRole("link", { name: /Search the project/ }).waitFor();
@@ -183,7 +183,7 @@ try {
   const heavy = /\/assets\/(?:GraphView|canvas)-[^/]+\.js$/;
   const firstScreen = () => {
     new MutationObserver(() => {
-      if (!window.__cartao && document.querySelector('a[aria-label^="Abrir o projeto"], .in-atalhos a')) window.__cartao = performance.now();
+      if (!window.__cartao && document.querySelector('.projeto-cartao, .in-atalhos a')) window.__cartao = performance.now();
     }).observe(document, { childList: true, subtree: true });
   };
   {
@@ -191,7 +191,7 @@ try {
     await fresh.addInitScript(firstScreen);
     const entry = await fresh.newPage();
     await entry.goto(`${origin}/#/`);
-    await entry.getByRole("link", { name: "Abrir o projeto ent-cheio" }).waitFor();
+    await entry.getByRole("link", { name: /^ent-cheio/ }).waitFor();
     await entry.waitForFunction((re) => performance.getEntriesByType("resource").filter((e) => new RegExp(re).test(e.name)).length === 2,
       heavy.source, { timeout: 10000 });
     const timing = await entry.evaluate((re) => ({

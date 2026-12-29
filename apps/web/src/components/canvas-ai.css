@@ -104,7 +104,8 @@
   margin-inline-start: 0;
 }
 .baak-ai .baak-ai-scope {
-  font: 0.88rem/1.5 var(--fonte-mono);
+  font-size: 0.88rem;
+  line-height: 1.5;
 }
 @media print {
   .canvas-ai-open {
@@ -112,6 +113,10 @@
   }
 }
 
+.baak-investigate > select {
+  max-width: 100%;
+  min-width: 0;
+}
 .baak-investigate,
 .baak-intent {
   display: flex;
@@ -200,4 +205,18 @@
   color: var(--texto);
   border-inline-start: 3px solid var(--st-vencido);
   padding-inline-start: 10px;
+}
+.baak-ai .baak-ai-scope p {
+  margin: 0 0 6px;
+}
+.baak-ai .baak-ai-scope details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.baak-ai-scope blockquote {
+  margin: 0 0 8px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--borda-forte);
+  color: var(--texto);
 }

@@ -98,7 +98,7 @@ try {
   runJson(["query", "save", "zzzinexistente", "--title", "Nada aqui", "--id", "nada", "--nature", "node"]);
 
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {

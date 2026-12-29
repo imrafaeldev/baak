@@ -185,6 +185,23 @@ are gathered at the top and fragments repeated across scenarios show once.
 stays in the tooltip. The skill guide `escrita.md` tells agents how to write for
 this.
 
+## Record and review on screen
+
+- **First record.** In an empty project, Home offers to create a node, connect an
+  agent or see an example. A node asks for title, summary and source. The
+  identifier comes from the title and can be changed before saving.
+- **Knowledge review.** The queue is under **Activity**. Open an item, check the
+  source and record the decision, with a note if you like. The write carries the version the
+  screen showed: if another person or an agent changed the item meanwhile, the
+  server refuses it and the screen shows the new version to compare. This write
+  needs a connection. The terminal path is still available.
+- **State of a canvas.** Search, Library and the reader show two separate facts:
+  the version of the text and how many supporting nodes need checking.
+- **Requests to the agent.** A copied request carries a code, such as
+  `pedido-1a2b3c4d`. The agent repeats it in the note of the canvas revision, and
+  Home shows the request as done once it finds the code. Tracking stays in this
+  browser and does not keep the text of the request.
+
 ## Read cache and offline use
 
 To use the editor, open a project in the PWA and select **Edit → Download to
@@ -193,8 +210,9 @@ first download needs a connection. Install or open the PWA over HTTPS or
 localhost so the service worker can run. Come back on the same origin.
 
 - Use **New edit** or open the inspector of a node or edge. The form keeps the
-  draft on the device and allows undo and redo during the session. Structured
-  fields, such as sources, blocks and contracts, use JSON.
+  draft on the device and allows undo and redo during the session. A node has
+  its own fields for tags, aliases and sources. Blocks and contracts use JSON,
+  which is also available as an advanced mode.
 - **Save locally** writes the operation to IndexedDB. The list shows pending
   items, conflicts and errors that need fixing. **Export pending edits** saves a
   JSON file with the draft and the queue. The file can contain private data.

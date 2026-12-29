@@ -1,18 +1,20 @@
+import { useCanvasMap } from "../../components/CanvasState";
 import { Investigate } from "../../components/Investigate";
 // Página do Trabalho (tarefa.html?t=<id>): estado, período, autores, contagens e sínteses; Changes vinculadas;
 // decisões, regras e fluxos, conhecimento; canvases, specs e pendentes; relações entre os nós; índice de seções que acompanha a rolagem
 // (`secao=` na URL); cópia do Markdown da tarefa.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type TaskItem, type TaskReport } from "../../api";
+import { api, type CanvasIndexEntry, type TaskItem, type TaskReport } from "../../api";
 import { Icon } from "../../components/Icon";
 import { Async, CopyButton } from "../../components/ui";
 import { useApi } from "../../data";
 import { requestEdit, taskId } from "../../edit";
-import { dayMonth, relationLabel, T } from "../../i18n";
+import { dayMonth, relationLabel, T, when } from "../../i18n";
 import { activateWork, href, navigate, nodeHref, setParams, useUrlParam } from "../../router";
 import { reducedMotion } from "../../canvas/storage";
 import { CanvasCard, ChangeCard, Counters, NodeCard, SpecCard, StateBadge } from "./Parts";
 import {
+  foundCanvases,
   highlightOf,
   markdownBase,
   nodeNames,
@@ -21,7 +23,6 @@ import {
   type Section,
   sectionDomId,
   sectionsOf,
-  stamp,
   taskGraphHref,
 } from "./model";
 import "../../styles/tasks.css";
@@ -45,7 +46,9 @@ export function TaskView({ project, id }: { project: string; id: string }) {
 }
 
 function Page({ project, report: r }: { project: string; report: TaskReport }) {
-  const sections = useMemo(() => sectionsOf(r), [r]);
+  const index = useCanvasMap(project);
+  const found = useMemo(() => foundCanvases(r, [...index.values()], project), [r, index, project]);
+  const sections = useMemo(() => sectionsOf(r, found.length), [r, found]);
   const [current, goTo] = useSections(sections);
   // abrir um Trabalho o torna o Trabalho ativo do projeto (barra em todas as telas)
   useEffect(() => activateWork(project, r.task), [project, r.task]);
@@ -87,7 +90,7 @@ function Page({ project, report: r }: { project: string; report: TaskReport }) {
       </nav>
       <div className="pt-secoes">
         {sections.map((s) => (
-          <SectionBlock key={s.id} project={project} report={r} section={s} />
+          <SectionBlock key={s.id} project={project} report={r} section={s} found={found} />
         ))}
       </div>
     </>
@@ -106,10 +109,10 @@ function Hero({ project, report: r }: { project: string; report: TaskReport }) {
         <span className="pt-hero-rotulo">{K.label}</span>
         <StateBadge state={state} />
       </div>
-      <h1 className="pt-titulo">{r.task}</h1>
-      {lede && <p className="pt-lede">{lede}</p>}
+      <h1 className="pt-titulo">{lede || r.task}</h1>
+      {lede && <p className="pt-codigo">{r.task}</p>}
       <div className="pt-metadados">
-        <span className="pt-meta" title={K.periodTitle(stamp(r.period.from), stamp(r.period.to))}>
+        <span className="pt-meta" title={K.periodTitle(when(r.period.from) || T.tasks.notRecorded, when(r.period.to) || T.tasks.notRecorded)}>
           <Icon name="relogio" />
           <span>{period}</span>
         </span>
@@ -120,6 +123,7 @@ function Hero({ project, report: r }: { project: string; report: TaskReport }) {
       </div>
       <Counters
         className="pt-contagens"
+        linked
         label={K.content}
         counts={{ ...r.counts, pending: r.counts.pending || r.pending.length, changes: r.counts.changes ?? r.changes.length }}
       />
@@ -143,7 +147,7 @@ function Hero({ project, report: r }: { project: string; report: TaskReport }) {
   );
 }
 
-function SectionBlock({ project, report: r, section }: { project: string; report: TaskReport; section: Section }) {
+function SectionBlock({ project, report: r, section, found }: { project: string; report: TaskReport; section: Section; found: CanvasIndexEntry[] }) {
   const wide = section.id === "edges";
   return (
     <section id={sectionDomId(section.id)} className={`pt-secao${wide ? " pt-largo" : ""}`} aria-labelledby={`${sectionDomId(section.id)}-t`}>
@@ -151,7 +155,7 @@ function SectionBlock({ project, report: r, section }: { project: string; report
         <span>{section.label}</span>
         <span className="pt-secao-n">{section.count}</span>
       </h2>
-      <SectionBody project={project} report={r} id={section.id} />
+      <SectionBody project={project} report={r} id={section.id} found={found} />
     </section>
   );
 }
@@ -169,7 +173,7 @@ function Limited<I>({ items, render, project, report }: { items: I[]; render: (i
   );
 }
 
-function SectionBody({ project, report: r, id }: { project: string; report: TaskReport; id: Section["id"] }) {
+function SectionBody({ project, report: r, id, found }: { project: string; report: TaskReport; id: Section["id"]; found: CanvasIndexEntry[] }) {
   const nodes = (items: TaskItem[]) => (
     <Limited items={items} project={project} report={r} render={(item) => <NodeCard key={`${item.project}:${item.id}`} project={project} item={item} />} />
   );
@@ -192,11 +196,7 @@ function SectionBody({ project, report: r, id }: { project: string; report: Task
         </ul>
       );
     case "canvases":
-      return r.canvases.length ? (
-        <Limited items={r.canvases} project={project} report={r} render={(item) => <CanvasCard key={`${item.project}:${item.id}`} project={project} item={item} />} />
-      ) : (
-        <p className="pt-vazio">{K.emptySection.canvases}</p>
-      );
+      return <Canvases project={project} report={r} found={found} />;
     case "specs":
       return r.specs.length ? (
         <Limited items={r.specs} project={project} report={r} render={(spec) => <SpecCard key={`${spec.project}:${spec.capability}`} project={project} spec={spec} />} />
@@ -206,6 +206,41 @@ function SectionBody({ project, report: r, id }: { project: string; report: Task
     case "edges":
       return <Edges project={project} report={r} />;
   }
+}
+
+/** Canvases do Trabalho em dois grupos: os vinculados a ele e os que só falam dos nós dele. Nenhum vínculo é criado aqui. */
+function Canvases({ project, report: r, found }: { project: string; report: TaskReport; found: CanvasIndexEntry[] }) {
+  const index = useCanvasMap(project);
+  return (
+    <>
+      <h3 className="pt-subtitulo">
+        {K.linkedCanvases} <span className="pt-secao-n">{r.canvases.length}</span>
+      </h3>
+      {r.canvases.length ? (
+        <Limited
+          items={r.canvases}
+          project={project}
+          report={r}
+          render={(item) => <CanvasCard key={`${item.project}:${item.id}`} project={project} item={item} entry={!item.project || item.project === project ? index.get(item.id) : undefined} />}
+        />
+      ) : (
+        <p className="pt-vazio">{K.emptySection.canvases}</p>
+      )}
+      {found.length > 0 && (
+        <>
+          <h3 className="pt-subtitulo">
+            {K.foundCanvases} <span className="pt-secao-n">{found.length}</span>
+          </h3>
+          <p className="pt-nota">{K.foundCanvasesHint(found.length)}</p>
+          <ul className="pt-nos">
+            {found.slice(0, SECTION_LIMIT).map((c) => (
+              <CanvasCard key={c.id} project={project} item={{ id: c.id, nature: "canvas", title: c.titulo, status: "active", revision: c.revisao, sources: [] }} entry={c} />
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
 }
 
 function Edges({ project, report: r }: { project: string; report: TaskReport }) {

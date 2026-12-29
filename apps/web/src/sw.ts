@@ -116,6 +116,7 @@ sw.addEventListener("fetch", (event) => {
   // Bootstrap and setup are session-specific and must never be served from cache.
   if (url.pathname.includes("/sync/") || url.pathname.endsWith("/offline")) return;
   if (url.origin === base.origin && (url.pathname === "/api/bootstrap" || url.pathname.startsWith("/api/setup") || url.pathname.startsWith("/api/auth/") || url.pathname === "/setup" || url.searchParams.has("setup-transition"))) return;
+  if (url.origin === base.origin && url.pathname.startsWith("/api/catalog")) return;
   if (request.cache === "no-store" && isData(url)) return;
   if (isData(url)) {
     event.respondWith(networkFirst(request));

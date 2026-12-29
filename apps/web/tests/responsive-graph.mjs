@@ -11,7 +11,7 @@ export async function checkGraph(browser, projectUrl, node, longTitle) {
     const inspector = page.locator(".grafo-inspector");
     const focus = page.getByRole("button", { name: "Modo foco" });
     const toggleSide = page.locator(".grafo-barra").getByRole("button", { name: /barra lateral/ });
-    const toggleInspector = page.locator(".grafo-barra").getByRole("button", { name: /inspector/ });
+    const toggleInspector = page.locator(".grafo-barra").getByRole("button", { name: /detalhes/ });
     const canvas = page.locator("#grafo-palco canvas").first();
     await inspector.getByText("Gateway", { exact: true }).first().waitFor();
     assert.equal(await sidebar.count(), 0);

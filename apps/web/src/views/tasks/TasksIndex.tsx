@@ -7,10 +7,10 @@ import { announce, Async, Empty, ScreenHeader } from "../../components/ui";
 import { WorkTabs } from "../../components/WorkTabs";
 import { useApi } from "../../data";
 import { requestEdit } from "../../edit";
-import { T } from "../../i18n";
+import { T, utc, when as exactly } from "../../i18n";
 import { href, useUrlParam } from "../../router";
 import { Counters, StateBadge } from "./Parts";
-import { activity, filterTasks, groupByBand, STATE_FILTERS, type StateFilter, stamp, stateCount, totalsOf } from "./model";
+import { activity, filterTasks, groupByBand, STATE_FILTERS, type StateFilter, stateCount, totalsOf } from "./model";
 import "../../styles/tasks.css";
 
 const K = T.tasks;
@@ -128,16 +128,15 @@ function Index({ project, items }: { project: string; items: TaskIndexEntry[] })
 
 function TaskCard({ project, task: t, now }: { project: string; task: TaskIndexEntry; now: number }) {
   const when = activity(t.period.to, now);
-  const label = K.cardLabel(t.task, K.state[t.state ?? ""] ?? K.noRecord, when, K.counts(t.counts));
   return (
-    <a className="pt-cartao" href={href(project, "tasks", t.task)} data-estado={t.state ?? "none"} aria-label={label}>
+    <a className="pt-cartao" href={href(project, "tasks", t.task)} data-estado={t.state ?? "none"}>
       <div className="pt-cartao-topo">
-        <span className="pt-cartao-id">{t.task}</span>
+        <span className="pt-cartao-titulo">{t.highlight || t.task}</span>
         <StateBadge state={t.state} />
       </div>
-      <p className={`pt-cartao-destaque${t.highlight ? "" : " pt-cartao-vazio"}`}>{t.highlight || K.noHighlight}</p>
+      <p className="pt-cartao-id">{t.highlight ? t.task : K.noHighlight}</p>
       <div className="pt-cartao-pe">
-        <time className="pt-cartao-quando" dateTime={t.period.to ?? undefined} title={t.period.to ? stamp(t.period.to) : undefined}>
+        <time className="pt-cartao-quando" dateTime={t.period.to ?? undefined} title={t.period.to ? `${exactly(t.period.to)} · ${utc(t.period.to)}` : undefined}>
           {when}
         </time>
         <Counters counts={{ nodes: t.counts.nodes, canvases: t.counts.canvases, specs: t.counts.specs, pending: t.counts.pending }} label={K.content} />

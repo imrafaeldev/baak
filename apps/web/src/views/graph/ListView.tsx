@@ -1,3 +1,4 @@
+import { FirstSteps } from "../../components/FirstSteps";
 import { BasketCheck } from "./Investigation";
 // Alternativa textual ao mapa (GRA-04): os mesmos nós e relações que o palco mostra (o recorte atual, com os itens
 // trazidos pela seleção, pelo modo ou pelo canvas), como listas de botões. Escolher um item seleciona o mesmo id do
@@ -48,6 +49,13 @@ export function GraphList() {
   };
   const select = (id: string) => actions.selectId(id, { keepMode: true });
 
+  if (!idx.graph.nodes.length) {
+    return (
+      <div ref={box} className="grafo-lista">
+        <FirstSteps />
+      </div>
+    );
+  }
   return (
     <div ref={box} className="grafo-lista" role="region" aria-labelledby="g-lista-titulo">
       <h2 id="g-lista-titulo" className="vh">{T.graph.listTitle}</h2>

@@ -17,12 +17,12 @@ fn allowed(path: &Path) -> bool {
 
 // A linked worktree shares the main repository's .git. Require both paths inside
 // the allowlist, including the gitdir (submodules have their own checkout identity).
-fn checkout(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
-    if !allowed(cwd) {
+fn checkout(cwd: &Path, automatic: bool) -> Option<(PathBuf, PathBuf)> {
+    if automatic && !allowed(cwd) {
         return None;
     }
     let root = cwd.ancestors().find(|p| p.join(".git").exists())?;
-    if !allowed(root) {
+    if automatic && !allowed(root) {
         return None;
     }
     let output = Command::new("git")
@@ -48,7 +48,7 @@ fn checkout(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
     let top = Path::new(lines.next()?).canonicalize().ok()?;
     let common = Path::new(lines.next()?).canonicalize().ok()?;
     let git = Path::new(lines.next()?).canonicalize().ok()?;
-    if lines.next().is_some() || top != root || !allowed(&common) || !allowed(&git) {
+    if lines.next().is_some() || top != root || (automatic && (!allowed(&common) || !allowed(&git))) {
         return None;
     }
     let main = if common == git {
@@ -56,7 +56,7 @@ fn checkout(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
     } else {
         let main = common.parent()?;
         if common.file_name()? != ".git"
-            || !allowed(main)
+            || (automatic && !allowed(main))
             || !git.starts_with(common.join("worktrees"))
         {
             return None;
@@ -72,10 +72,9 @@ fn checkout(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 pub(crate) fn local_root(root: PathBuf) -> PathBuf {
-    if std::env::var_os("BAAK_AUTO_ROOTS").is_some()
-        && let Ok(cwd) = std::env::current_dir()
+    if let Ok(cwd) = std::env::current_dir()
         && !cwd.starts_with(&root)
-        && let Some((top, main)) = checkout(&cwd)
+        && let Some((top, main)) = checkout(&cwd, false)
         && root.canonicalize().is_ok_and(|r| r == main)
     {
         return top;
@@ -91,8 +90,47 @@ impl Baak {
         self.discover_project(cwd).await
     }
 
+    /// Only registered roots are authoritative. Return equally specific matches for the caller to resolve.
+    pub async fn registered_checkout(&self, cwd: &Path) -> Result<(Vec<String>, String)> {
+        let cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_owned());
+        let checkout = checkout(&cwd, false);
+        let main = checkout.as_ref().map(|(_, main)| main.as_path());
+        let suggestion = text::slugify(main.unwrap_or(&cwd).file_name().unwrap_or_default().to_string_lossy().as_ref());
+        let mut roots: std::collections::BTreeMap<_, _> = self.projects().await?
+            .into_iter().filter_map(|p| Some((p.name, PathBuf::from(p.root?)))).collect();
+        // A linked project still owns its checkout while its database is offline.
+        let mut explicit = std::collections::BTreeSet::new();
+        if let Some(catalog) = self.store().catalog() {
+            for binding in catalog.bindings().await.map_err(crate::store_error)? {
+                let id = binding.id();
+                if let Some(root) = binding.root {
+                    explicit.insert(id.clone());
+                    roots.insert(id, PathBuf::from(root));
+                }
+            }
+        }
+        let mut ranked = Vec::new();
+        for (name, root) in roots {
+            let root = root.canonicalize().unwrap_or(root);
+            if cwd.starts_with(&root) || main.is_some_and(|p| p.starts_with(&root)) {
+                ranked.push(((root.components().count(), explicit.contains(&name)), name));
+            }
+        }
+        let best = ranked.iter().map(|(depth, _)| *depth).max();
+        Ok((ranked.into_iter().filter_map(|(depth, name)| (Some(depth) == best).then_some(name)).collect(), suggestion))
+    }
+
     /// Caller has resolved any explicit project override. The nearest registered root wins.
     pub async fn discover_project(&self, cwd: &Path) -> Result<String> {
+        if self.store().catalog().is_some() {
+            let (projects, suggestion) = self.registered_checkout(cwd).await?;
+            return match projects.as_slice() {
+                [name] => Ok(name.clone()),
+                [] => Err(BaakError::new("PROJECT_SELECTION_REQUIRED", "link the checkout or specify an existing project")
+                    .at("project").hint(format!("open Projects or pass --project; suggested name: {suggestion}"))),
+                _ => Err(BaakError::conflict("more than one project matches this checkout").at("project")),
+            };
+        }
         let cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_owned());
         let projects = self.projects().await?;
         let roots: Vec<_> = projects
@@ -115,7 +153,7 @@ impl Baak {
         {
             return Ok((*name).clone());
         }
-        let Some((_, main)) = checkout(&cwd) else {
+        let Some((_, main)) = checkout(&cwd, true) else {
             let name = cwd
                 .file_name()
                 .unwrap_or_default()

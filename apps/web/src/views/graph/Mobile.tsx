@@ -9,12 +9,32 @@ import { openSheet, useSheet } from "../../layers";
 import { useGraph } from "./context";
 
 export function MobilePreview() {
-  const { state, idx, actions, view } = useGraph();
+  const { state, idx, actions, view, canvases: canvasList } = useGraph();
   const sheet = useSheet();
   const card = useRef<HTMLDivElement>(null);
   const node = idx.nodes.get(state.sel);
   const group = view.groups.get(state.sel);
-  if ((!node && !group) || sheet.open) return null;
+  const reading = canvasList.find((c) => c.id === state.canvas);
+  if (sheet.open) return null;
+  // os nós de um canvas estão à vista no mapa: a volta ao documento fica à mão
+  if (!node && !group) {
+    if (!reading) return null;
+    return (
+      <div ref={card} className="previa-no" role="region" aria-label={T.graph.canvasSheet}>
+        <strong>{reading.titulo}</strong>
+        <div className="previa-acoes">
+          <button type="button" className="primario" onClick={() => openSheet("canvas", null, "full")}>
+            <Icon name="documento" />
+            <span>{T.graph.backToCanvas}</span>
+          </button>
+          <button type="button" onClick={() => actions.closeCanvas()}>
+            <Icon name="fechar" />
+            <span>{T.graph.closeCanvas}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
   const canvases = node ? (idx.canvasesOf.get(node.id) ?? []) : [];
   const drag = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;
@@ -72,26 +92,26 @@ export function MobilePreview() {
       <div className="previa-acoes">
         {node ? (
           <>
-            <button type="button" onClick={() => actions.focus(node.id)} aria-label={T.graph.actFocus}>
+            <button type="button" onClick={() => actions.focus(node.id)}>
               <Icon name="mira" />
               <span>{T.graph.actFocus}</span>
             </button>
-            <button type="button" onClick={() => actions.impact(node.id, "impactados")} aria-label={T.graph.actImpact}>
+            <button type="button" onClick={() => actions.impact(node.id, "impactados")}>
               <Icon name="pulso" />
               <span>{T.graph.actImpact}</span>
             </button>
-            <button type="button" onClick={() => actions.path(node.id)} aria-label={T.graph.actPath}>
+            <button type="button" onClick={() => actions.path(node.id)} title={T.graph.actPath}>
               <Icon name="rota" />
               <span>{T.graph.actPathShort}</span>
             </button>
-            {canvases.length > 0 && (
+            {(canvases.length > 0 || reading) && (
               <button
                 type="button"
-                onClick={() => (canvases.length === 1 ? actions.openCanvas(canvases[0].id) : openSheet("canvas", null, "full"))}
-                aria-label={T.graph.explainedIn(canvases.length)}
+                onClick={() => (reading ? openSheet("canvas", null, "full") : canvases.length === 1 ? actions.openCanvas(canvases[0].id) : openSheet("canvas", null, "full"))}
+                title={T.graph.explainedIn(canvases.length)}
               >
                 <Icon name="documento" />
-                <span>{T.graph.canvasSheet}</span>
+                <span>{reading ? T.graph.backToCanvas : T.graph.canvasSheet}</span>
               </button>
             )}
           </>

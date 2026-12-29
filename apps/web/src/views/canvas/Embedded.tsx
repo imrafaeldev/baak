@@ -1,13 +1,13 @@
 // Canvas encaixado: o documento sem a moldura do leitor (sem índice, Foco nem exportação), usado no painel do grafo
 // e na Change. Os blocos são os mesmos do leitor; os termos semânticos e o status vivo dos nós também valem aqui.
+import { CanvasSupport, CanvasVersion } from "../../components/CanvasState";
 import { useMemo } from "react";
 import type { CanvasDoc } from "../../api";
 import { SemanticsContext } from "../../canvas/context";
-import { stamp } from "../../canvas/reading";
 import { type Block, Blocks } from "../../components/CanvasBlocks";
 import { Hl } from "../../components/Highlight";
-import { NodeRef } from "../../components/NodeRef";
-import { T } from "../../i18n";
+import { NodeRef, nodeStatus } from "../../components/NodeRef";
+import { T, utc, when } from "../../i18n";
 import { useCanvasEnv, useTerms } from "./env";
 
 const D = T.reader.doc;
@@ -30,11 +30,12 @@ export function CanvasDocument({ project, canvas, idMap }: { project: string; ca
             </p>
           )}
           <div className="meta">
-            {doc.estado && <span className={`selo ${doc.estado}`}>{D.state[doc.estado] ?? doc.estado}</span>}
+            {doc.estado && <CanvasVersion state={doc.estado} />}
+            <CanvasSupport count={nodes.filter((n) => nodeStatus(ctx, n) === "suspect").length} />
             {doc.atualizadoEm && (
               <>
                 <span>{D.revision(doc.revisao ?? 1)}</span>
-                <span>{D.updated(stamp(doc.atualizadoEm), doc.atualizadoPor ?? doc.criadoPor ?? "")}</span>
+                <span title={utc(doc.atualizadoEm)}>{D.updated(when(doc.atualizadoEm), doc.atualizadoPor ?? doc.criadoPor ?? "")}</span>
               </>
             )}
             {(doc.tags ?? []).map((t) => (

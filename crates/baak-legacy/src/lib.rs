@@ -1145,6 +1145,27 @@ pub async fn import(
     Ok(report(t.warnings.clone()))
 }
 
+/// Imports a new project in one transaction, including its graph, journal and sessions.
+pub async fn import_new(
+    store: &dyn Store,
+    name: &str,
+    t: Translated,
+) -> Result<baak_core::Project> {
+    let mut changes = ChangeSet::between(&Default::default(), &t.graph);
+    changes.put_documents.extend(t.documents.iter().map(|(kind, id, content_type, body)| {
+        baak_core::DocumentWrite {
+            kind: kind.clone(), id: id.clone(), content_type: content_type.clone(), body: body.clone(),
+        }
+    }));
+    changes.put_documents.push(baak_core::DocumentWrite {
+        kind: META_KIND.into(), id: META_ID.into(), content_type: "application/json".into(),
+        body: meta_body("complete", &t),
+    });
+    Ok(store.create_imported_project(name, &baak_store::NewProjectImport {
+        schema: t.schema, root: t.root, changes, journal: t.journal, sessions: t.sessions,
+    }).await?)
+}
+
 fn base64_encode(bytes: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(bytes)

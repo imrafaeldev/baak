@@ -1,7 +1,7 @@
 // Modelo da tela de Changes e specs: ciclo de vida, filtros, indicadores e textos derivados. Sem React.
 import { type ChangeIndexEntry, type ChangeState, changeState, type SpecIndexEntry } from "../../api";
 import { normalizeText, normalizeWithMap } from "../../canvas/semantics";
-import { T } from "../../i18n";
+import { T, when as localTime } from "../../i18n";
 
 /** Os três estados do ciclo, na ordem; `cancelada` sai do trilho. Aprovação e verificação são registros, não estados. */
 export const CYCLE: ChangeState[] = ["proposta", "em-implementacao", "concluida"];
@@ -17,8 +17,8 @@ export const stateParam = (v: string): ChangeState | "" => {
 };
 export const presentationLabel = (p: string) => T.changes.presentations[p] ?? p;
 
-/** Instante exato como o viewer escreve: "2026-12-01 15:02 UTC". */
-export const when = (iso?: string | null) => (iso ? iso.replace("T", " ").replace(/:\d\dZ$/, " UTC") : "—");
+/** Instante exato na hora de quem lê; o mesmo em UTC fica na dica (`Time`). */
+export const when = (iso?: string | null) => localTime(iso) || "—";
 
 export const percent = (done: number, total: number) => (total ? Math.round((100 * done) / total) : 0);
 

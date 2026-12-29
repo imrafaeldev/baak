@@ -1,6 +1,6 @@
 //! `/api/...`: the JSON API consumed by the PWA and the desktop app.
 
-use axum::Router;
+use axum::{Extension, Router};
 use axum::extract::{Json as ExtractJson, Path, Query, State};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -10,15 +10,15 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{ApiResult, TimedJson as Json, period_bound};
+use crate::auth::ViewerActor;
 
 /// Every `/api` route; the state is the engine.
 pub fn router() -> Router<Baak> {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/locale", get(locale))
-        .route("/api/auth/session", get(auth_session))
-        .route("/api/auth/login", post(auth_login))
-        .route("/api/auth/logout", post(auth_logout))
+        .merge(crate::auth::router())
+        .merge(crate::catalog::router())
         .route("/api/projects", get(projects))
         .route("/api/projects/{p}", get(stats))
         .route("/api/projects/{p}/offline", get(offline))
@@ -42,6 +42,7 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/search", get(search))
         .route("/api/projects/{p}/pending", get(pending))
         .route("/api/projects/{p}/review-summary", get(review_summary))
+        .route("/api/projects/{p}/review", post(review))
         .route("/api/projects/{p}/change-reviews", get(pending_changes))
         .route("/api/projects/{p}/journal", get(journal))
         .route("/api/projects/{p}/journal/explore", get(super::journal_explore::explore))
@@ -58,50 +59,6 @@ async fn locale() -> axum::Json<Value> {
         baak_engine::harness::setup::SetupStore::new(baak_engine::harness::HarnessEnv::from_process());
     let language = setup.read().ok().flatten().and_then(|setup| setup.language);
     axum::Json(json!({ "language": language }))
-}
-
-#[derive(Deserialize)]
-struct Login {
-    user: String,
-    password: String,
-    #[serde(default)]
-    remember: bool,
-}
-
-async fn auth_session(request: axum::extract::Request) -> axum::response::Response {
-    let config = crate::auth::Config::from_env();
-    let authenticated = config
-        .as_ref()
-        .is_none_or(|config| config.valid_cookie(&request));
-    let account = config
-        .as_ref()
-        .filter(|_| authenticated)
-        .map(|c| c.user.as_str());
-    axum::Json(json!({ "authenticated": authenticated, "account": account })).into_response()
-}
-
-async fn auth_login(ExtractJson(login): ExtractJson<Login>) -> axum::response::Response {
-    let Some(config) = crate::auth::Config::from_env() else {
-        return (
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            axum::Json(json!({"error": {"code": "AUTH_NOT_CONFIGURED", "message": baak_core::locale::l("autenticação não configurada", "authentication not configured")}})),
-        ).into_response();
-    };
-    if config.valid_credentials(&login.user, &login.password) {
-        crate::auth::login(&config, login.remember)
-    } else {
-        (
-            axum::http::StatusCode::UNAUTHORIZED,
-            axum::Json(
-                json!({"error": {"code": "AUTH_INVALID", "message": "usuário ou senha inválidos"}}),
-            ),
-        )
-            .into_response()
-    }
-}
-
-async fn auth_logout() -> axum::response::Response {
-    crate::auth::logout()
 }
 
 #[derive(Deserialize)]
@@ -202,6 +159,63 @@ mod project_tests {
         assert_eq!(full[0]["canvases"], 0);
     }
 
+    /// Two people open the same item. The first decision is recorded; the second one, taken over what is no longer
+    /// there, answers a conflict with the current item and writes nothing. Reading again allows it.
+    #[tokio::test]
+    async fn review_needs_the_item_as_it_was_read() {
+        let store = baak_store::open("sqlite::memory:", OpenOptions::default()).await.unwrap();
+        store.create_project("p", None, &baak_core::Schema::default()).await.unwrap();
+        let baak = Baak::new(store);
+        let meta = baak_engine::WriteMeta { by: Some("tester".into()), ..Default::default() };
+        let batch = json!([
+            {"op":"create_node","type":"service","title":"Billing","summary":"bills","sources":[{"kind":"conversation","reference":"t"}],"isolatedAllowed":"fixture"},
+            {"op":"create_node","type":"event","title":"Invoice issued","summary":"event","sources":[{"kind":"conversation","reference":"t"}],"isolatedAllowed":"fixture"},
+            {"op":"link","from":"service:billing","type":"publishes","to":"event:invoice-issued","description":"issues it"}
+        ]);
+        let ops: Vec<baak_engine::BatchOperation> = serde_json::from_value(batch).unwrap();
+        baak.record("p", ops, &meta, false).await.ok().unwrap();
+        let read = |item: &Value| {
+            json!({"title": item["title"], "summary": item["summary"], "details": item["details"], "description": item["description"], "sources": item["sources"],
+                "provenance": {"updatedAt": item["provenance"]["updatedAt"]},
+                "cycle": {"validatedAt": item["cycle"]["validatedAt"], "reviews": item["cycle"]["reviews"],
+                    "divergences": item["cycle"]["divergences"], "suspectBy": item["cycle"]["suspectBy"]}})
+        };
+        let decide = |id: &str, result: &str, expected: &Value| ReviewRequest {
+            id: id.into(), result: result.into(), expected: expected.clone(), note: Some("checked".into()), until: None,
+        };
+        let node = json!(baak.node("p", "service:billing").await.unwrap());
+        let seen = read(&node);
+        record_review(&baak, "p", decide("service:billing", "unchanged", &seen), "ana".into()).await.unwrap();
+        let after = baak.node("p", "service:billing").await.unwrap();
+        assert_eq!(after.cycle.reviews, 1);
+        assert_eq!(after.cycle.history.last().unwrap().by.as_deref(), Some("ana"));
+        // the second session still has the first reading
+        let late = record_review(&baak, "p", decide("service:billing", "invalid", &seen), "bia".into()).await.unwrap_err();
+        assert_eq!(late.code, "CONFLICT");
+        assert_eq!(late.extra.as_ref().unwrap()["current"]["cycle"]["reviews"], 1);
+        assert_eq!(json!(baak.node("p", "service:billing").await.unwrap()), json!(after), "nothing was written");
+        // an edit is also a change of what was read
+        let seen = read(&json!(after));
+        baak.update_node("p", "service:billing", baak_core::ops::NodePatch { summary: Some("bills customers".into()), ..Default::default() }, &meta).await.unwrap();
+        assert_eq!(record_review(&baak, "p", decide("service:billing", "unchanged", &seen), "bia".into()).await.unwrap_err().code, "CONFLICT");
+        let seen = read(&json!(baak.node("p", "service:billing").await.unwrap()));
+        record_review(&baak, "p", decide("service:billing", "changed", &seen), "bia".into()).await.unwrap();
+        // relations follow the same rule, and bounding when a statement held needs the date and the reason
+        let edge = "service:billing|publishes|event:invoice-issued";
+        let (graph, _) = baak.graph("p").await.unwrap();
+        let seen = read(&json!(graph.edge(edge)));
+        let bound = |note: Option<&str>, until: Option<&str>| ReviewRequest {
+            id: edge.into(), result: "bounded".into(), expected: seen.clone(), note: note.map(Into::into), until: until.map(Into::into),
+        };
+        assert_eq!(record_review(&baak, "p", bound(Some("replaced"), None), "ana".into()).await.unwrap_err().code, "INVALID");
+        assert_eq!(record_review(&baak, "p", bound(None, Some("2026-01-01")), "ana".into()).await.unwrap_err().code, "VALIDADE_SEM_NOTA");
+        record_review(&baak, "p", bound(Some("replaced"), Some("2026-01-01")), "ana".into()).await.unwrap();
+        let (graph, _) = baak.graph("p").await.unwrap();
+        assert!(json!(graph.edge(edge)).to_string().contains("2026-01-01"));
+        // without what was read there is nothing to compare: refused
+        assert_eq!(record_review(&baak, "p", decide("service:billing", "unchanged", &json!({})), "ana".into()).await.unwrap_err().code, "INVALID");
+    }
+
     /// grafo-conhecimento/ontologia: the catalog in /schema, the verbs of baak_neighbors (MCP and CLI read the same
     /// `read_neighbors`) and the verb of an edge in baak_show agree; a link outside the expected types is written
     /// with a warning; an edge outside them stays readable and revalidable.
@@ -297,7 +311,7 @@ async fn stats(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<baa
 
 async fn offline(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
     let (database, cursor, version) = tokio::try_join!(
-        baak.store().cache_identity(),
+        baak.store().project_cache_identity(&p),
         baak.store().sync_cursor(&p),
         baak.store().read_version(&p)
     )
@@ -317,7 +331,7 @@ async fn offline(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<V
     )?;
     let projected = crate::legacy_view::graph(&graph, None, Some(json!(ids)))?;
     let docs = canvases.into_iter().map(|(_, doc)| doc).collect::<Vec<_>>();
-    let (index, texts) = crate::legacy_view::canvas_indexes(&docs, &projected);
+    let (index, texts) = crate::legacy_view::canvas_indexes(&docs, &projected, &ids);
     if cursor != baak.store().sync_cursor(&p).await.map_err(store_error)?
         || version != baak.store().read_version(&p).await.map_err(store_error)?
     {
@@ -443,14 +457,10 @@ async fn query(State(baak): State<Baak>, Path((p, id)): Path<(String, String)>) 
     Ok(Json(json!(baak.query(&p, &id).await?)))
 }
 
-/// Who saves from the viewer: the configured user, as in a sync push.
-fn viewer_actor() -> String {
-    crate::auth::Config::from_env().map(|c| c.user).unwrap_or_else(|| "pwa".into())
-}
-
 /// Saving is a write from the viewer: same-origin with `x-baak-sync`, as the sync push.
 async fn save_query(
     State(baak): State<Baak>,
+    Extension(ViewerActor(actor)): Extension<ViewerActor>,
     Path(p): Path<String>,
     h: axum::http::HeaderMap,
     ExtractJson(body): ExtractJson<Value>,
@@ -458,7 +468,7 @@ async fn save_query(
     if !super::sync::allowed(&h) {
         return axum::http::StatusCode::FORBIDDEN.into_response();
     }
-    match baak.save_query(&p, body, Some(&viewer_actor())).await {
+    match baak.save_query(&p, body, Some(&actor)).await {
         Ok(q) => Json(json!(q)).into_response(),
         Err(e) => super::ApiError(e).into_response(),
     }
@@ -502,8 +512,13 @@ async fn what_if(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Quer
 }
 
 /// The simulation as a draft contract checked by `baak_change_create` simulate; nothing is written.
-async fn what_if_draft(State(baak): State<Baak>, Path(p): Path<String>, Query(q): Query<WhatIfQuery>) -> ApiResult<Value> {
-    let meta = baak_engine::WriteMeta { by: Some(viewer_actor()), ..Default::default() };
+async fn what_if_draft(
+    State(baak): State<Baak>,
+    Extension(ViewerActor(actor)): Extension<ViewerActor>,
+    Path(p): Path<String>,
+    Query(q): Query<WhatIfQuery>,
+) -> ApiResult<Value> {
+    let meta = baak_engine::WriteMeta { by: Some(actor), ..Default::default() };
     Ok(Json(baak.what_if_draft(&p, &q.objeto, &q.operacao, &q.fields(), &meta).await?))
 }
 
@@ -621,11 +636,57 @@ async fn pending(
     Ok(Json(baak.pending(&p).await?))
 }
 
-/// What concluded Changes left to review, still open (`Baak::change_reviews`; changes#revisao-apos-conclusao).
 async fn review_summary(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
     Ok(Json(baak.review_summary(&p).await?))
 }
 
+/// A decision taken in the viewer. `expected` is the item as the person read it: a review that arrives after another
+/// one (or after an edit) answers 409 with the current item and writes nothing.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReviewRequest {
+    id: String,
+    /// `unchanged`, `changed`, `invalid` or `bounded` (then `until` and `note` are required)
+    result: String,
+    expected: Value,
+    note: Option<String>,
+    until: Option<String>,
+}
+
+async fn review(
+    State(baak): State<Baak>,
+    Extension(ViewerActor(actor)): Extension<ViewerActor>,
+    Path(p): Path<String>,
+    h: axum::http::HeaderMap,
+    ExtractJson(body): ExtractJson<ReviewRequest>,
+) -> axum::response::Response {
+    if !super::sync::allowed(&h) {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    match record_review(&baak, &p, body, actor).await {
+        Ok(out) => Json(out).into_response(),
+        Err(e) => super::ApiError(e).into_response(),
+    }
+}
+
+async fn record_review(baak: &Baak, p: &str, body: ReviewRequest, by: String) -> baak_core::Result<Value> {
+    let decision = if body.result == "bounded" {
+        let until = body.until.filter(|v| !v.trim().is_empty());
+        baak_engine::ReadDecision::HeldUntil(until.ok_or_else(|| BaakError::invalid("missing date").at("until"))?)
+    } else {
+        baak_engine::ReadDecision::Result(
+            serde_json::from_value(json!(body.result)).map_err(|_| BaakError::invalid("unknown result").at("result"))?,
+        )
+    };
+    let note = body.note.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    let meta = baak_engine::WriteMeta { by: Some(by), note, ..Default::default() };
+    let out = baak.review_expected(p, &body.id, &decision, &body.expected, &meta).await?;
+    let (graph, _) = baak.graph(p).await?;
+    let item = graph.node(&body.id).map(|n| json!(n)).or_else(|| graph.edge(&body.id).map(|e| json!(e)));
+    Ok(json!({"id": body.id, "item": item, "propagated": out.propagated, "withdrawn": out.withdrawn, "obsoletedEdges": out.obsoleted_edges, "warnings": out.warnings}))
+}
+
+/// What concluded Changes left to review, still open (`Baak::change_reviews`; changes#revisao-apos-conclusao).
 async fn pending_changes(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Vec<Value>> {
     Ok(Json(baak.change_reviews(&p).await?))
 }

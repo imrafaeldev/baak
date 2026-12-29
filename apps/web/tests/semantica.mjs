@@ -81,7 +81,7 @@ O pacote cobre: (a) a consulta do total; (b) a exportação do arquivo; (c) o pa
   file("saida.txt", saida);
   for (const c of ["total#c1", "total#c2", "total#c3", "exportar#c1", "exportar#c2"])
     execFileSync(baak, ["change", "evidence", "pedidos", ...db, "--project", "semantica", "--by", "test", "--revision", "1", "--scenario", `teste/pedidos#${c}`, "--kind", "teste", "--environment", "local", "--source", "projetos/billing/a.go", "--run", "--", "cat", join(root, "saida.txt")], { stdio: ["ignore", "ignore", "inherit"] });
-  server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "" }, stdio: "ignore" });
+  server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_MODE: "off" }, stdio: "ignore" });
   for (let n = 0; n < 100 && !(await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)); n++) await sleep(100);
 
   browser = await chromium.launch();

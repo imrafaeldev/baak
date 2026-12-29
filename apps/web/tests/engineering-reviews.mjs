@@ -77,8 +77,8 @@ const review = {
 
 const temp = mkdtempSync(join(tmpdir(), "baak-engineering-ui-"));
 const env = { ...process.env, HOME: join(temp, "home"), XDG_CONFIG_HOME: join(temp, "xdg"),
-  BAAK_CONFIG_DIR: join(temp, "config"), BAAK_READ_CACHE_PATH: "", BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "" };
-const keep = new Set(["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_USER", "BAAK_AUTH_PASSWORD"]);
+  BAAK_CONFIG_DIR: join(temp, "config"), BAAK_READ_CACHE_PATH: "", BAAK_AUTH_MODE: "off" };
+const keep = new Set(["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_MODE"]);
 for (const key of Object.keys(env)) if (key.startsWith("BAAK_") && !keep.has(key)) delete env[key];
 mkdirSync(env.HOME, { recursive: true });
 const args = ["--database-url", "sqlite:" + join(temp, "trial.db")];
@@ -185,7 +185,7 @@ print(seed_review(shop)[0])
   await page.goto(home);
   const nav = page.getByRole("navigation", { name: "Seções" });
   await nav.locator("summary").filter({ hasText: "Trabalho" }).click();
-  await nav.getByRole("link", { name: "Revisões", exact: true }).click();
+  await nav.getByRole("link", { name: "Revisões de código", exact: true }).click();
   await page.getByRole("heading", { name: "Histórico de revisões" }).waitFor();
   await page.getByRole("link", { name: new RegExp(title) }).click();
   await page.getByRole("heading", { name: title }).waitFor();

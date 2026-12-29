@@ -419,7 +419,7 @@ select.projeto:hover {
 .nav-rotulo {
   padding: 2px 10px;
   color: var(--texto-3);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .04em;
   text-transform: uppercase;
 }
@@ -1171,7 +1171,7 @@ a.cartao:hover {
 .chip.small {
   min-height: 20px;
   padding: 0 7px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .chip.tag {
   --c: var(--texto-3);
@@ -1220,7 +1220,7 @@ a.cartao:hover {
 .filtro legend {
   padding: 0;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1291,7 +1291,7 @@ a.cartao:hover {
 }
 .chip-filtro .n {
   color: var(--texto-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* abas */
@@ -1603,7 +1603,7 @@ a.ref-caminho:hover {
   border: 1px solid var(--borda);
   border-radius: 4px;
   color: var(--texto-3);
-  font-size: 11px;
+  font-size: 12px;
 }
 @media (max-width: 1279px) {
   .topo-acoes > .abrir-paleta {
@@ -1765,6 +1765,32 @@ a.ref-caminho:hover {
 }
 .revisao-resultado .erro {
   color: var(--perigo);
+}
+.revisao-terminal > summary {
+  min-height: 32px;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.revisao-terminal[open] {
+  display: grid;
+  gap: 8px;
+}
+.revisao-acoes a.botao {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.revisao-comparacao {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.revisao-comparacao dt {
+  font-weight: 600;
+}
+.revisao-comparacao dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
 }
 .revisao-conflito {
   display: grid;
@@ -2053,3 +2079,186 @@ a.ref-caminho:hover {
 .pc-trecho .tk-texto { color: var(--cod-texto); }
 .pc-trecho .tk-numero { color: var(--cod-numero); }
 .pc-trecho .tk-comentario { color: var(--cod-comentario); font-style: italic; }
+
+/* os dois estados de um canvas (components/CanvasState): versão do texto e condição dos nós de apoio */
+.selo.versao,
+.selo.apoio {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 999px;
+  background: var(--sup-2);
+  color: var(--texto-2);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.selo.versao.desatualizado,
+.selo.apoio {
+  border-color: var(--st-suspeito);
+  color: var(--st-suspeito);
+}
+
+/* primeiros passos num projeto sem conhecimento */
+.primeiros-passos {
+  max-width: 760px;
+}
+.primeiros-passos > h2 {
+  margin: 0 0 6px;
+}
+.primeiros-passos ol {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.primeiros-passos li {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--sup-1);
+}
+.primeiros-passos h3,
+.primeiros-passos p {
+  margin: 0 0 8px;
+}
+.pp-comando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.pp-comando code {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--sup-2);
+  overflow-wrap: anywhere;
+}
+.pp-comando > span {
+  flex: 0 0 100%;
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.pp-exemplo {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) 1fr;
+  gap: 6px 14px;
+  margin: 12px 0;
+}
+.pp-exemplo dt {
+  color: var(--texto-2);
+}
+.pp-exemplo dd {
+  margin: 0;
+}
+
+/* "Mais": ações de menor frequência com rótulo inteiro */
+.mais-acoes {
+  position: relative;
+  display: inline-flex;
+}
+.mais-acoes-lista {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 8px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--sup-1);
+  box-shadow: 0 8px 28px var(--sombra);
+}
+.mais-acoes-lista[hidden] {
+  display: none;
+}
+.mais-acoes-lista .acao {
+  width: 100%;
+  justify-content: flex-start;
+}
+@media (max-width: 767px) {
+  .doc-acoes {
+    position: relative;
+  }
+  .mais-acoes {
+    position: static;
+  }
+  .mais-acoes-lista {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* pedidos copiados para um agente */
+.pedidos-agente {
+  margin: 0 0 16px;
+}
+.pedidos-agente h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.pedidos-agente ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pedidos-agente li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: var(--sup-1);
+}
+.pedidos-agente li > div:not(.pedidos-acoes) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.pedidos-agente p {
+  margin: 2px 0;
+}
+.pedidos-agente li details {
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+.pedidos-agente li summary {
+  font-size: 13px;
+  font-weight: 400;
+}
+.pedidos-agente li[data-estado="concluido"] > .ico {
+  color: var(--ok);
+}
+.pedidos-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* o atalho e a busca do projeto no tamanho do restante da navegação */
+.abrir-paleta {
+  font-size: 14px;
+}
+.abrir-paleta kbd {
+  color: var(--texto-2);
+}
+
+/* primeiros passos: link dentro da frase não depende só da cor */
+.primeiros-passos p a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

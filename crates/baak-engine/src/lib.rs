@@ -95,6 +95,7 @@ pub fn store_error(e: StoreError) -> BaakError {
         StoreError::ProjectNotFound(p) => {
             BaakError::not_found(format!("project not found: {p}")).at("project")
         }
+        StoreError::Unavailable(connection) => BaakError::new("CONNECTION_UNAVAILABLE", format!("connection unavailable: {connection}")),
         StoreError::ProjectExists(p) => {
             BaakError::conflict(format!("project already exists: {p}")).at("project")
         }
@@ -102,6 +103,23 @@ pub fn store_error(e: StoreError) -> BaakError {
             BaakError::conflict(e.to_string()).hint("retry: the graph changed meanwhile")
         }
         other => BaakError::new("STORAGE", other.to_string()),
+    }
+}
+
+/// What a person decided when reading an item under review.
+#[derive(Debug, Clone)]
+pub enum ReadDecision {
+    Result(ReviewResult),
+    /// The statement held until this date; it needs a note.
+    HeldUntil(String),
+}
+
+/// Whether every field of the item as it was read still has the same value (an absent field equals null or empty).
+fn read_matches(expected: &Value, current: &Value) -> bool {
+    let empty = |v: &Value| v.is_null() || v.as_array().is_some_and(Vec::is_empty);
+    match expected {
+        Value::Object(fields) => fields.iter().all(|(k, v)| read_matches(v, current.get(k).unwrap_or(&Value::Null))),
+        _ => expected == current || (empty(expected) && empty(current)),
     }
 }
 
@@ -974,6 +992,48 @@ impl Baak {
     ) -> Result<ops::RevalidateOutcome> {
         self.write(project, meta, false, |g, ctx| {
             ops::revalidate(g, id, result, meta.note.as_deref(), ctx)
+        })
+        .await
+    }
+
+    /// One decision taken by a person reading the item. `expected` is the item as they read it: it is compared inside
+    /// the write, so an item reviewed or edited meanwhile is never overwritten. The conflict brings the current item.
+    pub async fn review_expected(
+        &self,
+        project: &str,
+        id: &str,
+        decision: &ReadDecision,
+        expected: &Value,
+        meta: &WriteMeta,
+    ) -> Result<ops::RevalidateOutcome> {
+        for field in ["validatedAt", "reviews"] {
+            if expected["cycle"].get(field).is_none() {
+                return Err(BaakError::invalid("the review needs the item as it was read").at(format!("expected.cycle.{field}")));
+            }
+        }
+        self.write(project, meta, false, |g, ctx| {
+            let missing = || BaakError::not_found(format!("item not found: {id:?}")).at("id");
+            let current = match g.nature_of(id).ok_or_else(missing)? {
+                Nature::Node => json!(g.node(id)),
+                Nature::Edge => json!(g.edge(id)),
+            };
+            if !read_matches(expected, &current) {
+                return Err(BaakError::conflict("the item changed since it was read").at("expected").with("current", current));
+            }
+            let note = meta.note.as_deref();
+            match decision {
+                ReadDecision::Result(result) => ops::revalidate(g, id, *result, note, ctx),
+                ReadDecision::HeldUntil(until) => {
+                    let validity = Some(baak_core::validity::ValidityInput { until: Some(until.clone()), ..Default::default() });
+                    let note = meta.note.clone();
+                    if let Some(edge) = g.edge(id).cloned() {
+                        ops::link(g, NewEdge { from: edge.from, kind: edge.kind, to: edge.to, description: edge.description, validity, note, ..Default::default() }, ctx)?;
+                    } else {
+                        ops::update_node(g, id, NodePatch { validity, note, ..Default::default() }, ctx)?;
+                    }
+                    Ok(ops::RevalidateOutcome { nature: g.nature_of(id), ..Default::default() })
+                }
+            }
         })
         .await
     }

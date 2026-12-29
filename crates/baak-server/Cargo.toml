@@ -7,20 +7,24 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-axum.workspace = true
+argon2 = { version = "0.5", features = ["std"] }
+axum = { workspace = true, features = ["multipart"] }
 chrono.workspace = true
 chrono-tz = { version = "0.10", features = ["serde"] }
 dotenvy.workspace = true
 form_urlencoded = "1"
 baak-core.workspace = true
 futures-util = "0.3"
+getrandom = "0.4"
 libsql = { workspace = true, features = ["core"] }
 baak-engine.workspace = true
+baak-legacy.workspace = true
 baak-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 hmac = "0.12"
+tempfile = "3"
 tokio.workspace = true
 tower = { version = "0.5", features = ["util"] }
 tower-http.workspace = true

@@ -71,7 +71,7 @@ try {
   seed(2, "concept:orders", stamp(2));
   seed(3, "concept:payments", stamp(3));
   server = spawn(baak, ["serve", ...db, "--addr", address, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "inherit",
   });
   for (let i = 0; i < 100; i++) {

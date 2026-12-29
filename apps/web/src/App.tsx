@@ -22,6 +22,7 @@ export function App() {
   const messages = bootstrapMessages[locale];
   const [bootstrap, setBootstrap] = useState<"checking" | "setup" | "ready" | "remote">("checking");
   const [authenticated, setAuthenticated] = useState<boolean | undefined>();
+  const [accountSetup, setAccountSetup] = useState<{ codeRequired: boolean } | null>(null);
   const [hasLogin, setHasLogin] = useState(true);
   const [message, setMessage] = useState("");
   const [startingDatabase, setStartingDatabase] = useState(false);
@@ -66,6 +67,7 @@ export function App() {
     fetch("/api/auth/session", { credentials: "same-origin", cache: "no-store" })
       .then((response) => response.ok ? response.json() : { authenticated: false })
       .then(async (state) => {
+        setAccountSetup(state.setupRequired === true ? { codeRequired: state.setupCodeRequired === true } : null);
         // no account: this server has no sign-in, so there is nothing to sign out of
         if (state.authenticated && !state.account) setHasLogin(false);
         if (state.authenticated) await setAccount(state.account ?? null).catch(() => {});
@@ -130,32 +132,67 @@ export function App() {
     resetQueries();
     void clearSnapshots().catch(() => {});
     setAuthenticated(false);
-  }} /> : <Login onAuthenticated={() => setAuthenticated(true)} />;
+  }} /> : <Login
+    key={accountSetup ? "setup" : "login"}
+    setup={accountSetup}
+    onSetupFinished={() => setAccountSetup(null)}
+    onAuthenticated={() => {
+      setAccountSetup(null);
+      setAuthenticated(true);
+    }}
+  />;
 }
 
-function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
+function Login({ setup, onSetupFinished, onAuthenticated }: {
+  setup: { codeRequired: boolean } | null;
+  onSetupFinished: () => void;
+  onAuthenticated: () => void;
+}) {
   const english = browserLocale() === "en-US";
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [setupCode, setSetupCode] = useState("");
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const title = setup ? (english ? "Create account" : "Criar conta") : (english ? "Sign in" : "Entrar");
+  const failed = setup ? (english ? "Could not create the account." : "Não foi possível criar a conta.")
+    : (english ? "Could not sign in." : "Não foi possível entrar.");
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (setup && password !== confirmPassword) {
+      setError(english ? "The passwords do not match." : "As senhas não coincidem.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/login", {
+      const response = await fetch(setup ? "/api/auth/setup" : "/api/auth/login", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ user, password, remember }),
+        body: JSON.stringify({ user, password, remember, ...(setup?.codeRequired ? { setupCode } : {}) }),
       });
-      if (!response.ok) throw new Error(english ? "Invalid username or password." : "Usuário ou senha inválidos.");
+      if (setup && response.status === 409) return onSetupFinished();
+      if (!response.ok) {
+        if (!setup && response.status === 401) {
+          setError(english ? "Invalid username or password." : "Usuário ou senha inválidos.");
+        } else if (setup && response.status === 403) {
+          setError(english ? "Check the setup code and use HTTPS or open Baak on this server." : "Confira o código de configuração e use HTTPS ou abra o Baak no próprio servidor.");
+        } else if (setup && response.status === 400) {
+          setError(english ? "Enter a valid username and a password of at least 8 characters." : "Informe um usuário válido e uma senha de pelo menos 8 caracteres.");
+        } else if (response.status === 429) {
+          setError(english ? "Try again in a moment." : "Tente novamente em instantes.");
+        } else {
+          setError(failed);
+        }
+        return;
+      }
       await setAccount((await response.json()).account ?? null).catch(() => {});
       onAuthenticated();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : english ? "Could not sign in." : "Não foi possível entrar.");
+    } catch {
+      setError(failed);
     } finally {
       setBusy(false);
     }
@@ -164,15 +201,27 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
     <main className="baak-login-shell">
       <form className="baak-login-card" onSubmit={submit}>
         <p className="baak-login-marca"><Icon name="logo" className="ico logo" />{T.app.brand}</p>
-        <h1>{english ? "Sign in" : "Entrar"}</h1>
-        <label>{english ? "Username" : "Usuário"}<input type="text" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
-        <label>{english ? "Password" : "Senha"}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <h1>{title}</h1>
+        {setup?.codeRequired && (
+          <label>{english ? "Setup code shown on the server" : "Código de configuração exibido no servidor"}
+            <input type="text" required autoComplete="off" autoCapitalize="none" spellCheck={false} value={setupCode} onChange={(e) => setSetupCode(e.target.value)} />
+          </label>
+        )}
+        <label>{english ? "Username" : "Usuário"}<input type="text" required autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
+        <label>{english ? "Password" : "Senha"}<input type="password" required minLength={setup ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={setup ? "new-password" : "current-password"} /></label>
+        {setup && (
+          <label>{english ? "Confirm password" : "Confirme a senha"}
+            <input type="password" required autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+          </label>
+        )}
         <label className="baak-login-lembrar">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           {english ? "Remember this browser" : "Lembrar deste navegador"}
         </label>
         {error && <p role="alert">{error}</p>}
-        <button type="submit" className="primario" disabled={busy || !user || !password}>{busy ? (english ? "Signing in…" : "Entrando…") : (english ? "Sign in" : "Entrar")}</button>
+        <button type="submit" className="primario" disabled={busy || !user.trim() || !password}>
+          {busy ? (setup ? (english ? "Creating account…" : "Criando conta…") : (english ? "Signing in…" : "Entrando…")) : title}
+        </button>
       </form>
     </main>
   );

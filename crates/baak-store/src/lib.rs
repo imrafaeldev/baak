@@ -20,6 +20,7 @@ use serde::Serialize;
 mod libsql_backend;
 #[cfg(feature = "postgres")]
 mod postgres_backend;
+pub mod catalog;
 mod sql;
 mod sync;
 pub use sync::{SYNC_WRITE, SyncWrite};
@@ -45,6 +46,8 @@ pub enum StoreError {
     UnsupportedSchemaVersion { found: i64, current: i64 },
     #[error("unsupported database url: {0}")]
     UnsupportedUrl(String),
+    #[error("connection unavailable: {0}")]
+    Unavailable(String),
     #[error("{0}")]
     Connection(&'static str),
     #[error("database error: {0}")]
@@ -152,6 +155,14 @@ pub struct JournalHeader {
     pub batch: Option<String>,
 }
 
+pub struct NewProjectImport {
+    pub schema: Schema,
+    pub root: Option<String>,
+    pub changes: ChangeSet,
+    pub journal: Vec<JournalEntry>,
+    pub sessions: Vec<SessionRecord>,
+}
+
 #[async_trait]
 pub trait Store: Send + Sync {
     /// Short backend name: `sqlite`, `turso`, `turso-replica` or `postgres`.
@@ -159,6 +170,11 @@ pub trait Store: Send + Sync {
 
     /// Applies pending migrations (idempotent).
     async fn migrate(&self) -> Result<()>;
+    fn catalog(&self) -> Option<&catalog::Catalog> { None }
+    async fn project_cache_identity(&self, _project: &str) -> Result<String> {
+        self.cache_identity().await
+    }
+    async fn unavailable_projects(&self) -> Result<Vec<String>> { Ok(Vec::new()) }
 
     async fn list_projects(&self) -> Result<Vec<Project>>;
     async fn get_project(&self, name: &str) -> Result<Option<Project>>;
@@ -169,6 +185,7 @@ pub trait Store: Send + Sync {
         schema: &Schema,
     ) -> Result<Project>;
     async fn set_root(&self, name: &str, root: Option<&str>) -> Result<()>;
+    async fn create_imported_project(&self, project: &str, import: &NewProjectImport) -> Result<Project>;
     async fn get_schema(&self, project: &str) -> Result<Schema>;
     async fn put_schema(&self, project: &str, schema: &Schema) -> Result<()>;
 
@@ -800,8 +817,8 @@ mod connection_tests {
     }
 }
 
-/// Opens (and migrates) the store for a database URL.
-pub async fn open(url: &str, options: OpenOptions) -> Result<Arc<dyn Store>> {
+/// Connects without creating tables or applying migrations.
+pub async fn connect(url: &str, options: OpenOptions) -> Result<Arc<dyn Store>> {
     let store: Arc<dyn Store> =
         if url.starts_with("postgres://") || url.starts_with("postgresql://") {
             #[cfg(feature = "postgres")]
@@ -829,6 +846,12 @@ pub async fn open(url: &str, options: OpenOptions) -> Result<Arc<dyn Store>> {
                 ));
             }
         };
+    Ok(store)
+}
+
+/// Opens (and migrates) the store for a database URL.
+pub async fn open(url: &str, options: OpenOptions) -> Result<Arc<dyn Store>> {
+    let store = connect(url, options).await?;
     store.migrate().await?;
     Ok(store)
 }

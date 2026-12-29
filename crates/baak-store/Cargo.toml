@@ -9,7 +9,7 @@ rust-version.workspace = true
 [features]
 default = ["turso", "postgres"]
 # Turso (libsql:// remote and embedded replicas) and plain local SQLite files, through the libSQL driver.
-turso = ["dep:libsql"]
+turso = ["libsql/remote", "libsql/replication", "libsql/tls"]
 postgres = ["dep:sqlx", "dep:deadpool-postgres", "dep:openssl", "dep:postgres-openssl", "dep:tokio-postgres", "dep:url"]
 
 # OpenSSL built into the binary, for packages that run on several distributions
@@ -30,7 +30,7 @@ tokio-postgres = { version = "0.7", optional = true, features = ["with-serde_jso
 tracing.workspace = true
 uuid = { version = "1", features = ["v4"] }
 url = { version = "2", optional = true }
-libsql = { workspace = true, optional = true, features = ["core", "remote", "replication", "tls"] }
+libsql = { workspace = true, features = ["core"] }
 sqlx = { workspace = true, optional = true, features = ["postgres", "runtime-tokio", "tls-rustls-ring", "json"] }
 
 # Windows and macOS have no system OpenSSL: build it in

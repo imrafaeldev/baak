@@ -1,6 +1,6 @@
 // Regras da tela Tarefas (pagina-tarefa.js do viewer), sem React: faixas de tempo, busca e filtro do índice, totais,
 // destaque e seções da página da tarefa, e os endereços dos itens.
-import type { TaskIndexEntry, TaskItem, TaskReport } from "../../api";
+import type { CanvasIndexEntry, TaskIndexEntry, TaskItem, TaskReport } from "../../api";
 import { T, ago, shortDate } from "../../i18n";
 import { taskId } from "../../edit";
 import { href, nodeHref } from "../../router";
@@ -71,9 +71,6 @@ export function activity(iso: string | null | undefined, now: number): string {
   return now - t > 30 * DAY ? shortDate(iso) : ago(iso, now);
 }
 
-/** "2026-12-09 20:06Z": a data completa que o viewer mostra no título dos períodos. */
-export const stamp = (iso?: string | null) => (iso ? iso.replace("T", " ").replace(/:\d\dZ$/, "Z") : T.tasks.notRecorded);
-
 export const stateLabel = (state?: string | null) => (state ? (T.tasks.state[state] ?? state) : T.tasks.noRecord);
 
 // ------------------------------------------------------------------ página da tarefa
@@ -94,18 +91,25 @@ export interface Section {
 }
 
 /** Seções que a página mostra: Changes vinculadas (quando houver), grupos de nós com itens (ou "Nós" vazio), canvases, specs, pendentes, relações. */
-export function sectionsOf(r: TaskReport): Section[] {
+export function sectionsOf(r: TaskReport, found = 0): Section[] {
   const groups = (["decisions", "rulesAndFlows", "knowledge"] as const).filter((k) => r[k].length > 0);
   const sections: Section[] = [];
   if (r.changes.length) sections.push({ id: "changes", label: T.tasks.groups.changes, count: r.changes.length });
   sections.push(...groups.map((id) => ({ id, label: T.tasks.groups[id], count: r[id].length })));
   if (!groups.length) sections.push({ id: "nodes", label: T.tasks.groups.nodes, count: 0 });
-  sections.push({ id: "canvases", label: T.tasks.groups.canvases, count: r.canvases.length });
+  sections.push({ id: "canvases", label: T.tasks.groups.canvases, count: r.canvases.length + found });
   sections.push({ id: "specs", label: T.tasks.groups.specs, count: r.specs.length });
   if (r.pending.length) sections.push({ id: "pending", label: T.tasks.groups.pending, count: r.pending.length });
   sections.push({ id: "edges", label: T.tasks.groups.edges, count: r.excerpt.edges.length });
   if (r.obsolete.length) sections.push({ id: "obsolete", label: T.tasks.groups.obsolete, count: r.obsolete.length });
   return sections;
+}
+
+/** Canvases que explicam ou citam nós do Trabalho sem estarem vinculados a ele. */
+export function foundCanvases(r: TaskReport, index: CanvasIndexEntry[], project: string): CanvasIndexEntry[] {
+  const nodes = new Set(r.excerpt.nodes.filter((n) => !n.project || n.project === project).map((n) => n.id));
+  const linked = new Set(r.canvases.map((c) => c.id));
+  return index.filter((c) => !linked.has(c.id) && [...(c.nos ?? []), ...(c.citados ?? [])].some((id) => nodes.has(id)));
 }
 
 export const sectionDomId = (id: string) => `tarefa-sec-${id}`;

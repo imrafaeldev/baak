@@ -20,6 +20,7 @@ export function WorkFeatured({ project, featured: f }: { project: string; featur
   const open = governanceHref(project, { nature: f.nature, id: f.id });
   return (
     <aside className="pb-destaque pb-destaque-trabalho" aria-label={S.workFeatured[f.nature]} data-id={f.id} data-natureza={f.nature}>
+      <p className="pb-dest-ordem">{S.first}</p>
       <div className="pb-dest-topo">
         <Icon name={NATURE_ICON[f.nature] ?? "documento"} className="ico pb-dest-ico" />
         <div>
@@ -28,7 +29,7 @@ export function WorkFeatured({ project, featured: f }: { project: string; featur
           </h2>
           <div className="pb-dest-meta">
             <span>{S.workFeatured[f.nature]}</span> · <code>{f.id}</code>
-            {f.state && <> · <span>{f.nature === "change" ? changeStateLabel(f.state) : f.state}</span></>}
+            {f.state && <> · <span>{f.nature === "change" ? changeStateLabel(f.state) : (T.tasks.state[f.state] ?? f.state)}</span></>}
           </div>
         </div>
       </div>

@@ -120,8 +120,14 @@ target/debug/baak project create baak --root . --database-url sqlite:baak.db
 target/debug/baak serve --database-url sqlite:baak.db
 ```
 
-Abra [127.0.0.1:7420](http://127.0.0.1:7420) e selecione **baak**. Os dados ficam em `baak.db`, um arquivo SQLite local
-que o Git ignora.
+Abra [127.0.0.1:7420](http://127.0.0.1:7420), crie sua conta do visualizador e selecione **baak**. O servidor salva a
+conta em `viewer-auth.json`, na pasta de configuração do Baak, e verifica a senha com Argon2id. O primeiro acesso também
+vale para instalações que usavam `BAAK_AUTH_USER` e `BAAK_AUTH_PASSWORD`. Os dados dos projetos ficam em `baak.db`,
+um arquivo SQLite local que o Git ignora.
+
+Se o servidor escutar na rede ou tiver `BAAK_ALLOWED_HOSTS` definido, informe o código de configuração exibido no log
+do servidor. Abra a tela de cadastro no próprio servidor ou por HTTPS. Para desenvolvimento local, `BAAK_AUTH_MODE=off`
+dispensa o login quando o servidor escuta apenas em loopback e a lista de hosts adicionais está vazia.
 
 <p align="right"><a href="#baak">↑ voltar ao topo</a></p>
 

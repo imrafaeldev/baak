@@ -17,7 +17,7 @@ const fake = join(fixture, "orca");
 const calls = join(fixture, "launches.jsonl");
 const now = "2026-06-04T11:02:00Z";
 const text = "Ontem avancei na confirmação dos pagamentos e registrei a integração com os pedidos.";
-const env = { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "",
+const env = { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "",
   BAAK_NOW: now, BAAK_ORCA_BIN: fake, BAAK_DAILY_FIXTURE_CALLS: calls };
 
 async function waitUntil(check, attempts = 150) {

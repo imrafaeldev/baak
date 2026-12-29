@@ -1,5 +1,6 @@
 // Galeria de canvases (galeria.js do viewer): busca sem acento, filtros por nó e por tag na URL, chips removíveis e
 // cartões com os selos de estado e da coleção deep.
+import { CanvasState } from "../../components/CanvasState";
 import { browserLocale } from "../../i18n/locale";
 import { api } from "../../api";
 import { useQuery } from "../../data";
@@ -8,13 +9,12 @@ import type { Row } from "../../merge";
 import { useMemo,useRef,useState,useEffect } from "react";
 import type { CanvasDoc, CanvasIndexEntry } from "../../api";
 import { layout } from "../../canvas/layout";
-import { stamp } from "../../canvas/reading";
 import { normalizeText } from "../../canvas/semantics";
 import { Icon } from "../../components/Icon";
 import { Async, ScreenHeader } from "../../components/ui";
 import { useApi } from "../../data";
 import { CanvasAI } from "../../components/CanvasAI";
-import { T } from "../../i18n";
+import { T, utc, when } from "../../i18n";
 import { href, useUrlParam } from "../../router";
 import { WorkFocusNotice } from "../../components/WorkBar";
 import { useWorkFocus } from "../../workScope";
@@ -85,11 +85,11 @@ function Card({ project, r }: { project: string; r: CanvasIndexEntry }) {
         <h2>{r.titulo}</h2>
         {r.descricao && <p>{r.descricao}</p>}
         <div className="meta">
-          {r.estado === "desatualizado" && <span className="selo desatualizado">{G.outdated}</span>}
+          <CanvasState entry={r} />
           {r.papelDeep && <span className="selo">{r.papelDeep === "indice" ? G.deepIndex : G.deepPage(r.nivelDeep ?? "")}</span>}
           {r.estadoDeep && <span className={`selo ${r.estadoDeep}`}>{G.deepState[r.estadoDeep] ?? r.estadoDeep}</span>}
           <span>{G.revision(r.revisao)}</span>
-          <span>{G.updated(stamp(r.atualizadoEm), r.atualizadoPor ?? "")}</span>
+          <span title={utc(r.atualizadoEm)}>{G.updated(when(r.atualizadoEm), r.atualizadoPor ?? "")}</span>
           <span>{G.linkedNodes((r.nos ?? []).length)}</span>
           {(r.tags ?? []).map((t) => (
             <span key={t} className="selo">
@@ -109,6 +109,7 @@ export function CanvasGallery({ project }: { project: string }) {
   const [tag, setTag] = useUrlParam("tag");
   const [author,setAuthor]=useUrlParam("autor");
   const [status,setStatus]=useUrlParam("estado");
+  const [support,setSupport]=useUrlParam("apoio");
   const [revision,setRevision]=useUrlParam("revisao");
   const [mode,setMode]=useUrlParam("vista");
   const filter = useMemo(() => ({ q, no, tag }), [q, no, tag]);
@@ -128,7 +129,7 @@ export function CanvasGallery({ project }: { project: string }) {
           const focused = !!focus?.scope && !focus.all;
           const all = focused ? everything.filter((r) => focus.canvases.has(r.id)) : everything;
           const authors=[...new Set(all.flatMap(r=>[r.criadoPor,r.atualizadoPor]).filter(Boolean))].sort();
-          const found = all.filter((r) => matches(r, filter)&&(!author||author===r.atualizadoPor||author===r.criadoPor)&&(!status||r.estado===status)&&(!revision||String(r.revisao)===revision));
+          const found = all.filter((r) => matches(r, filter)&&(!author||author===r.atualizadoPor||author===r.criadoPor)&&(!status||(r.estado==="desatualizado")===(status==="desatualizado"))&&(!support||!!r.apoioSuspeito?.length===(support==="conferir"))&&(!revision||String(r.revisao)===revision));
           const tags = [...new Set(all.flatMap((r) => r.tags ?? []))].sort();
           const chips = [
             ...(no ? [{ kind: G.kindNode, value: no, label: G.chipNode(no), clear: () => setNo("") }] : []),
@@ -159,9 +160,11 @@ export function CanvasGallery({ project }: { project: string }) {
                 <select aria-label={en?"Author":"Autoria"} value={author} onChange={e=>setAuthor(e.target.value)}>
                  <option value="">{en?"All authors":"Todos os autores"}</option>{authors.map(a=><option key={a}>{a}</option>)}
                 </select>
-                <select aria-label={en?"Status":"Estado"} value={status} onChange={e=>setStatus(e.target.value)}>
-                 <option value="">{en?"All states":"Todos os estados"}</option>
-                 <option value="atual">{en?"Current":"Atual"}</option><option value="desatualizado">{en?"Outdated":"Desatualizado"}</option>
+                <select aria-label={T.canvas.versionAxis} value={status} onChange={e=>setStatus(e.target.value)}>
+                 {Object.entries(T.canvas.versionFilter).map(([v,label])=><option key={v} value={v}>{label}</option>)}
+                </select>
+                <select aria-label={T.canvas.supportAxis} value={support} onChange={e=>setSupport(e.target.value)}>
+                 {Object.entries(T.canvas.supportFilter).map(([v,label])=><option key={v} value={v}>{label}</option>)}
                 </select>
                 <input aria-label={en?"Revision":"Revisão"} type="number" min={1} placeholder={en?"Revision":"Revisão"} value={revision} onChange={e=>setRevision(e.target.value)}/>
                 <button aria-pressed={mode==="lista"} onClick={()=>setMode(mode==="lista"?"":"lista")}>{mode==="lista"?(en?"Gallery":"Galeria"):(en?"List":"Lista")}</button>

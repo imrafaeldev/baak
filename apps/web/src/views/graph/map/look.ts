@@ -159,8 +159,9 @@ export function nodeLook(n: MapNode, T: Palette, mobile: boolean): NodeLook {
   }
   // sob o cursor: um véu leve, que some diante de qualquer outro halo
   if (is("hover") && !look.halo) halo(T.est.hover, 0.14, 5);
-  if (is("esmaecido")) look.opacity = look.textOpacity = 0.18;
-  if (is("hover-fora")) look.opacity = look.textOpacity = 0.22;
+  // o contorno recua, o nome continua legível: `textOpacity` multiplica `opacity`
+  if (is("esmaecido")) Object.assign(look, { opacity: 0.25, textOpacity: 0.62 / 0.25 });
+  if (is("hover-fora")) Object.assign(look, { opacity: 0.28, textOpacity: 0.62 / 0.28 });
   return look;
 }
 

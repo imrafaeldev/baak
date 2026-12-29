@@ -1,3 +1,6 @@
+import { requestEdit } from "../../edit";
+import { FirstSteps } from "../../components/FirstSteps";
+import { useCanvasMap } from "../../components/CanvasState";
 import { browserLocale } from "../../i18n/locale";
 import { Investigate } from "../../components/Investigate";
 // Tela Busca (busca.html do viewer): busca unificada de nós, canvases, Trabalhos, Changes, requisitos e evidências pela
@@ -21,7 +24,6 @@ import {
   FACETS,
   featuredHit,
   filterCount,
-  hasFilters,
   MAX_LIMIT,
   NO_DOMAIN,
   PAGE,
@@ -147,11 +149,17 @@ export function SearchView({ project }: { project: string }) {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  // cada filtro ativo com o seu "remover", para a busca sem resultado dizer qual soltar
+  const activeChips = FACETS.flatMap((f) =>
+    selection[f].map((v) => ({ key: `${f}:${v}`, label: `${S.facet[f]}: ${facetLabel(f, v, domains)}`, remove: () => change(f, selection[f].filter((x) => x !== v)) })),
+  );
   const [grouping,groupBy]=useUrlParam("agrupar");
   const active = filterCount(selection);
   const facets = <Facets counts={counts} selection={selection} domains={domains} onChange={change} onClear={clearFilters} />;
   const loaded = report?.results ?? [];
   const workFeatured = report?.workFeatured;
+  // a condição dos nós de apoio vem do índice, o mesmo da Biblioteca
+  const canvases = useCanvasMap(project, featuredCanvases.length > 0 || loaded.some((h) => h.nature === "canvas"));
   const shown = featured || (workFeatured && loaded[0]?.id === workFeatured.id) ? loaded.slice(1) : loaded;
   const unavailable = report?.unavailableNatures ?? [];
   const total = report?.total ?? 0;
@@ -217,7 +225,7 @@ export function SearchView({ project }: { project: string }) {
           {report && total > 0 && <p className="pb-total" role={report.partial || main.error ? undefined : "status"}>{S.total(total, term)}</p>}
           {main.error && <Failure error={main.error} retry={main.reload} retained={!!report} />}
           {!report && !main.error && <Loading what={S.loading} />}
-          {report && <Warning report={report} term={term} filtered={hasFilters(selection)} onClear={clearFilters} live={!main.error} />}
+          {report && <Warning project={project} report={report} term={term} filters={activeChips} onClear={clearFilters} live={!main.error} />}
           {unavailable.length > 0 && (
             <Notice tone="atencao">
               <p className="pb-indisponivel" data-naturezas={unavailable.join(" ")}>{S.unavailable(unavailable.map((n) => S.nature[n] ?? n).join(", "))}</p>
@@ -231,6 +239,7 @@ export function SearchView({ project }: { project: string }) {
               node={featuredNode}
               neighbors={neighbors}
               canvases={featuredCanvases}
+              index={canvases}
               domain={domainName(featuredNode?.domain ?? featured.domain)}
             />
           )}
@@ -242,12 +251,12 @@ export function SearchView({ project }: { project: string }) {
              return <section key={nature}>
                <h2>{S.nature[nature]??nature} · {rows.length}</h2>
                <ol className="pb-lista" aria-label={S.nature[nature]??nature}>
-                {rows.map(hit=><ResultItem key={hit.id} project={project} hit={hit}/>)}
+                {rows.map(hit=><ResultItem key={hit.id} project={project} hit={hit} canvases={canvases}/>)}
                </ol>
              </section>
           }):<ol className="pb-lista" aria-label={S.results}>
             {shown.map((hit) => (
-              <ResultItem key={`${hit.nature}:${hit.id}`} project={project} hit={hit} />
+              <ResultItem key={`${hit.nature}:${hit.id}`} project={project} hit={hit} canvases={canvases} />
             ))}
           </ol>}
           {report && total > loaded.length && limit < MAX_LIMIT && (
@@ -262,20 +271,57 @@ export function SearchView({ project }: { project: string }) {
   );
 }
 
-/** Aviso sobre o resultado: nada encontrado (com como remover os filtros) ou só parte dos termos. */
-function Warning({ report, term, filtered, onClear, live }: { report: SearchReport; term: string; filtered: boolean; onClear: () => void; live: boolean }) {
+/** Aviso sobre o resultado: nada encontrado (com caminhos para continuar) ou só parte dos termos. */
+function Warning({ project, report, term, filters, onClear, live }: {
+  project: string;
+  report: SearchReport;
+  term: string;
+  filters: { key: string; label: string; remove: () => void }[];
+  onClear: () => void;
+  live: boolean;
+}) {
   if (!report.total) {
-    if (!term && !filtered) return <Empty live={live}>{S.empty}</Empty>;
+    if (!term && !filters.length) return (
+      <>
+        <Empty live={live}>{S.empty}</Empty>
+        <FirstSteps />
+      </>
+    );
+    const words = [...new Set(term.split(/\s+/).filter((w) => w.length > 2))];
     return (
       <Notice tone="atencao" live={live}>
         <p>{term ? S.nothing(term) : S.nothingFiltered}</p>
-        {filtered && (
-          <p>
-            {S.activeFilters}
-            <button type="button" className="link" onClick={onClear}>
-              {S.removeFilters}
+        {filters.length > 0 && (
+          <div className="pb-recuperar">
+            <p>{S.activeFilters}</p>
+            {filters.map((f) => (
+              <button key={f.key} type="button" className="botao" onClick={f.remove}>
+                {S.removeFilter(f.label)}
+              </button>
+            ))}
+            {filters.length > 1 && (
+              <button type="button" className="botao" onClick={onClear}>
+                {S.removeFilters}
+              </button>
+            )}
+          </div>
+        )}
+        {term && (
+          <div className="pb-recuperar">
+            <p>{words.length > 1 ? S.tryWords : S.tryOther}</p>
+            {words.length > 1 &&
+              words.slice(0, 5).map((w) => (
+                <button key={w} type="button" className="botao" onClick={() => setSearchTerm(w, true)}>
+                  {S.searchOnly(w)}
+                </button>
+              ))}
+            <a className="botao" href={href(project, "graph")}>
+              {S.browse}
+            </a>
+            <button type="button" className="botao" onClick={() => requestEdit({ entity: "nodes", action: "create", fields: { title: term } })}>
+              {S.createFrom(term)}
             </button>
-          </p>
+          </div>
         )}
       </Notice>
     );

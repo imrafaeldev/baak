@@ -1,12 +1,14 @@
 // Cartão de destaque do melhor nó: resumo, apelidos, vizinhos mais próximos, canvases que o citam e as ações
 // "Abrir no grafo" e "Ver vizinhança".
-import type { CanvasText, Node, SearchHit } from "../../api";
+import { CanvasState } from "../../components/CanvasState";
+import type { CanvasIndexEntry, CanvasText, Node, SearchHit } from "../../api";
 import { Icon, typeIcon } from "../../components/Icon";
 import { relationLabel, statusLabel, T, typeLabel } from "../../i18n";
 import { href, nodeHref } from "../../router";
 import { STATUS_VAR, typeColor } from "../../theme";
 import { effectiveStatus } from "../graph/model";
 import type { Neighbor } from "./model";
+import { Snippet } from "./Results";
 
 const S = T.search;
 
@@ -16,6 +18,7 @@ export function Featured({
   node,
   neighbors,
   canvases,
+  index,
   domain,
 }: {
   project: string;
@@ -23,6 +26,7 @@ export function Featured({
   node?: Node;
   neighbors: { edge: Pick<Neighbor["edge"], "id" | "type">; node: Pick<Node, "id" | "title">; out: boolean }[];
   canvases: Pick<CanvasText, "id" | "titulo">[];
+  index: Map<string, CanvasIndexEntry>;
   /** nome do domínio, já resolvido */
   domain: string;
 }) {
@@ -31,6 +35,7 @@ export function Featured({
   const aliases = node?.aliases ?? [];
   return (
     <aside className="pb-destaque" aria-label={S.featured}>
+      <p className="pb-dest-ordem">{S.first}</p>
       <div className="pb-dest-topo">
         <span style={{ color: typeColor(type) }}>
           <Icon name={typeIcon(type)} className="ico pb-dest-ico" />
@@ -53,6 +58,7 @@ export function Featured({
         </div>
       </div>
       <p className="pb-dest-resumo">{node?.summary ?? hit.summary}</p>
+      {S.snippetFrom[hit.snippetField ?? ""] && hit.snippet.includes("«") && <Snippet text={hit.snippet} field={hit.snippetField} />}
       {aliases.length > 0 && (
         <p className="pb-dest-apelidos">
           {S.alsoCalled}
@@ -84,7 +90,8 @@ export function Featured({
                 <a href={href(project, "canvas", c.id)}>
                   <Icon name="documento" />
                   {c.titulo}
-                </a>
+                </a>{" "}
+                <CanvasState entry={index.get(c.id)} quiet />
               </li>
             ))}
           </ul>

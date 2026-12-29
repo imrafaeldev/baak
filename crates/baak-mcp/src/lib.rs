@@ -1,6 +1,6 @@
 //! MCP server for agents. Tool names and payloads are English; every tool except `baak_projects`
 //! takes an optional `project` (default: `BAAK_PROJECT`, else the project whose root contains the
-//! working directory, else the working directory's name).
+//! working directory). An unresolved checkout requires the person's choice.
 
 use std::path::PathBuf;
 
@@ -31,7 +31,9 @@ não deixou nada que valha registro, chame baak_nothing_to_record. Para explicar
 com canvas_create (DSL JSON, nunca HTML) ligado aos nós do grafo em 'nodes'; corrija os erros pelo 'code', \
 'path' e 'hint' que a resposta traz. Atualize com canvas_update enviando a revisão atual ('revision'). \
 canvas_open devolve a URL do canvas no visualizador local. Há vários projetos (baak_projects lista): sem \
-'project', vale o do diretório da sessão; passe 'project' em qualquer ferramenta para ler ou gravar em outro.";
+'project', vale o do diretório da sessão; passe 'project' em qualquer ferramenta para ler ou gravar em outro. \
+Quando receber PROJECT_SELECTION_REQUIRED, apresente a pergunta e as opções à pessoa antes de continuar. \
+Passe o identificador escolhido em project. Se precisar cadastrar, use a tela Projetos para vincular, importar ou criar. Nunca peça credenciais no chat.";
 
 const INSTRUCTIONS_EN: &str = "Baak is this workspace's knowledge graph. Before exploring code, call baak_context \
 (and baak_search or baak_neighbors for details). Expired or suspect 'attention' items related to the request are \
@@ -43,7 +45,9 @@ At the end, record what you learned with baak_record, or baak_add_node and baak_
 call baak_nothing_to_record. For visual explanations create a canvas linked to graph nodes using canvas_create \
 with the JSON DSL, not HTML. Correct errors using code, path, and hint. Update a canvas with its current revision \
 using canvas_update; canvas_open returns its local viewer URL. baak_projects lists projects. By default, tools use \
-the session's project; pass project explicitly to read or write another project.";
+the session's project; pass project explicitly to read or write another project. \
+On PROJECT_SELECTION_REQUIRED, present the question and choices to the person before continuing. \
+Pass the chosen identifier as project. When registration is needed, use the Projects screen to link, import or create. Never ask for credentials in chat.";
 
 /// The environment a server honors, read once ([`Env::from_process`]) so that nothing below
 /// depends on process-wide state and tests can run with any environment.
@@ -364,7 +368,59 @@ impl Server {
         if let Some(p) = &self.env.project {
             return Ok(p.clone());
         }
-        self.baak.discover_project(&self.cwd).await
+        let (matches, _) = self.baak.registered_checkout(&self.cwd).await?;
+        if let [project] = matches.as_slice() {
+            self.baak.project(project).await?;
+            return Ok(project.clone());
+        }
+        Err(BaakError::new("PROJECT_SELECTION_REQUIRED", "choose a project for this checkout").at("project"))
+    }
+
+    async fn project_selection(&self) -> Result<Value, BaakError> {
+        let (matches, suggestion) = self.baak.registered_checkout(&self.cwd).await?;
+        let store = self.baak.store();
+        let catalog = store.catalog();
+        let mut candidates = Vec::new();
+        for project in &matches {
+            let connection = project.split_once("--").map_or("default", |(connection, _)| connection);
+            candidates.push(json!({"project": project, "connection": connection, "registered": true, "linked": true}));
+        }
+        if matches.is_empty() && !suggestion.is_empty() {
+            let projects = self.baak.projects().await?;
+            for project in &projects {
+                let (connection, name) = project.name.split_once("--").unwrap_or(("default", &project.name));
+                if name == suggestion {
+                    candidates.push(json!({"project": project.name, "connection": connection, "registered": true}));
+                }
+            }
+            if let Some(catalog) = catalog {
+                for connection in catalog.connections().await.map_err(baak_engine::store_error)? {
+                    if connection == "default" {
+                        continue;
+                    }
+                    let id = format!("{connection}--{suggestion}");
+                    if projects.iter().any(|p| p.name == id) {
+                        continue;
+                    }
+                    if catalog.available_at(&connection).await.is_ok_and(|projects| projects.iter().any(|p| p.name == suggestion)) {
+                        candidates.push(json!({"project": id, "connection": connection, "registered": false}));
+                    }
+                }
+            }
+        }
+        let english = baak_core::locale::Locale::resolve(self.env.language.as_deref(), None, None)
+            == baak_core::locale::Locale::English;
+        let question = if english {
+            "Which Baak project should this checkout use?"
+        } else {
+            "Qual projeto do Baak este checkout deve usar?"
+        };
+        Ok(json!({
+            "question": question, "suggestedName": suggestion, "directory": self.cwd,
+            "candidates": candidates,
+            "actions": if catalog.is_some() { vec!["select", "connect", "import", "create"] } else { vec!["select"] },
+            "projectsUrl": format!("{}/#/", self.app_base()),
+        }))
     }
 
     pub(crate) fn meta(&self, args: &Value) -> Result<WriteMeta, BaakError> {
@@ -395,6 +451,10 @@ impl Server {
         } else {
             match self.project(args).await {
                 Ok(p) => p,
+                Err(e) if e.code == "PROJECT_SELECTION_REQUIRED" => {
+                    let selection = self.project_selection().await.map_err(|error| json!({"error": error}))?;
+                    return Err(json!({"error": e, "projectSelection": selection}));
+                }
                 Err(e) => return Err(json!({"error": e})),
             }
         };
@@ -468,14 +528,22 @@ impl Server {
     /// `baak_projects`: every project with its counts, and the default of this session (what
     /// applies when a tool gets no `project`).
     pub(crate) async fn projects_overview(&self, linked_only: bool) -> Result<Value, BaakError> {
-        let default = self.default_project().await?;
+        let (registered, suggested) = self.baak.registered_checkout(&self.cwd).await?;
+        let selection = if self.env.project.is_none() && registered.len() != 1 && !linked_only {
+            Some(self.project_selection().await?)
+        } else {
+            None
+        };
+        let default = self.env.project.clone().or_else(|| {
+            (registered.len() == 1).then(|| registered[0].clone())
+        });
         let store = self.baak.store();
         let mut projects = Vec::new();
         let mut default_exists = false;
         for p in self.baak.projects().await? {
-            default_exists |= p.name == default;
+            default_exists |= default.as_deref() == Some(&p.name);
             if linked_only {
-                if p.name == default || self.baak.context_linked(&default, &p.name) {
+                if default.as_ref().is_some_and(|default| p.name == *default || self.baak.context_linked(default, &p.name)) {
                     projects.push(json!({"name":p.name, "revision":p.revision}));
                 }
                 continue;
@@ -513,7 +581,11 @@ impl Server {
                 .is_some_and(|n| !n.starts_with('.'))));
             projects.push(entry);
         }
-        Ok(json!({"default": default, "defaultExists": default_exists, "projects": projects}))
+        let unavailable = store.unavailable_projects().await.map_err(baak_engine::store_error)?;
+        Ok(json!({
+            "default": default.unwrap_or(suggested), "defaultExists": default_exists,
+            "projects": projects, "projectSelection": selection, "unavailableProjects": unavailable,
+        }))
     }
 
     /// The project of a request that carries none: the session's default.

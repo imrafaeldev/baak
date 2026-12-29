@@ -186,7 +186,7 @@ try {
   seedDec(["change", "archive", "dec-fim", "--revision", "1"]);
 
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -340,7 +340,12 @@ try {
     await panel.getByText(/Editar campos não é revisar/).waitFor();
     await panel.getByText(/nível de confiança rebaixado e os itens que dependem dele ficam suspeitos/).waitFor();
     await panel.getByText(/O item fica obsoleto: sai das leituras de válidos, mas não é apagado/).waitFor();
-    assert.equal(await panel.getByRole("radio", { name: /Sem alteração/ }).isChecked(), true);
+    // nenhuma decisão vem marcada: registrar só depois de escolher
+    assert.equal(await panel.getByRole("radio", { checked: true }).count(), 0);
+    assert.equal(await panel.getByRole("button", { name: "Registrar decisão" }).isDisabled(), true);
+    await panel.getByRole("radio", { name: /Sem alteração/ }).check();
+    // o caminho por terminal continua inteiro, recolhido
+    await panel.getByText("Registrar pelo terminal", { exact: true }).click();
 
     // decisão "sem alteração" com nota: o comando sai com item, projeto e nota
     await panel.getByLabel("Nota da revisão (motivo, opcional)").fill("fonte conferida, nada muda");
@@ -374,16 +379,19 @@ try {
     await edgeRow.getByRole("button", { name: /^Revisar / }).click();
     const edgePanel = edgeRow.locator(".revisao-handoff");
     await edgePanel.getByRole("radio", { name: /Inválido/ }).check();
+    await edgePanel.getByText("Registrar pelo terminal", { exact: true }).click();
     assert.match(await edgePanel.locator(".comando code").innerText(), /--result invalid/);
     seed(["revalidate", edge, "--result", "changed"]);
     await edgePanel.getByRole("button", { name: "Copiar comando" }).click();
     const conflict = edgePanel.getByRole("alert");
     await conflict.getByText("O item mudou desde que você abriu a revisão").waitFor();
     await conflict.getByText(/Outra revisão foi registrada: .*, por test/).waitFor();
-    await conflict.getByText("O comando não foi copiado. Releia o motivo e as fontes antes de decidir.").waitFor();
+    await conflict.getByText("Nada foi registrado nem copiado. Releia o motivo e as fontes antes de decidir.").waitFor();
     assert.notEqual(await page.evaluate(() => navigator.clipboard.readText()), await edgePanel.locator(".comando code").innerText());
     // reler adota o estado atual; copiar volta a funcionar
     await conflict.getByRole("button", { name: "Reler o item e continuar" }).click();
+    assert.equal(await edgePanel.getByRole("radio", { checked: true }).count(), 0, "a decisão antiga não vale para o que mudou");
+    await edgePanel.getByRole("radio", { name: /Sem alteração/ }).check();
     await edgePanel.getByRole("button", { name: "Copiar comando" }).click();
     await edgePanel.getByText("Comando copiado. Rode no terminal e depois atualize o status.").first().waitFor();
 
@@ -391,11 +399,39 @@ try {
     const third = queue.locator('li.fila-item[data-id="concept:gov-terceiro"]');
     await third.getByRole("button", { name: "Revisar Gov terceiro" }).click();
     const thirdPanel = third.locator(".revisao-handoff");
+    await thirdPanel.getByRole("radio", { name: /Sem alteração/ }).check();
+    await thirdPanel.getByText("Registrar pelo terminal", { exact: true }).click();
     await thirdPanel.getByRole("button", { name: "Copiar comando" }).click();
     await thirdPanel.getByText(/Comando copiado/).first().waitFor();
     seed(["revalidate", "concept:gov-terceiro", "--result", "invalid"]);
     await thirdPanel.getByRole("button", { name: "Já rodei: atualizar status" }).click();
     await thirdPanel.getByRole("alert").getByText(/Outra revisão foi registrada/).waitFor();
+
+    // gravação direta em duas sessões: a primeira confirma no próprio objeto, a segunda não sobrescreve
+    node("origem");
+    seed(["add-node", "--type", "concept", "--id", "concept:gov-duas", "--title", "Gov duas", "--summary", "Aberto em duas sessões", "--source", "conversation:teste de governança", "--no-domain"]);
+    seed(["link", "concept:gov-duas", "depends-on", "concept:gov-origem", "--description", "depende da origem"]);
+    seed(["update-node", "concept:gov-origem", "--summary", "Resumo novo da origem"]);
+    const session = async () => {
+      const p = await context.newPage();
+      p.setDefaultTimeout(10000);
+      await p.goto(`${origin}/#/p/${project}/pending?rev=${encodeURIComponent("concept:gov-duas")}`);
+      const at = p.locator('li.fila-item[data-id="concept:gov-duas"] .revisao-handoff');
+      await at.getByRole("radio", { name: /Alterado/ }).check();
+      return { p, at };
+    };
+    const [one, two] = [await session(), await session()];
+    await one.at.getByRole("button", { name: "Registrar decisão" }).click();
+    await one.at.getByRole("heading", { name: "Decisão registrada" }).waitFor();
+    await one.at.getByText(/Revisão registrada: alterad[ao], .*Agora o item está ativo\./).waitFor();
+    await two.at.getByRole("button", { name: "Registrar decisão" }).click();
+    await two.at.getByRole("alert").getByText("O item mudou desde que você abriu a revisão").waitFor();
+    await two.at.getByText("Você leu:").first().waitFor();
+    await two.at.getByText("Agora:").first().waitFor();
+    const twice = await (await fetch(`${origin}/api/projects/${project}/nodes/${encodeURIComponent("concept:gov-duas")}`)).json();
+    assert.equal(twice.cycle.reviews, 1, "só a primeira decisão foi gravada");
+    await one.p.close();
+    await two.p.close();
 
     // a revisão aberta pela URL de um item que já saiu da fila é explicada, não some em silêncio
     await page.goto(`${origin}/#/p/${project}/pending?rev=${encodeURIComponent(edge)}`);
@@ -408,8 +444,10 @@ try {
     await page.goto(`${origin}/#/p/${project}/graph?sel=${encodeURIComponent("concept:gov-dependente")}`);
     const inspector = page.locator(".grafo-inspector");
     await inspector.locator(".revisao-handoff").waitFor();
+    await inspector.getByRole("radio", { name: /Sem alteração/ }).check();
+    await inspector.getByText("Registrar pelo terminal", { exact: true }).click();
     assert.match(await inspector.locator(".comando code").innerText(), /^baak revalidate 'concept:gov-dependente' --result unchanged --project 'governanca'/);
-    const toQueue = inspector.getByRole("link", { name: "Revisar na fila de Revisão →" });
+    const toQueue = inspector.getByRole("link", { name: "Abrir na Revisão do conhecimento →" });
     assert.match(await toQueue.getAttribute("href"), /\/pending\?rev=concept%3Agov-dependente$/);
     await toQueue.click();
     await queue.locator('li.fila-item[data-id="concept:gov-dependente"] .revisao-handoff').waitFor();
@@ -575,7 +613,7 @@ try {
     assert.equal(await situation(page).getAttribute("data-situacao"), "blocked");
     await situation(page).getByText("Bloqueada: dependências ainda não concluídas").waitFor();
     assert.equal(await situation(page).getByRole("link", { name: "Ver bloqueio" }).getAttribute("href"), "#/p/inicio/changes/ini-bloqueada");
-    await card(page).getByRole("link", { name: "Abrir a Change Proposta que aguarda" }).click();
+    await card(page).getByRole("link", { name: "Abrir Change Proposta que aguarda" }).click();
     await page.locator(".ch-proximo").getByText(/Contrato ini-bloqueada · revisão 1/).waitFor();
     assert.ok(!page.url().includes("rev="), "abre a revisão atual");
 
@@ -598,13 +636,13 @@ try {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await ctx.close();
 
-    // vazio: sem Changes abertas, sem cartão de retomada; busca e exploração primeiro
+    // vazio: sem Changes abertas, sem cartão de retomada; primeiros passos
     [ctx, page] = await fresh();
     await page.goto(home("vazio"));
-    await page.locator(".in-comecar").waitFor();
+    await page.getByRole("region", { name: "Comece a registrar o conhecimento" }).getByRole("button", { name: "Criar o primeiro nó" }).waitFor();
     await page.waitForTimeout(500);
     assert.equal(await card(page).count(), 0, "sem cartão vazio");
-    await page.locator(".in-comecar").getByRole("link", { name: /Buscar no projeto/ }).waitFor();
+    assert.equal(await page.locator(".in-comecar").count(), 0, "projeto vazio: primeiros passos no lugar de buscar e explorar");
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await ctx.close();
 
@@ -629,7 +667,7 @@ try {
     await situation(page).getByText("Não foi possível conferir a situação agora.").waitFor();
     await page.locator(".in-comecar").waitFor();
     failNext = false;
-    await situation(page).getByRole("button", { name: "Tentar de novo" }).click();
+    await situation(page).getByRole("button", { name: "Recarregar a situação da Change" }).click();
     await page.locator('.in-situacao[data-situacao="pending"]').waitFor();
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await ctx.close();
@@ -726,7 +764,7 @@ try {
       pg.on("pageerror", (e) => failures.push(e.message));
       pg.setDefaultTimeout(10000);
       await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       // a seção Changes vem primeiro, com estado, revisão e progresso de cada Change vinculada
       const section = pg.locator("section", { has: pg.getByRole("heading", { name: /^Changes/ }) });
       await section.waitFor();
@@ -750,7 +788,7 @@ try {
       assert.match(await back.textContent(), en ? /Work item:\s*trab-x/ : /Trabalho:\s*trab-x/);
       await back.getByRole("link", { name: "trab-x" }).click();
       await pg.waitForURL(/#\/p\/trabalho\/tasks\/trab-x\?w=trab-x$/);
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       // Change avulsa: sem seção de Trabalho
       await pg.goto(`${origin}/#/p/trabalho/changes/trab-avulsa`);
       await pg.getByRole("heading", { name: "Change avulsa", level: 1 }).waitFor();
@@ -788,7 +826,7 @@ try {
       assert.equal(await bar(pg).count(), 0, "sem Trabalho ativo, sem barra");
       assert.notEqual(await pg.locator(".in-retomar").getAttribute("data-origem"), "work");
       await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       await bar(pg).waitFor();
       await pg.waitForFunction(() => location.hash.endsWith("?w=trab-x"));
       assert.equal(await stored(pg), "trab-x", "a entrada explícita fica guardada no navegador");
@@ -860,7 +898,7 @@ try {
       assert.ok(links.every((h) => /[?&]w=trab-x(&|$)/.test(h)), "os links seguem o contexto do link");
       // abrir o Trabalho do link pela barra não o guarda; outro endereço sem w volta ao guardado
       await bar(pg).getByRole("link", { name: "Abrir a página do Trabalho trab-x" }).click();
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       assert.equal(await stored(pg), "trab-y");
       await pg.goto(`${origin}/#/p/trabalho/specs`);
       await pg.locator(".trabalho-ativo[data-work='trab-y']").waitFor();
@@ -877,7 +915,7 @@ try {
       pg.on("pageerror", (e) => failures.push(e.message));
       pg.setDefaultTimeout(10000);
       await pg.goto(`${origin}/#/p/trabalho/tasks/trab-x`);
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       for (const view of ["home", "graph", "specs"]) {
         await pg.goto(`${origin}/#/p/trabalho/${view}`);
         await bar(pg).waitFor();
@@ -966,7 +1004,7 @@ try {
         assert.ok(natures.some((n) => n.startsWith(want)), `faceta ${want} em ${natures.join(" | ")} (${locale})`);
       }
       await card.getByRole("link", { name: en ? "Open the work item" : "Abrir o Trabalho" }).click();
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       await ctx.close();
     }
 
@@ -1020,10 +1058,11 @@ try {
       // mesmo painel: nó no Grafo, Canvas, requisito nas Specs e Change
       await pg.goto(`${origin}/#/p/trabalho/graph?sel=concept:alvo-trab`);
       let p = await ready(pg, "node", "concept:alvo-trab");
-      assert.deepEqual(await groupsOf(pg), [["canvases", "1", [guia]]], `nó citado pelo canvas (${locale})`);
-      assert.equal((await p.locator("summary span").first().textContent()).trim(), en ? "Cited by" : "Quem cita");
-      assert.equal((await p.locator(".pc-via").first().textContent()).trim(), en ? "cited in the Canvas" : "cita no Canvas");
-      assert.equal(await p.locator(`a[href^='#/p/trabalho/canvas/${guia}']`).count(), 1, "link para quem cita");
+      // o canvas aparece uma vez, no alto dos detalhes; o painel diz que não há mais ninguém
+      assert.equal(await pg.locator(".grafo-inspector .explicado-em").getByText("Guia do Trabalho").count(), 1);
+      assert.deepEqual(await groupsOf(pg), [], `canvas não repetido (${locale})`);
+      assert.equal((await p.locator("summary span").first().textContent()).trim(), en ? "Also cited by" : "Quem mais cita");
+      await p.getByText(en ? "Apart from the canvases above" : "Além dos canvases acima").waitFor();
       await pg.goto(`${origin}/#/p/trabalho/canvas/${guia}`);
       await ready(pg, "canvas", guia);
       assert.deepEqual(await groupsOf(pg), [["tasks", "2", ["trab-x", "trab-y"]]], `canvas marcado pelos dois Trabalhos (${locale})`);
@@ -1332,7 +1371,7 @@ try {
       assert.equal(await pg.locator(".in-destaque").getAttribute("data-id"), "trab-um", "o que estou mudando");
       await pg.locator(".in-situacao:not([data-situacao=carregando])").waitFor();
       await pg.locator(".trabalho-ativo .ta-id").click(); clicks++; screens++;
-      await pg.getByRole("heading", { name: "trab-x", level: 1 }).waitFor();
+      await pg.locator(".pt-hero").getByText("trab-x", { exact: true }).waitFor();
       await pg.getByText("Nó do Trabalho X").first().waitFor();
       const after = { screens, clicks };
       assert.ok(after.screens <= 1, `no máximo uma troca de tela: ${JSON.stringify(after)}`);

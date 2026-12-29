@@ -104,7 +104,7 @@ function build() {
 
 async function serve() {
   const child = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -137,7 +137,12 @@ try {
   const map = (page, fn, arg) => page.evaluate(([code, x]) => new Function("map", "x", `return (${code})(map, x)`)(document.querySelector(".grafo-mapa").graphEngine, x), [fn.toString(), arg]);
   const positions = (page) => map(page, (map) => Object.fromEntries([...map.els.nodes.values()].map((n) => [n.id, [Math.round(n.x), Math.round(n.y)]])));
   const withClass = (page, cls) => map(page, (map, c) => map.els.withClass(c).map((e) => e.id).sort(), cls);
-  const menu = (page, name) => page.locator(".grafo-lateral").getByRole("button", { name, exact: true }).click();
+  const menu = async (page, name) => {
+    // as análises ficam recolhidas na lateral até alguém procurar por elas
+    const group = page.locator(".grafo-lateral #sec-analises");
+    if (!(await group.evaluate((d) => d.open))) await group.locator("summary").first().click();
+    await page.locator(".grafo-lateral").getByRole("button", { name, exact: true }).click();
+  };
   const panel = (page) => page.locator(".analise");
   /** o que a análise acendeu está à vista, fora do que o painel cobre */
   const uncovered = async (page, ids) => {
@@ -237,8 +242,8 @@ try {
       await menu(page, "Rastro dos agentes");
       await box.getByText("chargeback").waitFor();
       await box.getByRole("button", { name: "Criar nó" }).click();
-      await page.getByRole("button", { name: "Baixar e continuar" }).click();
-      await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some((i) => i.value === "chargeback"));
+      // o nó novo abre preenchível antes da cópia local
+      await page.waitForFunction(() => [...document.querySelectorAll(".baak-sync input, .baak-sync textarea")].some((i) => i.value === "chargeback"));
     },
     // ---------------------------------------------------------------- conexões que faltam
     async pontes() {

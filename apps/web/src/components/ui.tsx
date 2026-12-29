@@ -14,7 +14,7 @@ import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStor
 import { createPortal } from "react-dom";
 import type { ApiError } from "../api";
 import type { Resource } from "../data";
-import { fmt, T } from "../i18n";
+import { fmt, T, utc, when } from "../i18n";
 import { closeSheet, registerSheet, setSheetHeight, useMobile, useSheet } from "../layers";
 import { Icon, type IconName } from "./Icon";
 
@@ -74,7 +74,8 @@ export function Loading({ what = T.ui.loading }: { what?: string }) {
   );
 }
 
-export function Failure({ error, retry, retained }: { error: Error | ApiError; retry?: () => void; retained?: boolean }) {
+/** `part` diz o que será recarregado, para telas em que mais de uma parte pode falhar. */
+export function Failure({ error, retry, retained, part }: { error: Error | ApiError; retry?: () => void; retained?: boolean; part?: string }) {
   const hint = "hint" in error ? error.hint : undefined;
   return (
     <div className="estado falha" role="alert">
@@ -85,7 +86,7 @@ export function Failure({ error, retry, retained }: { error: Error | ApiError; r
       </div>
       {retry && (
         <button type="button" onClick={retry}>
-          {T.ui.retry}
+          {part ? T.ui.reloadPart(part) : T.ui.retry}
         </button>
       )}
     </div>
@@ -119,23 +120,25 @@ export function Notice({ tone = "info", children, live = false }: { tone?: Tone;
 export function Async<T>({
   of,
   loading,
+  part,
   empty,
   emptyText,
   children,
 }: {
   of: Resource<T>;
   loading?: string;
+  part?: string;
   empty?: (data: T) => boolean;
   emptyText?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   if (of.data === undefined) {
-    if (of.error) return <Failure error={of.error} retry={of.reload} />;
+    if (of.error) return <Failure error={of.error} retry={of.reload} part={part} />;
     return <Loading what={loading} />;
   }
   return (
     <>
-      {of.error && <Failure error={of.error} retry={of.reload} retained />}
+      {of.error && <Failure error={of.error} retry={of.reload} part={part} retained />}
       {empty?.(of.data) ? <Empty>{emptyText}</Empty> : children(of.data)}
     </>
   );
@@ -502,7 +505,51 @@ export async function writeClipboard(text: string) {
 }
 
 /** Copia `text` (ou o que `load` devolver, ex.: o Markdown de uma rota) e anuncia o resultado. */
-export function CopyButton({ text, load, label = T.ui.copy, className = "" }: { text?: string; load?: () => Promise<string>; label?: string; className?: string }) {
+/**
+ * "Mais": ações de menor frequência recolhidas atrás de um botão, com os rótulos inteiros. Escape e toque fora fecham;
+ * Escape devolve o foco ao botão.
+ */
+export function MoreMenu({ label = T.ui.more, className = "", children }: { label?: string; className?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [open]);
+  return (
+    <div
+      ref={box}
+      className={`mais-acoes ${className}`}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open || e.defaultPrevented) return;
+        e.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      <button ref={button} type="button" className="acao" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <Icon name="reticencias" /> {label}
+      </button>
+      <div id={id} className="mais-acoes-lista" hidden={!open}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function CopyButton({ text, load, label = T.ui.copy, className = "", onCopied }: {
+  text?: string;
+  load?: () => Promise<string>;
+  label?: string;
+  className?: string;
+  onCopied?: () => void;
+}) {
   const [state, setState] = useState<"" | "ok" | "erro">("");
   useEffect(() => {
     if (!state) return;
@@ -518,6 +565,7 @@ export function CopyButton({ text, load, label = T.ui.copy, className = "" }: { 
           await writeClipboard(text ?? (load ? await load() : ""));
           setState("ok");
           announce(T.ui.copied);
+          onCopied?.();
         } catch (e) {
           setState("erro");
           announce(e instanceof Error ? `${T.ui.copyFailed}: ${e.message}` : T.ui.copyFailed);
@@ -527,5 +575,15 @@ export function CopyButton({ text, load, label = T.ui.copy, className = "" }: { 
       <Icon name={state === "ok" ? "confere" : "copiar"} />
       <span>{state === "ok" ? T.ui.copied : state === "erro" ? T.ui.copyFailed : label}</span>
     </button>
+  );
+}
+
+/** Instante na hora de quem lê, com o UTC na dica: o mesmo formato em todas as telas. */
+export function Stamp({ iso, empty = "—" }: { iso?: string | null; empty?: string }) {
+  if (!iso) return <>{empty}</>;
+  return (
+    <time dateTime={iso} title={utc(iso)}>
+      {when(iso)}
+    </time>
   );
 }

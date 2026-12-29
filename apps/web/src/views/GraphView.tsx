@@ -97,6 +97,12 @@ export function GraphView({ project }: { project: string }) {
     ]);
     return { page, schema };
   });
+  // voltar do leitor no celular: a folha do canvas reabre onde estava (depois de a casca fechar as camadas da tela anterior)
+  useEffect(() => {
+    if (!isMobile() || !parseState(currentRoute().query).canvas) return;
+    const frame = requestAnimationFrame(() => openSheet("canvas", null, "full"));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   return (
     <>
       {/* o palco não tem título visível: o h1 dá a leitores de tela a mesma hierarquia das outras telas (UI-01) */}

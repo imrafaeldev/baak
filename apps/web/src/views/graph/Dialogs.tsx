@@ -160,6 +160,14 @@ export function Palette({ request, onClose }: { request: PaletteRequest; onClose
     }
     const out: Item[] = [];
     if (!term) {
+      // primeiro o que dá para fazer com a seleção; os destinos vêm por último
+      if (state.sel && idx.nodes.has(state.sel) && !request.nodesOnly) {
+        out.push(
+          ...commands
+            .filter((c) => c.toolbar && !c.hidden && commandAvailable(c, cmdCtx))
+            .map((c) => ({ key: `cmd:${c.id}:objeto`, group: T.graph.paletteObject, label: commandLabel(c, cmdCtx), hint: c.key, icon: c.icon, run: () => c.run(cmdCtx) })),
+        );
+      }
       for (const r of readPref<Recent[]>(RECENTS, [])) {
         if (request.nodesOnly && r.kind !== "no") continue;
         const it =
@@ -173,10 +181,6 @@ export function Palette({ request, onClose }: { request: PaletteRequest; onClose
                     ? { key: `cmd:${c.id}:r`, group: T.graph.paletteGroups.recentes, label: commandLabel(c, cmdCtx), hint: c.key, icon: c.icon, recent: r, run: () => c.run(cmdCtx) }
                     : null;
                 })();
-        if (it) out.push(it);
-      }
-      if (state.sel && idx.nodes.has(state.sel) && !request.nodesOnly) {
-        const it = nodeItem(state.sel, T.graph.paletteGroups.nos);
         if (it) out.push(it);
       }
       if (!request.nodesOnly) out.push(...goToItems(""));
@@ -199,6 +203,8 @@ export function Palette({ request, onClose }: { request: PaletteRequest; onClose
           if (it) out.push(it);
         }
       }
+      const order = ["acao", "modo", "layout"].map((s) => T.graph.paletteGroups[s]);
+      out.push(...commandItems(term).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)));
       out.push(...goToItems(term));
     }
     return out;

@@ -1,6 +1,7 @@
 // Palco do grafo: chips dos filtros ativos, avisos (corte por limite, região mais conectada), fundo (grade e regiões),
 // o contêiner do mapa, minimapa, controles de navegação, barra flutuante da seleção, cartão de hover e barra de
 // status. O que acompanha a câmera (fundo, minimapa, barra flutuante) é desenhado fora do React, a cada quadro.
+import { FirstSteps } from "../../components/FirstSteps";
 import { AnalysisPanel, CompassLabels, ReachNotice, TimeBar } from "./Analyses";
 import { Investigation } from "./Investigation";
 import { ColorKey, CommunityNotice, Overview } from "./Overview";
@@ -61,7 +62,8 @@ function SavedQueryLine() {
 }
 
 export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLDivElement | null>; hover: Store<HoverInfo | null>; densest: boolean; onDensest: () => void }) {
-  const { engine, view, state, mobile, actions, community, undrawable } = useGraph();
+  const { engine, view, state, idx, mobile, actions, community, undrawable } = useGraph();
+  const blank = !idx.graph.nodes.length;
   const chips = useActiveFilters();
   const tabs = useId();
   const pano = usePanorama();
@@ -149,7 +151,7 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
           <div className="palco" inert={state.list} aria-hidden={state.list || undefined}>
             <Backdrop />
             <PanoramaLayer pano={pano} />
-            {pano.overview ? <Overview pano={pano} /> : <ColorKey />}
+            {pano.overview ? <Overview pano={pano} /> : !blank && <ColorKey />}
             <p id="grafo-instrucoes" className="vh">
               {T.graph.instructions}
             </p>
@@ -171,9 +173,16 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
                 </button>
               </div>
             )}
+            {blank ? (
+              <div className="palco-vazio">
+                <FirstSteps />
+              </div>
+            ) : (
+              !view.ids.length && !state.list && !pano.overview && <EmptyCut />
+            )}
             <CompassLabels />
-            <Minimap />
-            <Controls />
+            {!blank && <Minimap />}
+            {!blank && <Controls />}
             <TimeBar />
             {!mobile && !state.list && <FloatingToolbar />}
             {!mobile && <HoverCard store={hover} />}
@@ -183,6 +192,29 @@ export function Stage({ box, hover, densest, onDensest }: { box: RefObject<HTMLD
       </div>
       {!mobile && <StatusBar />}
     </section>
+  );
+}
+
+/** O projeto tem nós, mas este recorte não mostra nenhum: diz qual filtro esconde e como voltar. */
+function EmptyCut() {
+  const { idx, actions } = useGraph();
+  return (
+    <div className="palco-vazio" role="status">
+      <div className="recorte-vazio">
+        <h2>{T.graph.cutEmptyTitle}</h2>
+        <p>{T.graph.cutEmptyText(idx.graph.nodes.length)}</p>
+        <button
+          type="button"
+          className="primario"
+          onClick={() => {
+            actions.clearFilters();
+            actions.reset();
+          }}
+        >
+          {T.graph.cutEmptyReset}
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -98,7 +98,7 @@ Instalação / dispositivo
         │   ├── Tarefa → dossiê / vínculos / fechamento
         │   ├── Change → contrato / revisão / evidências / próximo passo
         │   └── Spec → capacidade / requisito / histórico
-        ├── Atividade → Diário | A revisar
+        ├── Atividade → Diário | Revisão do conhecimento
         └── Buscar no projeto (acesso persistente) → Nós | Canvas por faceta
 ```
 

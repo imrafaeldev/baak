@@ -38,7 +38,7 @@ let server;
 let browser;
 try {
   execFileSync(baak, ["project", "create", "shop", ...db], { stdio: "ignore" });
-  server = spawn(baak, ["serve", "--addr", addr, "--web", "apps/web/dist", ...db], { stdio: "ignore", env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" } });
+  server = spawn(baak, ["serve", "--addr", addr, "--web", "apps/web/dist", ...db], { stdio: "ignore", env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" } });
   for (let i = 0; i < 100; i++) {
     if (await fetch(`http://${addr}/api/health`).then((r) => r.ok, () => false)) break;
     await sleep(100);

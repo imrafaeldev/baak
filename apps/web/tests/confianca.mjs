@@ -97,7 +97,7 @@ try {
   run(["update-node", BUSCA, "--summary", "Busca nós, Canvas, Changes e Specs.", "--note", "busca transversal entregue"]);
 
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], {
-    env: { ...process.env, BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "", BAAK_READ_CACHE_PATH: "" },
+    env: { ...process.env, BAAK_AUTH_MODE: "off", BAAK_READ_CACHE_PATH: "" },
     stdio: "ignore",
   });
   for (let n = 0; n < 50; n++) {
@@ -217,6 +217,7 @@ try {
   await handoff.waitFor();
   await facts.getByText("Vizinho mudou:").waitFor();
   await handoff.locator("label[data-decisao='bounded'] input").check();
+  await handoff.getByText("Registrar pelo terminal", { exact: true }).click();
   const copy = handoff.getByRole("button", { name: "Copiar comando" });
   assert.ok(await copy.isDisabled(), "sem nota, delimitar não copia");
   await handoff.getByText("Escreva o motivo e a data").waitFor();
@@ -236,6 +237,7 @@ try {
   assert.equal(await handoff.getAttribute("data-estado"), "conflict");
   // relido, o comando é copiado, rodado e a tela confirma
   await conflict.getByRole("button", { name: "Reler o item e continuar" }).click();
+  await handoff.locator("label[data-decisao='bounded'] input").check();
   await copy.click();
   await page.waitForFunction(() => document.querySelector(".grafo-inspector .revisao-handoff")?.getAttribute("data-estado") === "copied");
   run(["update-node", VIS, "--valid-until", today, "--note", "o visualizador antigo foi trocado"]);

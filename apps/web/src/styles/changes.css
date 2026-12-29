@@ -280,7 +280,7 @@
 .ch-secao-cab { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; padding-bottom: 12px; border-bottom: 1px solid var(--borda); }
 .ch-secao-icone { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; border: 1px solid var(--borda-forte);
   background: var(--acento-fundo); color: var(--acento); font-size: 18px; }
-.ch-secao-num { color: var(--texto-3); font-family: var(--fonte-mono); font-size: 13px; }
+.ch-secao-num { color: var(--texto-3); font-variant-numeric: tabular-nums; font-size: 13px; }
 .ch-pagina .ch-secao-cab h2 { margin: 0; font-size: 24px; line-height: 1.2; letter-spacing: -0.01em; }
 .ch-secao .md { max-width: 80ch; }
 .ch-secao .pilha { gap: 18px; }
@@ -298,7 +298,7 @@
 .ch-pagina .metrica .valor { font-size: 26px; }
 
 /* cartões de decisão */
-.ch-pagina .bloco-cartoes .cartao .rotulo { font-family: var(--fonte-mono); text-transform: none; letter-spacing: 0; }
+.ch-pagina .bloco-cartoes .cartao .rotulo { font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
 
 /* antes e depois: cabeçalho com a operação */
 .ch-delta { margin-top: 12px; }
@@ -334,7 +334,7 @@
 .ch-passos > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: baseline; }
 .ch-passos > li:not(.ch-passo-li) { grid-template-columns: minmax(0, 1fr); }
 .ch-passo { justify-self: start; min-width: 56px; padding: 0 6px; border-radius: var(--raio-p); border: 1px solid var(--c); background: var(--c-fundo);
-  color: var(--texto); font-family: var(--fonte-mono); font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; letter-spacing: .04em;
+  color: var(--texto); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; letter-spacing: .04em;
   --c: var(--borda-forte); --c-fundo: var(--sup-2); }
 .ch-passo[data-passo="dado"] { --c: var(--papel-mecanismo); --c-fundo: var(--papel-fundo-mecanismo); }
 .ch-passo[data-passo="quando"] { --c: var(--info); --c-fundo: var(--info-fundo); }
@@ -369,7 +369,7 @@
 .ch-rolavel table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ch-rolavel th, .ch-rolavel td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--borda); overflow-wrap: normal; }
 .ch-rolavel th { color: var(--texto-3); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-.ch-operacao { font-family: var(--fonte-mono); font-size: 12px; }
+.ch-operacao { font-variant-numeric: tabular-nums; font-size: 12px; }
 .ch-linha-tempo { list-style: none; display: grid; gap: 14px; }
 .ch-linha-tempo > li { position: relative; padding-left: 20px; border-left: 2px solid var(--borda-forte); }
 .ch-linha-tempo > li::before { content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--acento); }
@@ -394,8 +394,8 @@
 .ch-requisito { margin: 0 0 24px; padding: 24px; border: 1px solid var(--borda); border-radius: 14px; background: var(--sup-1); }
 .ch-req-cab { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
 .ch-req-num { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 12px; border: 1px solid var(--acento);
-  background: var(--acento-fundo); color: var(--texto); font-family: var(--fonte-mono); font-weight: 700; font-size: 14px; }
-.ch-req-num-mini { color: var(--texto-3); font-family: var(--fonte-mono); font-size: 12px; min-width: 26px; }
+  background: var(--acento-fundo); color: var(--texto); font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; }
+.ch-req-num-mini { color: var(--texto-3); font-variant-numeric: tabular-nums; font-size: 12px; min-width: 26px; }
 .ch-req-cab h2 { margin: 0 0 4px; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; }
 .ch-req-cab .meta { font-size: 13px; }
 .ch-enunciado { margin: 0 0 18px; padding: 14px 18px; border-radius: var(--raio); background: var(--sup-2); }
@@ -425,7 +425,7 @@
   .ch-pagina button, .ch-pagina select, .ch-pagina input[type="search"] { min-height: 44px; }
   .ch-fase-sentido { display: none; }
   .ch-pagina .ch-pipeline button { min-height: 64px; }
-  .ch-ciclo-rot { font-size: 11px; white-space: nowrap; }
+  .ch-ciclo-rot { font-size: 12px; white-space: nowrap; }
   /* o ciclo tem rolagem horizontal própria: seis rótulos não cabem em 320–414 px sem quebrar ou colar */
   .ch-ciclo { grid-template-columns: none; position: relative; grid-auto-flow: column; grid-auto-columns: minmax(92px, 1fr);
     overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 6px 0 4px; margin-top: 14px; }
@@ -466,7 +466,7 @@
 .ch-proximo h3 { margin: 0; font-size: 15px; }
 .ch-proximo p { margin: 0; max-width: 80ch; }
 .ch-proximo[data-historica] { border-style: dashed; }
-.ch-proximo-contrato { color: var(--texto-2); font-family: var(--fonte-mono); font-size: 12px; overflow-wrap: anywhere; }
+.ch-proximo-contrato { color: var(--texto-2); font-variant-numeric: tabular-nums; font-size: 12px; overflow-wrap: anywhere; }
 .ch-proximo-acao { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--ok); border-radius: var(--raio-p); background: var(--ok-fundo); }
 .ch-proximo-acao[data-liberada="0"] { border-left-color: var(--atencao); background: var(--atencao-fundo); }
 .ch-proximo-acao .selo { justify-self: start; }
@@ -522,7 +522,7 @@
 .ch-explorador .ch-campo-busca { flex-basis: 200px; max-width: none; }
 .ch-campo label { display: flex; align-items: center; gap: 8px; }
 .ch-atalho { padding: 0 5px; border: 1px solid var(--borda); border-radius: 4px; background: var(--sup-2); color: var(--texto-3);
-  font-family: var(--fonte-mono); font-size: 11px; font-weight: 400; line-height: 16px; }
+  font-family: var(--fonte-mono); font-size: 12px; font-weight: 400; line-height: 16px; }
 @media (hover: none) { .ch-atalho, .ch-previa-teclas { display: none; } }
 .ch-situacao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 32px; margin: 0 0 14px; }
 .ch-explorador .ch-situacao .ch-contagem { margin: 0; line-height: 1.4; }

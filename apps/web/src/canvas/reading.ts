@@ -45,6 +45,3 @@ export function validSection(doc: CanvasDoc | undefined, wanted: string): string
   const us = readingUnits(doc);
   return us.find((u) => u.id === wanted)?.id ?? us[0].id;
 }
-
-/** Data como o viewer a mostra: `2026-05-01 10:30Z`. */
-export const stamp = (iso?: string | null) => (iso ? iso.replace("T", " ").replace(/:\d\dZ$/, "Z") : "—");

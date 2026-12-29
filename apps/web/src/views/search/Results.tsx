@@ -1,7 +1,8 @@
 // Lista de resultados da busca: nó, canvas ou objeto de governança (Trabalho, Change, requisito, evidência), com selo
 // de tipo, id, estado, trecho com os termos destacados, o Trabalho a que pertence e, nos canvases, as seções que
 // casaram (com link para a seção no leitor).
-import type { SearchHit, SearchNature } from "../../api";
+import { CanvasState } from "../../components/CanvasState";
+import type { CanvasIndexEntry, SearchHit, SearchNature } from "../../api";
 import { Icon, type IconName, typeIcon } from "../../components/Icon";
 import { changeStateLabel, statusLabel, T, typeLabel } from "../../i18n";
 import { href, legacyHref, nodeHref } from "../../router";
@@ -10,10 +11,12 @@ import { segments } from "./model";
 
 const S = T.search;
 
-/** Trecho com os termos casados em `<mark>`. */
-export function Snippet({ text, className = "pb-trecho" }: { text: string; className?: string }) {
+/** Trecho com os termos casados em `<mark>`; `field` diz de onde ele veio quando não é o resumo do próprio item. */
+export function Snippet({ text, field, className = "pb-trecho" }: { text: string; field?: string; className?: string }) {
+  const from = field && S.snippetFrom[field];
   return (
-    <p className={className}>
+    <p className={className} data-campo={field}>
+      {from && <span className="pb-origem">{from} </span>}
       {segments(text).map((s, i) => (s.match ? <mark key={i}>{s.text}</mark> : s.text))}
     </p>
   );
@@ -62,7 +65,7 @@ function GovernanceItem({ project, hit }: { project: string; hit: SearchHit }) {
   );
 }
 
-export function ResultItem({ project, hit }: { project: string; hit: SearchHit }) {
+export function ResultItem({ project, hit, canvases }: { project: string; hit: SearchHit; canvases?: Map<string, CanvasIndexEntry> }) {
   if (isGovernance(hit.nature)) return <GovernanceItem project={project} hit={hit} />;
   const canvas = hit.nature === "canvas";
   const url = canvas ? href(project, "canvas", hit.id) : nodeHref(project, hit.id);
@@ -81,7 +84,7 @@ export function ResultItem({ project, hit }: { project: string; hit: SearchHit }
           </span>
         )}
         <code className="pb-id">{hit.id}</code>
-        {canvas && hit.state === "desatualizado" && <span className="chip small status" style={{ "--c": STATUS_VAR.expired } as React.CSSProperties}>{S.outdated}</span>}
+        {canvas && <CanvasState entry={canvases?.get(hit.id) ?? { estado: hit.state ?? "atual", apoioSuspeito: [] }} />}
         {!canvas && hit.status && hit.status !== "active" && (
           <span className="chip small status" style={{ "--c": STATUS_VAR[hit.status] } as React.CSSProperties}>
             {statusLabel(hit.status)}
@@ -94,7 +97,7 @@ export function ResultItem({ project, hit }: { project: string; hit: SearchHit }
           {hit.title}
         </a>
       </h3>
-      <Snippet text={hit.snippet || hit.summary} />
+      <Snippet text={hit.snippet || hit.summary} field={hit.snippet ? hit.snippetField : undefined} />
       {canvas && !!hit.sections?.length && (
         <ul className="pb-secoes" aria-label={S.sections}>
           {hit.sections.map((s) => (

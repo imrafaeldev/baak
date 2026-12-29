@@ -462,9 +462,9 @@ function Pipeline({ all, state, onPick }: { all: ChangeIndexEntry[]; state: stri
           const n = countOf(all, s);
           return (
             <li key={s}>
-              <button type="button" data-estado={s} aria-pressed={state === s} disabled={!n} aria-label={K.phaseLabel(stateLabel(s), n)} onClick={() => onPick(s)}>
-                <span className="ch-fase-num">{n}</span>
-                <span className="ch-fase-rot">{stateLabel(s)}</span>
+              <button type="button" data-estado={s} aria-pressed={state === s} disabled={!n} onClick={() => onPick(s)}>
+                <span className="ch-fase-num">{n}</span>{" "}
+                <span className="ch-fase-rot">{stateLabel(s)}</span>{" "}
                 <span className="ch-fase-sentido">{stateSense(s)}</span>
               </button>
             </li>

@@ -17,9 +17,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 
 const temp = mkdtempSync(join(tmpdir(), "baak-i18n-surfaces-"));
-// empty credentials also override a `.env` the server would load from the working directory
-const env = { ...process.env, HOME: join(temp, "home"), XDG_CONFIG_HOME: join(temp, "xdg"), BAAK_CONFIG_DIR: join(temp, "config"), BAAK_READ_CACHE_PATH: "", BAAK_AUTH_USER: "", BAAK_AUTH_PASSWORD: "" };
-const KEEP = ["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_USER", "BAAK_AUTH_PASSWORD"];
+const env = { ...process.env, HOME: join(temp, "home"), XDG_CONFIG_HOME: join(temp, "xdg"), BAAK_CONFIG_DIR: join(temp, "config"), BAAK_READ_CACHE_PATH: "", BAAK_AUTH_MODE: "off" };
+const KEEP = ["BAAK_CONFIG_DIR", "BAAK_READ_CACHE_PATH", "BAAK_AUTH_MODE"];
 for (const key of Object.keys(env)) if (key.startsWith("BAAK_") && !KEEP.includes(key)) delete env[key];
 mkdirSync(env.HOME, { recursive: true });
 const db = ["--database-url", "sqlite:" + join(temp, "test.db")];
@@ -247,6 +246,8 @@ try {
   await englishOnly(page, "Canvas AI");
   await page.locator("dialog.baak-ai").getByText("Close").click();
   const exported = async (format) => {
+    const more = page.locator(".doc-acoes").getByRole("button", { name: "More", exact: true });
+    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
     await page.getByRole("button", { name: "Export", exact: true }).click();
     await englishOnly(page, "export menu");
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: new RegExp(format) }).first().click()]);
@@ -313,7 +314,7 @@ try {
   const pt = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await pt.addInitScript(() => localStorage.setItem("baak.locale", "pt-BR"));
   const pg = await pt.newPage();
-  for (const [view, expected] of [["canvas", "Biblioteca"], ["changes", "Changes"], ["specs", "Specs vigentes"], ["roadmap", "Roadmap"], ["journal", "Diário"], ["tasks", "Trabalhos"]]) {
+  for (const [view, expected] of [["canvas", "Biblioteca"], ["changes", "Changes"], ["specs", "Requisitos"], ["roadmap", "Roadmap"], ["journal", "Diário"], ["tasks", "Trabalhos"]]) {
     await pg.goto(at(view));
     await settle(pg);
     assert.equal(await pg.locator("html").getAttribute("lang"), "pt-BR");
@@ -326,19 +327,35 @@ try {
   await pt.close();
   report.push("pt-BR");
 
-  // sign-in page of a protected installation
+  // First access and subsequent sign-in on a protected installation.
   const guardedAddr = `127.0.0.1:${await port()}`;
-  guarded = spawn(baak, ["serve", ...db, "--addr", guardedAddr, "--web", "apps/web/dist"], { env: { ...env, BAAK_AUTH_USER: "ana", BAAK_AUTH_PASSWORD: "secret-pass" }, stdio: "ignore" });
+  guarded = spawn(baak, ["serve", ...db, "--addr", guardedAddr, "--web", "apps/web/dist"], { env: { ...env, BAAK_AUTH_MODE: "setup", BAAK_AUTH_USER: "legacy-user", BAAK_AUTH_PASSWORD: "legacy-password" }, stdio: "ignore" });
   for (let n = 0; n < 80 && !(await fetch(`http://${guardedAddr}/api/health`).then((r) => r.status < 500, () => false)); n++) await sleep(100);
   const login = await context.newPage();
   await login.goto(`http://${guardedAddr}/`);
+  await login.getByRole("heading", { name: "Create account" }).waitFor();
+  await englishOnly(login, "first access");
+  await login.getByLabel("Username", { exact: true }).fill("shop");
+  await login.getByLabel("Password", { exact: true }).fill("fixture-password");
+  await login.getByLabel("Confirm password", { exact: true }).fill("different-password");
+  await login.getByRole("button", { name: "Create account" }).click();
+  await login.getByRole("alert").filter({ hasText: "The passwords do not match." }).waitFor();
+  await login.getByLabel("Confirm password", { exact: true }).fill("fixture-password");
+  const setupResponse = login.waitForResponse(`http://${guardedAddr}/api/auth/setup`);
+  await login.getByRole("button", { name: "Create account" }).click();
+  assert.equal((await setupResponse).status(), 200);
+  await login.locator(".baak-login-shell").waitFor({ state: "hidden" });
+  assert.deepEqual(await login.request.get(`http://${guardedAddr}/api/auth/session`).then(r => r.json()), { authenticated: true, account: "shop" });
+
+  await context.clearCookies();
+  await login.reload();
   await login.getByRole("heading", { name: "Sign in" }).waitFor();
-  await login.getByLabel("Username").fill("ana");
+  await login.getByLabel("Username").fill("shop");
   await login.getByLabel("Password").fill("wrong");
   await login.getByRole("button", { name: "Sign in" }).click();
   await login.getByRole("alert").filter({ hasText: "Invalid username or password." }).waitFor();
   await englishOnly(login, "sign-in");
-  report.push("sign-in");
+  report.push("first access", "sign-in");
 
   assert.deepEqual(errors, [], "no page errors");
   console.log(`OK • en-US without Portuguese on ${report.join(", ")}; dates in English with the São Paulo zone; pt-BR intact`);

@@ -152,7 +152,15 @@
   margin-top: 12px;
 }
 .leitor .apoio-suspeito > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   cursor: pointer;
+}
+.leitor .apoio-suspeito > summary .meta {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .leitor .apoio-suspeito > ul {
   margin: 8px 0 0;
@@ -849,7 +857,7 @@ mark.sem-conclusao {
 }
 .leitor .dg-estado {
   fill: var(--texto-2);
-  font-size: 11px;
+  font-size: 12px;
 }
 .leitor .dg-no {
   cursor: pointer;

@@ -464,6 +464,13 @@ fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry], record_
     Ok(stmts)
 }
 
+fn session_stmt(project: &str, r: &SessionRecord) -> Result<Stmt> {
+    Ok(stmt(
+        "INSERT INTO sessions (project, at, author, host, session, body) VALUES (?, ?, ?, ?, ?, ?)",
+        vec![project.into(), ts(r.at), r.author.clone().into(), r.host.clone().into(), r.session.clone().into(), to_json(r)?],
+    ))
+}
+
 impl<B: Backend> SqlStore<B> {
     async fn commit_inner(
         &self, project: &str, expected: i64, cs: &ChangeSet, journal: &[JournalEntry], record_batch: bool,
@@ -880,6 +887,28 @@ impl<B: Backend> Store for SqlStore<B> {
         })
     }
 
+    async fn create_imported_project(
+        &self,
+        project: &str,
+        import: &crate::NewProjectImport,
+    ) -> Result<Project> {
+        let now = time::now();
+        let guard = stmt(
+            "INSERT INTO projects (name, root, schema_json, revision, created_at)
+             VALUES (?, ?, ?, 1, ?) ON CONFLICT (name) DO NOTHING",
+            vec![project.into(), import.root.as_deref().into(), to_json(&import.schema)?, ts(now)],
+        );
+        let mut stmts = commit_stmts(project, &import.changes, &import.journal, false)?;
+        for record in &import.sessions {
+            stmts.push(session_stmt(project, record)?);
+        }
+        if !self.backend.atomic(guard, stmts).await? {
+            return Err(StoreError::ProjectExists(project.into()));
+        }
+        self.backend.after_write().await?;
+        Ok(Project { name: project.into(), root: import.root.clone(), revision: 1, created_at: now })
+    }
+
     async fn set_root(&self, name: &str, root: Option<&str>) -> Result<()> {
         let n = self
             .backend
@@ -1286,12 +1315,7 @@ impl<B: Backend> Store for SqlStore<B> {
     }
 
     async fn append_session(&self, project: &str, r: &SessionRecord) -> Result<()> {
-        self.backend
-            .execute(stmt(
-                "INSERT INTO sessions (project, at, author, host, session, body) VALUES (?, ?, ?, ?, ?, ?)",
-                vec![project.into(), ts(r.at), r.author.clone().into(), r.host.clone().into(), r.session.clone().into(), to_json(r)?],
-            ))
-            .await?;
+        self.backend.execute(session_stmt(project, r)?).await?;
         self.backend.after_write().await
     }
 

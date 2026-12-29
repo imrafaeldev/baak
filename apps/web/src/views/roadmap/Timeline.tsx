@@ -14,7 +14,6 @@ type Role = "atual" | "dependencia" | "dependente";
 const Card = memo(function Card({ c, i, marker, role, now }: { c: RmChange; i: number; marker: boolean; role?: Role; now: boolean }) {
   const R = T.roadmap;
   const tasks = tasksText(c);
-  const desc = [changeStateLabel(c.state), tasks, c.ready ? R.readyLong : null].filter(Boolean).join(", ");
   const waiting = c.missingDependencies.length === 0 && showsWaiting(c);
   const seals = now || c.ready || c.missingDependencies.length > 0 || waiting;
   return (
@@ -24,7 +23,8 @@ const Card = memo(function Card({ c, i, marker, role, now }: { c: RmChange; i: n
           <b>{isNoPhase(c) ? "—" : c.phase.id}</b> {phaseName(c.phase)}
         </span>
       )}
-      <button type="button" className="rm-cartao" data-id={c.id} data-estado={c.state} data-papel={role} aria-pressed={role === "atual"} aria-label={`${plainTitle(c.title)}: ${desc}`}>
+      <button type="button" className="rm-cartao" data-id={c.id} data-estado={c.state} data-papel={role} aria-pressed={role === "atual"}>
+        {tasks && <span className="vh">{tasks}</span>}
         <span className="rm-no" aria-hidden="true" />
         <span className="rm-rotulo">
           <span className="rm-id">

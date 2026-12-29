@@ -252,7 +252,11 @@ async fn indexes(req: &Asset<'_>) -> Response {
             }
         }
     }
-    let (index, texts) = legacy_view::canvas_indexes(&docs, &graph);
+    let ids = match baak.id_map(project).await {
+        Ok(ids) => ids,
+        Err(e) => return ApiError(e).into_response(),
+    };
+    let (index, texts) = legacy_view::canvas_indexes(&docs, &graph, &ids);
     no_store_json(if asset == "canvas/indice.json" {
         json!(index)
     } else {

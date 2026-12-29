@@ -1,7 +1,8 @@
 //! Project replication. Only domain commands are accepted, never arbitrary SQL or tools.
 use super::{ApiError, ApiResult, TimedJson};
+use crate::auth::ViewerActor;
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{
@@ -29,7 +30,7 @@ pub fn router() -> Router<Baak> {
 async fn status(State(baak): State<Baak>, Path(p): Path<String>) -> ApiResult<Value> {
     let store = baak.store();
     let (database, cursor) =
-        tokio::try_join!(store.cache_identity(), store.sync_cursor(&p)).map_err(store_error)?;
+        tokio::try_join!(store.project_cache_identity(&p), store.sync_cursor(&p)).map_err(store_error)?;
     Ok(TimedJson(json!({"database":database,"cursor":cursor})))
 }
 
@@ -46,7 +47,7 @@ async fn pull(
 ) -> ApiResult<Value> {
     let store = baak.store();
     let (database, head, mut rows) = tokio::try_join!(
-        store.cache_identity(),
+        store.project_cache_identity(&p),
         store.sync_cursor(&p),
         store.sync_pull(&p, q.cursor)
     )
@@ -85,7 +86,7 @@ async fn pull(
                         .and_then(|s| serde_json::from_str::<Value>(s).ok())
                     {
                         let (index, text) =
-                            crate::legacy_view::canvas_indexes(&[doc], &Value::Null);
+                            crate::legacy_view::canvas_indexes(&[doc], &Value::Null, &Default::default());
                         e["index"] = json!(index.first());
                         e["text"] = json!(text.first());
                     }
@@ -163,7 +164,7 @@ async fn ack(
     if !allowed(&h) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if baak.store().cache_identity().await.ok() != Some(b.database)
+    if baak.store().project_cache_identity(&p).await.ok() != Some(b.database)
         || b.device_id.len() > 128
         || b.cursor < 0
         || b.cursor > baak.store().sync_cursor(&p).await.unwrap_or(-1)
@@ -193,6 +194,7 @@ struct Operation {
 
 async fn push(
     State(baak): State<Baak>,
+    Extension(ViewerActor(actor)): Extension<ViewerActor>,
     Path(p): Path<String>,
     h: HeaderMap,
     Json(b): Json<Batch>,
@@ -203,12 +205,9 @@ async fn push(
     if b.operations.len() > 50 || b.device_id.is_empty() || b.device_id.len() > 128 {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    if baak.store().cache_identity().await.ok() != Some(b.database) {
+    if baak.store().project_cache_identity(&p).await.ok() != Some(b.database) {
         return StatusCode::CONFLICT.into_response();
     }
-    let actor = crate::auth::Config::from_env()
-        .map(|c| c.user)
-        .unwrap_or_else(|| "pwa".into());
     let meta = WriteMeta {
         by: Some(actor),
         session: Some(b.device_id),
