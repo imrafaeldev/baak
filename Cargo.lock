@@ -300,7 +300,7 @@ dependencies = [
 
 [[package]]
 name = "baak-cli"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "baak-core",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "baak-core"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "chrono",
  "regex",
@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "baak-engine"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "baak-core",
  "baak-store",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "baak-legacy"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "baak-core",
  "baak-store",
@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "baak-mcp"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "baak-core",
  "baak-engine",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "baak-server"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "axum 0.8.9",
  "baak-core",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "baak-store"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "async-trait",
  "baak-core",
