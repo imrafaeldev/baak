@@ -34,7 +34,9 @@ const child = spawn(program, desktop ? ["--minimized"] : ["serve"], { env: { ...
 try {
   await until("service start", health);
   assert.equal(`baak ${(await health()).version}`, version);
-  assert.equal((await fetch("http://127.0.0.1:7420/api/projects")).status, 200);
+  // a fresh installation asks for the viewer account before it shows any project
+  assert.equal((await fetch("http://127.0.0.1:7420/api/projects")).status, 401);
+  assert.equal((await (await fetch("http://127.0.0.1:7420/api/auth/session")).json()).setupRequired, true);
   const page = await fetch("http://127.0.0.1:7420/");
   assert.match(await page.text(), /<div id="root"/, "the web app is not in the package");
   // a crash of the app must not leave the service behind

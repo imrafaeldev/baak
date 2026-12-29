@@ -40,6 +40,10 @@ with tempfile.TemporaryDirectory() as directory:
     p = projects(repo)
     assert p['defaultExists'] and len(p['projects'])==1 and p['projects'][0]['root']==str(repo)
     assert projects(worktree)['default']==p['default']==projects(nested)['default']
+    # MCP asks which project an unknown checkout should use instead of registering it
+    asked = projects(other)
+    assert len(asked['projects'])==1 and asked['projectSelection']['question']
+    run(other, *cmd, 'stats')
     q = projects(other)
     assert len(q['projects'])==2 and q['default']!=p['default']
     env['BAAK_PROJECT'] = p['default']
