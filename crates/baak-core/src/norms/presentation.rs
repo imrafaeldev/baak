@@ -595,6 +595,58 @@ fn v_scope(bid: &str, ctx: &Context) -> Vec<Value> {
             ),
         ));
     }
+    let correction = &k["correcao"];
+    let citations: Vec<String> = arr(correction, "specs")
+        .iter()
+        .map(|r| {
+            format!(
+                "- `{}` · r{} · `{}`",
+                s(r, "ref"),
+                r["revisao"],
+                s(r, "hash")
+            )
+        })
+        .chain(correction.get("change").map(|r| {
+            format!(
+                "- Change `{}` · r{} · `{}`",
+                s(r, "id"),
+                r["revisao"],
+                s(r, "hash")
+            )
+        }))
+        .collect();
+    if !citations.is_empty() {
+        out.extend(md(
+            &format!("{bid}-referencias"),
+            &format!(
+                "**{}**\n\n{}",
+                l("Referências versionadas", "Versioned references"),
+                citations.join("\n")
+            ),
+        ));
+    }
+    let review = s(correction, "revisao");
+    if !review.is_empty() {
+        out.extend(md(
+            &format!("{bid}-revisao"),
+            &format!("**{}** `{review}`", l("Revisão de origem", "Source review")),
+        ));
+    }
+    for (index, finding) in arr(correction, "achados").iter().enumerate() {
+        let location = &finding["local"];
+        let mut parts = vec![format!(
+            "**{} `{}`** · `{}`\n\n{}",
+            l("Evidência do achado em", "Finding evidence for"),
+            s(finding, "tarefa"),
+            [s(location, "repo"), s(location, "path")].join("/"),
+            s(finding, "descricao")
+        )];
+        parts.extend(arr(finding, "evidencias").iter().filter_map(|evidence| {
+            let description = s(evidence, "description");
+            (!description.is_empty()).then(|| format!("- {description}"))
+        }));
+        out.extend(md(&format!("{bid}-achado-{index}"), &parts.join("\n")));
+    }
     out
 }
 
@@ -802,6 +854,24 @@ fn v_requirements(bid: &str, items: &[String], ctx: &Context) -> Vec<Value> {
     let mut out = Vec::new();
     let mut sources: Vec<(String, Vec<String>)> = Vec::new();
     for (n, (r, scenarios)) in reqs.iter().enumerate() {
+        if r.is_empty() {
+            for (i, sc) in scenarios.iter().enumerate() {
+                let steps = strs(sc, "passos")
+                    .iter()
+                    .map(|p| format!("- {p}"))
+                    .collect::<Vec<_>>();
+                out.extend(md(
+                    &format!("{bid}-r{n}-regressao-{i}"),
+                    &format!(
+                        "### {}\n\n`{}`\n\n{}",
+                        scenario_title(sc, ""),
+                        super::model::regression_ref(s(sc, "id")),
+                        steps.join("\n")
+                    ),
+                ));
+            }
+            continue;
+        }
         let (cap, rid) = r.split_once('#').unwrap_or((r, ""));
         let deltas: Vec<&Value> = arr(ctx.contract, "deltas")
             .iter()

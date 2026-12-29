@@ -3,7 +3,7 @@
 Documento JSON validado antes de gravar. Campos do sistema (`id`, `revisao`, datas, autores, `historico`, `estado`, `divergencias`, `impressoes`) nunca são enviados pelo agente.
 
 ```json
-{"versao": 1, "titulo": "…", "descricao": "…", "tema": "grafite|papel|forja|ultravioleta|acido|pergaminho|algodao-doce|maresia", "tags": ["…"],
+{"versao": 1, "titulo": "…", "descricao": "…", "tags": ["…"],
  "nos": ["servico:shop-wallet"], "fontes": ["codigo:shop-wallet:internal/withdraw/service.go:4-8"],
  "apresentacao": {"foco": false},
  "semantica": {"termos": [{"texto": "KYC", "papel": "conceito|mecanismo|evidencia|risco|conclusao"}]},

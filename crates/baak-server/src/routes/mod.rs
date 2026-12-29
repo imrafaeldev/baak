@@ -18,6 +18,7 @@ mod canvas;
 pub(crate) mod data;
 mod graph;
 pub(crate) mod daily_report;
+mod engineering_reviews;
 mod journal;
 mod journal_explore;
 pub mod live;

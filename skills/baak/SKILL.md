@@ -18,3 +18,5 @@ Nunca inclua credenciais. Um aviso de segredo exige confirmação explícita, se
 Para explicações visuais, reaproveite ou crie um canvas ligado ao grafo, valide em modo estrito e devolva a URL de `canvas_open`. Leia então [visual-review.md](visual-review.md) e [canvas.md](canvas.md).
 
 Os nomes de ferramentas, parâmetros, códigos e campos são os mesmos em português e inglês; só o texto para pessoas muda de idioma.
+
+Para investigar alterações locais de engenharia, com ou sem Change, siga [baak:review](fluxos/review.md).

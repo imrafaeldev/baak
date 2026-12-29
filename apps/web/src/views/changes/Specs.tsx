@@ -234,6 +234,7 @@ function SpecBody({ project, spec: s }: { project: string; spec: Spec }) {
           <code>{s.capability}</code>
         </p>
         <p className="descricao ch-proposito">{s.purpose ? <Markdown text={s.purpose} inline /> : K.noPurpose}</p>
+        <a className="botao" href={href(project, "reviews", undefined, { spec: s.capability })}>{T.reviews.contextLink}</a>
         <div className="ch-kpis">
           <Kpi label={K.kpiRequirements} value={fmt(s.requirements.length)} detail={K.removedCount(s.removed.length)} />
           <Kpi label={K.kpiScenarios} value={fmt(scenarios)} detail={K.mandatoryCount(mandatory)} />

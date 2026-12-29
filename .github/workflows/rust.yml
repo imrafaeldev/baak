@@ -17,6 +17,8 @@ jobs:
       - run: cargo test --locked --workspace
       - run: cargo build --locked -p baak-cli
       - run: python3 scripts/context_bench.py target/debug/baak --check
+      - run: python3 scripts/engineering_review_bench.py target/debug/baak
+      - run: python3 scripts/test_engineering_review.py target/debug/baak
       - run: python3 scripts/test_evidence.py
       - run: python3 scripts/test_context_v2.py
       - run: python3 scripts/test_i18n_mcp.py target/debug/baak
@@ -54,6 +56,8 @@ jobs:
       - run: node apps/web/tests/i18n-surfaces.mjs
         working-directory: .
       - run: node apps/web/tests/governanca.mjs
+        working-directory: .
+      - run: node apps/web/tests/engineering-reviews.mjs
         working-directory: .
       - run: node apps/web/tests/fontes.mjs
         working-directory: .

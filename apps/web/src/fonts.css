@@ -1,6 +1,6 @@
 /* Fontes da interface, servidas pelo próprio baak (nada vem de CDN: o app funciona offline e não avisa terceiros).
  * - Cada par (texto e código) é um bloco [data-fonte="<id>"], na ordem de FONTS em fonts.ts; plex é o padrão (:root).
- * - Os tokens ficam fora de themes.css de propósito: canvases usam [data-tema] próprio e não podem trocar a fonte.
+ * - Os tokens ficam fora de themes.css de propósito: os cartões do seletor usam [data-tema] próprio e não podem trocar a fonte.
  * - Só latin e latin-ext; o navegador baixa apenas os arquivos dos pares e estilos em uso.
  * - Licenças (SIL OFL 1.1) em public/licencas-fontes.txt. */
 

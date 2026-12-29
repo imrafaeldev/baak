@@ -298,7 +298,6 @@
 .ch-pagina .metrica .valor { font-size: 26px; }
 
 /* cartões de decisão */
-.ch-pagina .bloco-cartoes .cartao { border-left: 3px solid var(--tipo-decisao); }
 .ch-pagina .bloco-cartoes .cartao .rotulo { font-family: var(--fonte-mono); text-transform: none; letter-spacing: 0; }
 
 /* antes e depois: cabeçalho com a operação */
@@ -317,7 +316,7 @@
 .ch-pagina .comparacao .cartao[data-destaque] > h3 { color: var(--acento); }
 
 /* requisitos e cenários no texto do canvas */
-.ch-cenario-md { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--borda); border-left: 3px solid var(--acento); border-radius: var(--raio-p);
+.ch-cenario-md { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--borda); border-radius: var(--raio-p);
   background: var(--sup-1); }
 .ch-cenario-md .ch-cenario-nome { margin: 0 0 8px; }
 .ch-cenario-md .ch-passos { margin: 0; }
@@ -399,7 +398,7 @@
 .ch-req-num-mini { color: var(--texto-3); font-family: var(--fonte-mono); font-size: 12px; min-width: 26px; }
 .ch-req-cab h2 { margin: 0 0 4px; font-size: 22px; line-height: 1.25; letter-spacing: -0.01em; }
 .ch-req-cab .meta { font-size: 13px; }
-.ch-enunciado { margin: 0 0 18px; padding: 14px 18px; border-left: 3px solid var(--acento); border-radius: 0 var(--raio) var(--raio) 0; background: var(--sup-2); }
+.ch-enunciado { margin: 0 0 18px; padding: 14px 18px; border-radius: var(--raio); background: var(--sup-2); }
 .ch-enunciado .md { max-width: 75ch; font-size: 17px; line-height: 1.75; }
 .ch-req-ligados, .ch-req-depende { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; }
 .ch-req-fontes { margin: 0 0 12px; padding-left: 20px; font-size: 13px; color: var(--texto-2); }

@@ -137,6 +137,7 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
   const english = browserLocale() === "en-US";
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
@@ -148,7 +149,7 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ user, password }),
+        body: JSON.stringify({ user, password, remember }),
       });
       if (!response.ok) throw new Error(english ? "Invalid username or password." : "Usuário ou senha inválidos.");
       await setAccount((await response.json()).account ?? null).catch(() => {});
@@ -166,6 +167,10 @@ function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
         <h1>{english ? "Sign in" : "Entrar"}</h1>
         <label>{english ? "Username" : "Usuário"}<input type="text" autoFocus autoCapitalize="none" autoCorrect="off" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" /></label>
         <label>{english ? "Password" : "Senha"}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <label className="baak-login-lembrar">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          {english ? "Remember this browser" : "Lembrar deste navegador"}
+        </label>
         {error && <p role="alert">{error}</p>}
         <button type="submit" className="primario" disabled={busy || !user || !password}>{busy ? (english ? "Signing in…" : "Entrando…") : (english ? "Sign in" : "Entrar")}</button>
       </form>

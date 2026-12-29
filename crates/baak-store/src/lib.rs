@@ -344,6 +344,17 @@ pub trait Store: Send + Sync {
         content_type: &str,
         body: &str,
     ) -> Result<()>;
+    /// Reads the current document from the writer for a subsequent conditional update.
+    async fn get_document_primary(&self, project: &str, kind: &str, id: &str) -> Result<Option<Document>>;
+    /// Atomically inserts or replaces a document and its attachments, independent of graph revision.
+    /// None requires the document to be absent. Some requires the exact previous body.
+    async fn compare_document(
+        &self,
+        project: &str,
+        document: &baak_core::DocumentWrite,
+        expected_body: Option<&str>,
+        attachments: &[baak_core::DocumentWrite],
+    ) -> Result<bool>;
     async fn get_document(&self, project: &str, kind: &str, id: &str) -> Result<Option<Document>>;
     async fn list_documents(&self, project: &str, kind: Option<&str>) -> Result<Vec<DocumentMeta>>;
     /// Current documents with bodies; excludes revision history.

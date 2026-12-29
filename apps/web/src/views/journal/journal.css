@@ -276,6 +276,8 @@
 .journal-batch-partial { display: block; padding: 5px 44px; }
 .journal-more { padding: 8px 0; }
 .journal-more button { display: inline-flex; align-items: center; gap: 8px; }
+/* earlier events sit above: the chevron points up */
+.journal-more button svg { transform: rotate(180deg); }
 
 .journal-inspector {
   position: sticky;

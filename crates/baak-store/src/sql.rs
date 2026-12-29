@@ -364,6 +364,25 @@ fn task_stmt(project: &str, t: &Task) -> Result<Stmt> {
     ))
 }
 
+fn document_query(project: &str, kind: &str, id: &str) -> Stmt {
+    stmt(
+        "SELECT kind, id, content_type, updated_at, body FROM documents WHERE project = ? AND kind = ? AND id = ?",
+        vec![project.into(), kind.into(), id.into()],
+    )
+}
+
+fn document_from_row(row: &Row) -> Document {
+    Document {
+        meta: DocumentMeta {
+            kind: text_at(row, 0).unwrap_or_default(),
+            id: text_at(row, 1).unwrap_or_default(),
+            content_type: text_at(row, 2).unwrap_or_default(),
+            updated_at: text_at(row, 3).unwrap_or_default(),
+        },
+        body: text_at(row, 4).unwrap_or_default(),
+    }
+}
+
 fn commit_stmts(project: &str, cs: &ChangeSet, journal: &[JournalEntry], record_batch: bool) -> Result<Vec<Stmt>> {
     let mut stmts = Vec::new();
     for id in &cs.delete_edges {
@@ -1493,23 +1512,51 @@ impl<B: Backend> Store for SqlStore<B> {
         Ok(existed)
     }
 
-    async fn get_document(&self, project: &str, kind: &str, id: &str) -> Result<Option<Document>> {
-        let rows = self
-            .backend
-            .query(stmt(
-                "SELECT kind, id, content_type, updated_at, body FROM documents WHERE project = ? AND kind = ? AND id = ?",
-                vec![project.into(), kind.into(), id.into()],
+    async fn compare_document(
+        &self,
+        project: &str,
+        document: &baak_core::DocumentWrite,
+        expected: Option<&str>,
+        attachments: &[baak_core::DocumentWrite],
+    ) -> Result<bool> {
+        let now = ts(time::now());
+        let guard = match expected {
+            Some(body) => stmt(
+                "UPDATE documents SET content_type = ?, body = ?, updated_at = ?
+                 WHERE project = ? AND kind = ? AND id = ? AND body = ?",
+                vec![document.content_type.clone().into(), document.body.clone().into(), now.clone(),
+                     project.into(), document.kind.clone().into(), document.id.clone().into(), body.into()],
+            ),
+            None => stmt(
+                "INSERT INTO documents (project, kind, id, content_type, body, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (project, kind, id) DO NOTHING",
+                vec![project.into(), document.kind.clone().into(), document.id.clone().into(),
+                     document.content_type.clone().into(), document.body.clone().into(), now.clone()],
+            ),
+        };
+        let statements = attachments
+            .iter()
+            .map(|d| stmt(
+                "INSERT INTO documents (project, kind, id, content_type, body, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                vec![project.into(), d.kind.clone().into(), d.id.clone().into(), d.content_type.clone().into(),
+                     d.body.clone().into(), now.clone()],
             ))
-            .await?;
-        Ok(rows.first().map(|r| Document {
-            meta: DocumentMeta {
-                kind: text_at(r, 0).unwrap_or_default(),
-                id: text_at(r, 1).unwrap_or_default(),
-                content_type: text_at(r, 2).unwrap_or_default(),
-                updated_at: text_at(r, 3).unwrap_or_default(),
-            },
-            body: text_at(r, 4).unwrap_or_default(),
-        }))
+            .collect();
+        let written = self.backend.atomic(guard, statements).await?;
+        if written {
+            self.backend.after_write().await?;
+        }
+        Ok(written)
+    }
+
+    async fn get_document_primary(&self, project: &str, kind: &str, id: &str) -> Result<Option<Document>> {
+        let rows = self.backend.query_primary(document_query(project, kind, id)).await?;
+        Ok(rows.first().map(document_from_row))
+    }
+
+    async fn get_document(&self, project: &str, kind: &str, id: &str) -> Result<Option<Document>> {
+        let rows = self.backend.query(document_query(project, kind, id)).await?;
+        Ok(rows.first().map(document_from_row))
     }
 
     async fn list_documents(&self, project: &str, kind: Option<&str>) -> Result<Vec<DocumentMeta>> {

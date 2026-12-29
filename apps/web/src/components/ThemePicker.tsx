@@ -28,7 +28,6 @@ export function ThemeButton() {
       </button>
       {open && (
         <ThemeDialog
-          language
           current={theme}
           onPick={(id) => {
             setTheme(id);
@@ -44,7 +43,7 @@ export function ThemeButton() {
   );
 }
 
-/** Fonte da interface: vale para o app inteiro, inclusive os canvases com tema próprio. */
+/** Fonte da interface: vale para o app inteiro. */
 function FontGroup() {
   const { font, setFont } = useFont();
   return (
@@ -78,22 +77,15 @@ function FontGroup() {
   );
 }
 
-/** Diálogo de temas, reaproveitado pelo leitor de canvas (tema próprio por canvas). `reset` acrescenta "usar o do app". */
-export function ThemeDialog({
+/** Diálogo de temas, com o idioma e a fonte da interface (o único lugar deles na casca do app). */
+function ThemeDialog({
   current,
   onPick,
   onClose,
-  title = T.themes.title,
-  reset,
-  language = false,
 }: {
   current: string;
   onPick: (id: string) => void;
   onClose: () => void;
-  title?: string;
-  reset?: { label: string; onClick: () => void };
-  /** also offers the interface language and font (their only place in the app shell) */
-  language?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayer("tema", true, onClose);
@@ -121,12 +113,12 @@ export function ThemeDialog({
       }}
     >
       <div className="tema-topo">
-        <h2 id="seletor-tema-titulo">{title}</h2>
+        <h2 id="seletor-tema-titulo">{T.themes.title}</h2>
         <button type="button" className="tema-fechar" aria-label={T.themes.closeLabel} onClick={onClose}>
           {T.themes.close}
         </button>
       </div>
-      {language && <LanguagePicker className="idioma-tema tema-grupo" heading />}
+      <LanguagePicker className="idioma-tema tema-grupo" heading />
       {groups.map(([scheme, label]) => (
         <div key={scheme} className="tema-grupo" role="group" aria-label={T.themes.group(label)}>
           <h3>{label}</h3>
@@ -162,14 +154,7 @@ export function ThemeDialog({
           </div>
         </div>
       ))}
-      {language && <FontGroup />}
-      {reset && (
-        <div className="tema-grupo">
-          <button type="button" className="tema-padrao" onClick={reset.onClick}>
-            {reset.label}
-          </button>
-        </div>
-      )}
+      <FontGroup />
     </dialog>
   );
 }

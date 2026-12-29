@@ -3,7 +3,7 @@
 A JSON document validated before it is written. The DSL keys are Portuguese and stay as they are in every language. System fields (`id`, `revisao`, dates, authors, `historico`, `estado`, `divergencias`, `impressoes`) are never sent by the agent.
 
 ```json
-{"versao": 1, "titulo": "…", "descricao": "…", "tema": "grafite|papel|forja|ultravioleta|acido|pergaminho|algodao-doce|maresia", "tags": ["…"],
+{"versao": 1, "titulo": "…", "descricao": "…", "tags": ["…"],
  "nos": ["servico:shop-wallet"], "fontes": ["codigo:shop-wallet:internal/withdraw/service.go:4-8"],
  "apresentacao": {"foco": false},
  "semantica": {"termos": [{"texto": "KYC", "papel": "conceito|mecanismo|evidencia|risco|conclusao"}]},

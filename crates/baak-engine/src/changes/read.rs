@@ -24,6 +24,7 @@ pub const SECTIONS: &[&str] = &[
     "dependencias",
     "decisoes",
     "deltas",
+    "correcao",
     "tarefas",
     "estado",
     "progresso",

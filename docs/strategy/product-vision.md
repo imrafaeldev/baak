@@ -2,7 +2,7 @@
 
 Baak should let a team change an existing software system with coding agents while preserving the reasoning a future engineer will need. When someone revisits a change, they should be able to recover the current behavior, intended change, dependencies examined, evidence collected, and decisions that still need review.
 
-The [product positioning](product-positioning.md) defines the public promise. The [capability matrix](capability-matrix.md) defines the audited product. OpenAPI import, the API Workbench, and AI-guided contextual findings below are proposed directions.
+The [product positioning](product-positioning.md) defines the public promise. The [capability matrix](capability-matrix.md) defines the audited product. The [local engineering review](../engineering-review.md) is available in this checkout. OpenAPI import and the API Workbench remain proposed directions.
 
 ## Product principles
 
@@ -25,7 +25,7 @@ The [product positioning](product-positioning.md) defines the public promise. Th
 | **Task and execution result** | Work assigned to a person or agent and what that work produced. | Change tasks execute the contract. Project task dossiers collect related knowledge and evidence. The harness executes code and tools. |
 | **Evidence and verification** | A test run or inspection related to a specific scenario, with source or environment information. | A conformance record records what was checked. Gaps, stale evidence and exceptions remain distinguishable. |
 | **API operation and observed exchange** *(future)* | A versioned declared contract and a separately captured interaction in one environment. | An operation links to a service and relevant requirement. An exchange can support a scenario or reveal a discrepancy for review. |
-| **Contextual finding** *(future)* | A reviewable conclusion about a particular code revision with relevant evidence. | Links the modified code and governing behavior, shows the possible effect, and records how the issue was resolved. |
+| **Contextual finding** | A reviewable conclusion about a particular code revision with relevant evidence. | Links the modified code and governing behavior, shows the possible effect, and records how the issue was resolved. |
 
 ## The change lifecycle
 
@@ -34,11 +34,13 @@ The [product positioning](product-positioning.md) defines the public promise. Th
 | **Understand** | Search and contextual briefing return a scoped subset of the graph with source pointers, validity alerts and gaps. Graph and Canvas make paths and explanations accessible. | Bring in structured API contracts and improve context ranking under explicit scope, provenance and freshness rules. |
 | **Specify** | Describe desired behavior in requirements and scenarios. A versioned Change references the evidence and applies deltas over the current Spec. Analyze dependencies, conflicts and impact. | Make the transition from a selected graph path or Canvas section to the affected scenario easier to follow across surfaces. |
 | **Execute** | The developer or agent uses its harness, editor, terminal and CI. Baak offers scoped work packages and progress/results capture where supported. | Make cross-harness handoffs verifiable. Capture selected terminal API exchanges with explicit attribution and consent. |
-| **Verify and learn** | Record tests and inspections, inspect conformance and potentially stale sources, update graph facts against evidence, and consolidate compatible deltas when completing the Change. | Add contextual findings from code, architecture, Specs and API observations. Record decisions and reruns against the exact revision they concern. |
+| **Verify and learn** | Record tests and inspections, inspect conformance and potentially stale sources, update graph facts against evidence, and consolidate compatible deltas when completing the Change. | Extend local reviews with API observations. Evaluate review precision and recall on independently labeled changes. |
 
 The cycle can repeat within a revision or lead to a new one. A failing test can send work back to execution. A conflict between implementation and intended behavior may require a scoped implementation fix or an explicit contract revision. A completed Change may contain gaps. Approval and verification records describe different events and are optional in the current lifecycle.
 
 ## Context-aware engineering review
+
+The first implementation reviews local Git snapshots through the agent skill and MCP. Work → Reviews presents the evidence and creates corrective Changes from selected findings. See the [guide and reproducible trial](../engineering-review.md) for supported inputs and limits.
 
 Use a specific diff or commit pair as the starting point. Identify modified components, then retrieve candidate dependencies, business rules, decisions, current Specs and the proposed Change revision. Check the applicability and freshness of cited evidence before forming a finding. Expand the review along known paths, flag missing coverage, and allow the reviewer to inspect the supporting files.
 

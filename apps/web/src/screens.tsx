@@ -61,6 +61,7 @@ function lazyScreen<P extends object>(load: () => Promise<ComponentType<P>>): Co
 }
 
 const GraphView = lazyScreen(() => import("./views/GraphView").then((m) => m.GraphView));
+const ReviewsView = lazyScreen(() => import("./views/reviews/ReviewsView").then((m) => m.ReviewsView));
 const CanvasScreen = lazyScreen(() => import("./views/canvas").then((m) => m.CanvasScreen));
 const HEAVY: Record<string, () => void> = { graph: GraphView.preload, canvas: CanvasScreen.preload };
 
@@ -157,6 +158,7 @@ export const SCREENS: Record<string, ScreenDef> = Object.fromEntries(
       icon: "camadas",
       render: (p) => (p.arg ? <SpecPage key={p.arg} project={p.project} capability={p.arg} /> : <SpecsIndex project={p.project} />),
     }),
+    screen({ id: "reviews", label: T.nav.reviews, icon: "lupa", render: (p) => <ReviewsView key={`${p.project}/${p.arg ?? ""}`} {...p} /> }),
     screen({ id: "roadmap", label: T.nav.roadmap, icon: "rota", render: (p) => <RoadmapView project={p.project} /> }),
     screen({
       id: "canvas",
@@ -191,7 +193,7 @@ export interface NavGroup {
  */
 export const PROJECT_MENU: (string | NavGroup)[] = [
   "home",
-  { id: "nav-work", label: T.nav.work, icon: "confere", screens: ["tasks", "changes", "roadmap"] },
+  { id: "nav-work", label: T.nav.work, icon: "confere", screens: ["tasks", "changes", "reviews", "roadmap"] },
   { id: "nav-knowledge", label: T.nav.knowledge, icon: "rede", screens: ["graph", "canvas"] },
   { id: "nav-requirements", label: T.nav.requirements, icon: "camadas", screens: ["specs"] },
   { id: "nav-activity", label: T.nav.activity, icon: "relogio", screens: ["pending", "journal"] },

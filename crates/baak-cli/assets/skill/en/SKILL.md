@@ -18,3 +18,5 @@ Never include credentials. A secret warning requires explicit confirmation witho
 For visual explanations reuse or create a linked canvas, validate strictly and return the `canvas_open` URL. Read [visual-review.md](visual-review.md) and [canvas.md](canvas.md) then.
 
 Tool, parameter, code and field names are the same in English and Portuguese; only the text meant for people changes language.
+
+To investigate local engineering changes, with or without a Change, follow [baak:review](fluxos/review.md).

@@ -20,6 +20,7 @@ baak-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+hmac = "0.12"
 tokio.workspace = true
 tower = { version = "0.5", features = ["util"] }
 tower-http.workspace = true

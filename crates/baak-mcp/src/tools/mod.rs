@@ -39,6 +39,7 @@ areas! {
     tasks,
     canvas,
     norms,
+    engineering_review,
     orchestration,
     usage,
     config,

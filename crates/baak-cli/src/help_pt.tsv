@@ -387,3 +387,31 @@ Says where the repositories and the documentation of a project live inside its r
 Folder of the root that holds the repositories (default: the root itself)	Pasta da raiz que guarda os repositórios (padrão: a própria raiz)
 Folder of the root with the technical documentation	Pasta da raiz com a documentação técnica
 Title of the node the repositories and the documentation are part of	Título do nó de que os repositórios e a documentação fazem parte
+Capture, investigate and revisit local Git changes with project context	Captura, investiga e revisita alterações locais do Git com o contexto do projeto
+Create a review and capture its first Git snapshot	Cria uma revisão e captura o primeiro estado do Git
+List saved reviews, optionally filtered by Change, Spec or graph node	Lista revisões salvas e permite filtrar por Change, Spec ou nó do grafo
+Read a saved review and its findings	Lê uma revisão salva e seus achados
+Read captured changes and their project context	Lê as alterações capturadas e seu contexto no projeto
+Submit observations as hypotheses, or report an interrupted attempt	Registra observações como hipóteses ou informa uma tentativa interrompida
+Record a finding's validation with evidence and an attempt to refute it	Registra a validação de um achado com evidências e uma tentativa de refutação
+Close the review with an optional summary	Encerra a revisão com um resumo opcional
+Capture a new run of the same review	Captura uma nova execução da mesma revisão
+Draft a corrective Change from selected confirmed findings	Cria uma proposta de Change corretiva com os achados confirmados selecionados
+Read arguments from a JSON file or from stdin with '-'	Lê argumentos de um arquivo JSON ou da entrada padrão com '-'
+Review ID, if omitted from the JSON	ID da revisão quando ausente do JSON
+Read the JSON payload from a file or from stdin with '-'	Lê o conteúdo JSON de um arquivo ou da entrada padrão com '-'
+Review staged changes	Revisa as alterações do índice
+Compare the current branch with its merge base against this local ref	Compara a branch atual com seu ancestral comum em relação a esta referência local
+Compare two local commits or refs	Compara dois commits ou referências locais
+Include this repository (repeatable)	Inclui este repositório (opção repetível)
+Link a Change	Vincula uma Change
+Title for the saved review	Título da revisão salva
+Focus on architecture	Foca na arquitetura
+Focus on Specs	Foca nas Specs
+Focus on code	Foca no código
+Use the quick review profile	Usa o perfil de revisão rápido
+Use the deep review profile	Usa o perfil de revisão profundo
+Review ID	ID da revisão
+Read the saved result without comparing it with the current workspace	Lê o resultado salvo sem comparar com o estado atual do workspace
+Confirmed finding ID (repeatable)	ID de achado confirmado (opção repetível)
+Preview the proposed Change without saving it	Mostra a prévia da proposta de Change sem gravar

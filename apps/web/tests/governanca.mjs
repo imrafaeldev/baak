@@ -1277,7 +1277,7 @@ try {
         : ["Início", "Trabalho", "Conhecimento", "Requisitos", "Atividade", "Buscar"], `grupos (${locale})`);
       const groups = await menu(pg).locator(":scope > details").evaluateAll((all) => all.map((d) =>
         [d.dataset.grupo, [...d.querySelectorAll(".nav-destinos > a")].map((a) => new URL(a.href).hash.split("?")[0].split("/")[3])]));
-      assert.deepEqual(groups, [["nav-work", ["tasks", "changes", "roadmap"]], ["nav-knowledge", ["graph", "canvas"]], ["nav-activity", ["pending", "journal"]]]);
+      assert.deepEqual(groups, [["nav-work", ["tasks", "changes", "reviews", "roadmap"]], ["nav-knowledge", ["graph", "canvas"]], ["nav-activity", ["pending", "journal"]]]);
       assert.match(await menu(pg).locator("a[data-grupo='nav-requirements']").getAttribute("href"), /#\/p\/trabalho\/specs/);
       await ctx.close();
     }
@@ -1289,7 +1289,7 @@ try {
       pg.setDefaultTimeout(10000);
       const routes = [
         ["home", "a:home"], ["tasks", "nav-work"], ["tasks/trab-x", "nav-work"], ["changes", "nav-work"], ["changes/trab-um", "nav-work"],
-        ["roadmap", "nav-work"], ["graph", "nav-knowledge"], ["canvas", "nav-knowledge"], [`canvas/${guia}`, "nav-knowledge"],
+        ["reviews", "nav-work"], ["roadmap", "nav-work"], ["graph", "nav-knowledge"], ["canvas", "nav-knowledge"], [`canvas/${guia}`, "nav-knowledge"],
         ["specs", "nav-requirements"], ["specs/teste/trab-base?req=req", "nav-requirements"], ["pending", "nav-activity"],
         ["journal", "nav-activity"], ["search?q=trab", "a:search"],
       ];
@@ -1341,7 +1341,7 @@ try {
       await ctx.close();
     }
   }
-  done.push(`Navegação por intenção: Início, Trabalho, Conhecimento, Requisitos e Atividade (Buscar global) em pt-BR e en-US; 14 rotas antigas abrem com o grupo selecionado; jornada da demonstração antes ${journey.before.screens} telas e ${journey.before.clicks} cliques, depois ${journey.after.screens} tela e ${journey.after.clicks} clique`);
+  done.push(`Navegação por intenção: Início, Trabalho, Conhecimento, Requisitos e Atividade (Buscar global) em pt-BR e en-US; as rotas antigas e Revisões abrem com o grupo selecionado; jornada da demonstração antes ${journey.before.screens} telas e ${journey.before.clicks} cliques, depois ${journey.after.screens} tela e ${journey.after.clicks} clique`);
 
   // ------------------------------------------------------------------ origem das decisões, provas e efeitos
   {

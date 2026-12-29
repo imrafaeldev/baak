@@ -15,6 +15,7 @@ mod canvas;
 mod changes;
 mod config;
 mod data;
+mod engineering_review;
 mod graph;
 mod hooks;
 mod maintenance;
@@ -244,6 +245,8 @@ pub enum Command {
     #[command(flatten)]
     Review(review::Cmd),
     #[command(flatten)]
+    EngineeringReview(engineering_review::Cmd),
+    #[command(flatten)]
     Setup(setup::Cmd),
 }
 
@@ -273,6 +276,7 @@ pub async fn run(ctx: &Ctx, cmd: Command) -> Result<()> {
         Command::Maintenance(c) => maintenance::run(ctx, c).await,
         Command::Hooks(c) => hooks::run(ctx, c).await,
         Command::Review(c) => review::run(ctx, c).await,
+        Command::EngineeringReview(c) => engineering_review::run(ctx, c).await,
         Command::Setup(_) => unreachable!("setup commands run before the store is opened"),
     }
 }

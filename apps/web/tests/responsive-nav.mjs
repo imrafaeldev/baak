@@ -120,7 +120,7 @@ try {
     const groups = await nav.locator(":scope > details").evaluateAll((all) => all.map((d) =>
       [d.querySelector("summary").textContent, [...d.querySelectorAll(".nav-destinos a")].map((a) => a.textContent)]));
     assert.deepEqual(groups, [
-      ["Trabalho", ["Trabalhos", "Changes", "Roadmap"]],
+      ["Trabalho", ["Trabalhos", "Changes", "Revisões", "Roadmap"]],
       ["Conhecimento", ["Grafo", "Biblioteca"]],
       ["Atividade", ["Revisão", "Diário", "Todos os projetos", "Administração local"]],
     ]);

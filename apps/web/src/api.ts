@@ -1,3 +1,4 @@
+import type { Review, ReviewContext, ReviewContextParams, ReviewFilters, ReviewPage, Validation } from "./views/reviews/model";
 import type { DailyReportChoice, DailyReportSettings, DailyReportView } from "./views/journal/DailyReport";
 import type { JournalQuery, JournalResults } from "./views/journal/model";
 // Camada de dados: cliente tipado de todas as rotas HTTP do `baak serve` (crates/baak-server) usadas pela UI.
@@ -1923,7 +1924,33 @@ const SOURCE_STATE: Record<string, string> = {
 };
 export const sourceState = (state: string) => SOURCE_STATE[state] ?? state;
 
+async function engineeringReview<T>(project: string, suffix: string, params?: Params, body?: unknown): Promise<T> {
+  const path = `${p(project)}/engineering-reviews${suffix}`;
+  const response = await send(path, params, {
+    cache: "no-store",
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined
+      ? { Accept: "application/json" }
+      : { Accept: "application/json", "content-type": "application/json", "x-baak-sync": "1" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const missing = missingRoute(response, url(path, params));
+  if (missing) throw missing;
+  return response.json() as Promise<T>;
+}
+
 export const api = {
+  engineeringReviews: (project: string, filters: ReviewFilters, offset: number) =>
+    engineeringReview<ReviewPage>(project, "", { ...filters, limit: 25, offset }),
+  engineeringReview: (project: string, id: string) =>
+    engineeringReview<Review>(project, `/${enc(id)}`),
+  engineeringReviewContext: (project: string, id: string, params: ReviewContextParams) =>
+    engineeringReview<ReviewContext>(project, `/${enc(id)}/context`, { ...params, checkStale: false }),
+  validateEngineeringFinding: (project: string, id: string, input: Validation) =>
+    engineeringReview<Review>(project, `/${enc(id)}/validate`, undefined, input),
+  proposeEngineeringChange: (project: string, id: string, runId: string, findings: string[]) =>
+    engineeringReview<{ id: string }>(project, `/${enc(id)}/propose`, undefined, { findings, runId }),
+
   health: () => json<{ ok: boolean; backend: string; version: string }>("api/health"),
   projects: () => json<Project[]>("api/projects"),
   projectsLight: () => json<Project[]>("api/projects", { light: true }),

@@ -48,6 +48,7 @@ pub fn router() -> Router<Baak> {
         .route("/api/projects/{p}/documents", get(documents))
         .route("/api/projects/{p}/document", get(document))
         .merge(super::daily_report::router())
+        .merge(super::engineering_reviews::router())
         .merge(super::data::router())
         .merge(super::sync::router())
 }
@@ -63,6 +64,8 @@ async fn locale() -> axum::Json<Value> {
 struct Login {
     user: String,
     password: String,
+    #[serde(default)]
+    remember: bool,
 }
 
 async fn auth_session(request: axum::extract::Request) -> axum::response::Response {
@@ -85,7 +88,7 @@ async fn auth_login(ExtractJson(login): ExtractJson<Login>) -> axum::response::R
         ).into_response();
     };
     if config.valid_credentials(&login.user, &login.password) {
-        crate::auth::login(&config)
+        crate::auth::login(&config, login.remember)
     } else {
         (
             axum::http::StatusCode::UNAUTHORIZED,

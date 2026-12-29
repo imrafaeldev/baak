@@ -2523,17 +2523,11 @@ from { background-position: 100% 0; } to { background-position: -100% 0; }
 
 /* ================================================================ específico do app React ================================================== */
 
-/* raiz do leitor: o canvas com tema próprio pinta o próprio fundo; sem tema próprio, herda o do app */
+/* raiz do leitor */
 .leitor {
   --topo-fixo: var(--topo);
   --gap: 16px;
   min-width: 0;
-}
-.leitor[data-tema] {
-  background: var(--sup-0);
-  color: var(--texto);
-  border-radius: var(--raio);
-  padding: 16px 18px 24px;
 }
 .leitor .selo { margin-left: 0; }
 .leitor mark.amostra { display: inline-block; width: auto; height: auto; flex: none; padding: 0 6px; border-radius: 3px; }
@@ -2547,7 +2541,7 @@ from { background-position: 100% 0; } to { background-position: -100% 0; }
 .leitor a.selo:hover { border-color: var(--acento); color: var(--texto); }
 .leitor .secao, .leitor .leitura { scroll-margin-top: calc(var(--topo-fixo) + 84px); }
 
-/* ações do documento: exportar, comparar, tema */
+/* ações do documento: exportar, comparar */
 .leitor .doc-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 14px; }
 .leitor .comparar-escolha { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .leitor .acao.link, .leitor button.link { background: transparent; border-color: transparent; color: var(--acento); text-decoration: underline; min-height: 0; padding: 2px 6px; }
@@ -2586,12 +2580,9 @@ from { background-position: 100% 0; } to { background-position: -100% 0; }
 .leitor .cod-acoes .copiar { padding: 0 10px; font-size: 12px; line-height: 26px; min-height: 0; }
 .leitor .codigo pre { margin: 0; }
 .leitor .roteiro-slot:empty { display: none; }
-.leitor .tema-padrao { margin: 8px 16px 16px; }
-.tema-padrao { margin: 4px 16px 16px; }
 
 /* ---------------------------------------------------------------- celular */
 @media (max-width: 767px) {
-  .leitor[data-tema] { padding: 12px 12px 20px; }
   .leitor .indice { margin: 0 -2px 14px; padding: 6px 2px 0; top: var(--topo-fixo); transition: top .2s ease; }
   .leitor .indice-botao, .leitor .foco-botao, .leitor .continuar { min-height: 44px; }
   .leitor .indice-linha { flex-wrap: wrap; }

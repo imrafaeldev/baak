@@ -52,7 +52,7 @@ const TEXTS_EN: [(&str, &str); 4] = [
 ];
 
 /// Flow prompt name → (English description, English instruction text).
-const FLOWS_EN: [(&str, &str, &str); 5] = [
+const FLOWS_EN: [(&str, &str, &str); 6] = [
     (
         "baak-explore",
         "Investigates and discusses without editing code or specs",
@@ -78,18 +78,23 @@ const FLOWS_EN: [(&str, &str, &str); 5] = [
         "Concludes the Change and consolidates it into the specs",
         include_str!("../../baak-cli/assets/skill/en/fluxos/archive.md"),
     ),
+    (
+        "baak-review",
+        "Investigates local Git changes with evidence and project context",
+        include_str!("../../baak-cli/assets/skill/en/fluxos/review.md"),
+    ),
 ];
 
 fn texts() -> &'static [(&'static str, &'static str); 4] {
     if baak_core::locale::english() { &TEXTS_EN } else { &TEXTS }
 }
 
-fn flows() -> &'static [(&'static str, &'static str, &'static str); 5] {
+fn flows() -> &'static [(&'static str, &'static str, &'static str); 6] {
     if baak_core::locale::english() { &FLOWS_EN } else { &FLOWS }
 }
 
 /// Flow prompt name → (description, instruction text with `{{harness}}`).
-const FLOWS: [(&str, &str, &str); 5] = [
+const FLOWS: [(&str, &str, &str); 6] = [
     (
         "baak-explore",
         "Investiga e discute sem editar código nem specs",
@@ -114,6 +119,11 @@ const FLOWS: [(&str, &str, &str); 5] = [
         "baak-archive",
         "Conclui a Change e consolida nas specs",
         include_str!("../../baak-cli/assets/skill/fluxos/archive.md"),
+    ),
+    (
+        "baak-review",
+        "Investiga alterações locais do Git com evidências e contexto do projeto",
+        include_str!("../../baak-cli/assets/skill/fluxos/review.md"),
     ),
 ];
 

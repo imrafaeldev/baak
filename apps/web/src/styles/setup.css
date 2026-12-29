@@ -22,6 +22,8 @@
 .baak-login-card h1 { margin: 0; font-size: 1.6rem; }
 .baak-login-card label { display: grid; gap: .4rem; color: var(--texto-2); font-size: 14px; }
 .baak-login-card input { width: 100%; min-height: 44px; padding: .5rem .75rem; color: var(--texto); font-size: 16px; }
+.baak-login-card .baak-login-lembrar { display: flex; align-items: center; gap: .6rem; min-height: 32px; cursor: pointer; }
+.baak-login-card .baak-login-lembrar input { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--cyan); }
 .baak-login-card button { min-height: 46px; margin-top: .25rem; font-size: 16px; }
 .baak-login-card [role="alert"] { margin: 0; padding: .6rem .75rem; border-radius: var(--raio-p); background: var(--perigo-fundo); color: var(--perigo); font-size: 14px; }
 @media (max-width: 767px) {

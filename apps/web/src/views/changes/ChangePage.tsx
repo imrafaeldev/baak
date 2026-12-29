@@ -198,6 +198,7 @@ function Hero({ project, view: v }: { project: string; view: ChangeView }) {
       </div>
       <h1>{v.title}</h1>
       <Goal text={v.goal} />
+      <a className="botao" href={href(project, "reviews", undefined, { change: v.id })}>{T.reviews.contextLink}</a>
       <Cycle state={v.state} />
       <Facts view={v} />
       <Revisions view={v} />

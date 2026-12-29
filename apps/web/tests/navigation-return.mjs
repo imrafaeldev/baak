@@ -138,13 +138,13 @@ try {
   await page.goto(projectUrl + "canvases");
   await page.getByRole("heading", { name: LIBRARY, exact: true }).waitFor();
 
-  // IA-03: as quatro leituras de Trabalho compartilham as mesmas abas, com os endereços de sempre
-  for (const view of ["tasks", "changes", "specs", "roadmap"]) {
+  // IA-03: as leituras de Trabalho compartilham as mesmas abas.
+  for (const view of ["tasks", "changes", "specs", "reviews", "roadmap"]) {
     await page.goto(projectUrl + view);
     // destinos são links de navegação, não abas ARIA (UI-01)
     const tabs = page.getByRole("navigation", { name: "Trabalho" });
     await tabs.waitFor();
-    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Trabalhos", "Changes", "Specs vigentes", "Roadmap"]);
+    assert.deepEqual(await tabs.getByRole("link").allTextContents(), ["Trabalhos", "Changes", "Specs vigentes", "Revisões", "Roadmap"]);
     assert.equal(await tabs.locator("[aria-current=page]").getAttribute("href"), `#/p/${project}/${view}`);
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, `h1 em ${view}`);
   }

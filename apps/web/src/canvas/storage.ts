@@ -1,5 +1,5 @@
 // Preferências do leitor de canvases no navegador (mesmas chaves do viewer: `baak-canvas:<chave>`), só leitura de dados
-// do servidor: aqui ficam apenas escolhas da pessoa (tema por canvas, marcações de checklist, seções lidas…).
+// do servidor: aqui ficam apenas escolhas da pessoa (marcações de checklist, seções lidas…).
 
 export function prefRead<T>(key: string, fallback: T): T {
   try {

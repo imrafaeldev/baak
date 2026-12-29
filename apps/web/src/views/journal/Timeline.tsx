@@ -93,7 +93,8 @@ export function Timeline({ project, events, days, selected, select }: {
 }) {
   return (
     <div className="diario journal-timeline" onKeyDown={keys}>
-      {[...partition(events)].map(([day, groups]) => (
+      {/* the journal arrives newest first; the timeline reads from oldest (top) to newest */}
+      {[...partition([...events].reverse())].map(([day, groups]) => (
         <details className="journal-day" key={day} open>
           <summary><h3>{dateLabel.format(new Date(`${day}T12:00:00Z`))}</h3>
             <span>{fmt(days[day] ?? 0)}</span>

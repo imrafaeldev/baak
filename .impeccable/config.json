@@ -47,6 +47,15 @@
         ],
         "createdAt": "2026-12-21T13:10:23.614Z",
         "reason": ".leitor .aviso is a semantic alert banner rather than a card; its left border is the alert status accent."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "apps/web/src/styles/changes.css"
+        ],
+        "createdAt": "2026-12-29T15:06:25.018Z",
+        "reason": "Codex: os cinco usos conferidos são o aviso com role=status e o par antes/depois em ChangePage.tsx, o eixo da linha do tempo em Specs.tsx e o indicador de liberação da ação em NextStep.tsx."
       }
     ]
   }

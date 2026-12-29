@@ -1,4 +1,4 @@
-// Fontes da interface: padrão embutido, troca no diálogo de tema, memória, canvas com tema próprio, grafo e exportação.
+// Fontes da interface: padrão embutido, troca no diálogo de tema, memória, canvas, grafo e exportação.
 // Run from the repository root after building baak-cli and the web app (BAAK_WEB aponta outra pasta compilada).
 // BAAK_FOTOS=<pasta> guarda capturas das telas e do PNG exportado.
 import assert from "node:assert/strict";
@@ -33,7 +33,7 @@ try {
   const canvas = JSON.parse(run(["canvas", "create", "--from-json", "-"], {
     versao: 1,
     titulo: "Fontes na exportação",
-    tema: "grafite",
+    tema: "papel",
     blocos: [
       { id: "texto", tipo: "markdown", texto: "A exportação leva a *configuração* e o código `baak_context Il1 O0`." },
       { id: "fluxo", tipo: "diagrama", titulo: "Fluxo", nos: [{ id: "a", rotulo: "Configuração inicial por sessão" }, { id: "b", rotulo: "Exportação autônoma" }], arestas: [{ id: "ab", de: "a", para: "b", rotulo: "alimenta a revisão" }] },
@@ -115,9 +115,11 @@ try {
   await page.locator(".tema-fechar").click();
   await shot("grafo");
 
-  // canvas com tema próprio (grafite) mantém a fonte escolhida
+  // canvas mantém a fonte escolhida e segue o tema do app: o `tema` do documento não vale e não há seletor próprio
   await page.goto(`${origin}/#/p/fontes/canvas/${canvas}`);
   await page.locator("svg.dg-svg").waitFor();
+  assert.equal(await page.locator(".leitor[data-tema], .leitor [data-tema]").count(), 0, "canvas com tema próprio");
+  assert.equal(await page.locator(".leitor .doc-acoes").getByRole("button", { name: /tema/i }).count(), 0, "canvas com seletor de tema");
   assert.equal(await family(".leitor p"), "Inter");
   assert.equal(await family(".leitor code"), "JetBrains Mono");
   // os rótulos cabem nas caixas que foram medidas

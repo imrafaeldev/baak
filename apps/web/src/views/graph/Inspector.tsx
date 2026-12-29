@@ -514,6 +514,7 @@ function NodeDetails({ node }: { node: Node }) {
             <Icon name="elo" /> {T.graph.relate}
           </button>
         </div>
+        <a className="botao" href={href(project, "reviews", undefined, { node: node.id })}>{T.reviews.contextLink}</a>
         <code className="id">{node.id}</code>
         {(node.aliases?.length ?? 0) > 0 && (
           <p className="apelidos" title={T.graph.aliasesTitle}>

@@ -33,6 +33,7 @@ pub const CONTRACT_FIELDS: &[&str] = &[
     "deltas",
     "tarefas",
     "origem",
+    "correcao",
 ];
 const REQUIRED: &[&str] = &[
     "id",
@@ -1167,10 +1168,109 @@ pub fn normalize_contract(raw: &Value, strict: bool) -> Result<Value> {
     if let Some(origin) = o.get("origem").filter(|x| !x.is_null()) {
         c.insert("origem".into(), origin.clone());
     }
+    if let Some(correction) = o.get("correcao") {
+        if !arr(raw, "deltas").is_empty() {
+            p.bad("deltas", "a corrective Change cannot alter Specs");
+        }
+        c.insert("correcao".into(), corrective(&mut p, correction, strict));
+    }
     let contract = Value::Object(c);
     check_decision_scenarios(&mut p, arr(raw, "decisoes"), &contract);
+    if contract.get("correcao").is_some() {
+        let scenarios = applicable_scenarios(&contract);
+        for (i, task) in arr(&contract, "tarefas").iter().enumerate() {
+            for (j, reference) in strs(task, "cenarios").iter().enumerate() {
+                if !scenarios.iter().any(|sc| s(sc, "ref") == reference) {
+                    p.add(
+                        &format!("tarefas[{i}].cenarios[{j}]"),
+                        format!("scenario not in the contract: {reference}"),
+                        "",
+                        "REFERENCIA_INVALIDA",
+                    );
+                }
+            }
+        }
+    }
     p.raise()?;
     Ok(contract)
+}
+
+fn corrective(p: &mut Problems, value: &Value, strict: bool) -> Value {
+    let raw = object(
+        p,
+        Some(value),
+        "correcao",
+        &["cenarios", "specs", "change", "revisao", "achados"],
+    );
+    let scenarios = scenarios(p, raw.get("cenarios"), "correcao.cenarios", strict);
+    if scenarios.is_empty() {
+        p.bad(
+            "correcao.cenarios",
+            "a corrective Change needs a regression scenario",
+        );
+    }
+    let specs: Vec<Value> = list(p, raw.get("specs"), "correcao.specs", false, 0)
+        .into_iter()
+        .enumerate()
+        .map(|(i, reference)| {
+            let path = format!("correcao.specs[{i}]");
+            let version = versioned_reference(p, reference, &path, "ref");
+            if !is_requirement_ref(s(&version, "ref")) {
+                p.bad(
+                    &format!("{path}.ref"),
+                    "expected <capability>#<requirement>",
+                );
+            }
+            version
+        })
+        .collect();
+    unique(p, &specs, "correcao.specs", "ref");
+    let mut correction = json!({"cenarios": scenarios, "specs": specs});
+    if let Some(origin) = raw.get("change") {
+        let version = versioned_reference(p, origin, "correcao.change", "id");
+        if !is_change_id(s(&version, "id")) {
+            p.bad("correcao.change.id", "expected a Change id");
+        }
+        correction["change"] = version;
+    }
+    if let Some(review) = raw.get("revisao") {
+        correction["revisao"] = text(p, Some(review), "correcao.revisao").into();
+    }
+    if let Some(findings) = raw.get("achados") {
+        let evidence = list(p, Some(findings), "correcao.achados", true, 1);
+        for (i, finding) in evidence.iter().enumerate() {
+            if s(finding, "id").is_empty() || !finding.is_object() {
+                p.bad(
+                    &format!("correcao.achados[{i}]"),
+                    "expected a finding with its id",
+                );
+            }
+        }
+        correction["achados"] = findings.clone();
+    }
+    correction
+}
+
+fn versioned_reference(p: &mut Problems, value: &Value, path: &str, field: &str) -> Value {
+    let raw = object(p, Some(value), path, &[field, "revisao", "hash"]);
+    let id = text(p, raw.get(field), &format!("{path}.{field}"));
+    let rev = raw["revisao"].as_u64().filter(|r| *r > 0);
+    if rev.is_none() {
+        p.bad(
+            &format!("{path}.revisao"),
+            "expected a positive revision number",
+        );
+    }
+    let hash = s(&raw, "hash");
+    if !hash.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    }) {
+        p.bad(&format!("{path}.hash"), "expected a SHA-256 hash");
+    }
+    json!({field: id, "revisao": rev, "hash": hash})
 }
 
 pub fn serialize_contract(contract: &Value) -> Result<String> {
@@ -1189,6 +1289,32 @@ pub fn empty_spec(cap: &str) -> Value {
 
 pub fn requirement_of<'a>(spec: Option<&'a Value>, req: &str) -> Option<&'a Value> {
     spec.and_then(|s| arr(s, "requisitos").iter().find(|r| s_eq(r, "id", req)))
+}
+
+/// Resolve a requirement's hash at a capability revision using the Spec's operation history.
+pub fn spec_requirement_hash_at(spec: &Value, requirement: &str, revision: u64) -> Option<String> {
+    let mut current = spec["revisao"].as_u64()?;
+    if revision == 0 || revision > current {
+        return None;
+    }
+    let mut hash =
+        requirement_of(Some(spec), requirement).map(|r| requirement_hash(s(r, "nome"), r));
+    let mut history = arr(spec, "historico").iter().rev();
+    while current > revision {
+        let entry = history.next()?;
+        if entry["revisao"].as_u64() != Some(current) {
+            return None;
+        }
+        for op in arr(entry, "operacoes")
+            .iter()
+            .rev()
+            .filter(|op| s(op, "requisito") == requirement)
+        {
+            hash = op["hashAnterior"].as_str().map(str::to_owned);
+        }
+        current -= 1;
+    }
+    hash
 }
 
 fn s_eq(v: &Value, k: &str, x: &str) -> bool {
@@ -1545,6 +1671,13 @@ pub fn normative_items(contract: &Value) -> Vec<(String, &'static str, bool)> {
             );
         }
     }
+    for sc in arr(&contract["correcao"], "cenarios") {
+        put(
+            format!("cenario:{}", regression_ref(s(sc, "id"))),
+            "cenario",
+            sc["obrigatorio"].as_bool().unwrap_or(true),
+        );
+    }
     for t in arr(contract, "tarefas") {
         put(format!("tarefa:{}", s(t, "id")), "tarefa", true);
     }
@@ -1567,7 +1700,14 @@ pub fn applicable_scenarios(contract: &Value) -> Vec<Value> {
             }));
         }
     }
+    for sc in arr(&contract["correcao"], "cenarios") {
+        out.push(json!({"ref": regression_ref(s(sc, "id")), "cenario": sc}));
+    }
     out
+}
+
+pub fn regression_ref(scenario: &str) -> String {
+    format!("regressao#{scenario}")
 }
 
 /// Semantic differences between two contract revisions, per section and item.
@@ -1742,6 +1882,55 @@ tarefas[1]:
             assert_eq!(decision_origin(d), "nao-informada");
             assert_eq!(d.as_object().unwrap().len(), 3, "{d}");
         }
+    }
+
+    #[test]
+    fn corrective_contract_can_have_its_own_scenario_and_rejects_deltas() {
+        let mut raw = contract(json!([]));
+        raw["correcao"] = json!({"cenarios": [
+            {"id": "regression", "nome": "Empty cart", "passos": ["WHEN the cart is empty", "THEN the total is zero"]}
+        ]});
+        assert!(normalize_contract(&raw, true).is_err());
+        raw["deltas"] = json!([]);
+        raw["tarefas"] = json!([{
+            "id": "fix", "titulo": "Fix cart total", "cenarios": ["regressao#regression"]
+        }]);
+        let normalized = normalize_contract(&raw, true).unwrap();
+        assert_eq!(
+            applicable_scenarios(&normalized)[0]["ref"],
+            "regressao#regression"
+        );
+        let stored = toon::decode(&serialize_contract(&normalized).unwrap()).unwrap();
+        assert_eq!(
+            contract_hash(&normalized).unwrap(),
+            contract_hash(&normalize_contract(&stored, true).unwrap()).unwrap()
+        );
+    }
+
+    #[test]
+    fn corrective_reference_can_resolve_an_earlier_spec_revision() {
+        let first = json!({"id": "add", "deltas": [{
+            "id": "add-rule", "capacidade": "shop/cart", "operacao": "adicionar",
+            "requisito": "total", "nome": "Cart total",
+            "conteudo": {"enunciado": "The cart MUST show the total."}
+        }]});
+        let (specs, problems) = simulate(&Specs::new(), &first, "", "");
+        assert!(problems.is_empty());
+        let prior_hash = spec_requirement_hash_at(&specs["shop/cart"], "total", 1).unwrap();
+        let mut second = json!({"id": "rename", "deltas": [{
+            "id": "rename-rule", "capacidade": "shop/cart", "operacao": "renomear",
+            "requisito": "total", "novoNome": "Amount due"
+        }]});
+        fill_bases(&mut second, &specs, None);
+        let (new, problems) = simulate(&specs, &second, "", "");
+        assert!(problems.is_empty());
+        let spec = &new["shop/cart"];
+        assert_eq!(
+            spec_requirement_hash_at(spec, "total", 1),
+            Some(prior_hash.clone())
+        );
+        assert_ne!(spec_requirement_hash_at(spec, "total", 2), Some(prior_hash));
+        assert_eq!(spec_requirement_hash_at(spec, "total", 3), None);
     }
 
     #[test]

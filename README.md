@@ -138,13 +138,14 @@ baak install             # registers the MCP server, the skill and the hooks, wi
 `baak uninstall` undoes it. The [quickstart](docs/quickstart.en.md) covers a build from the source and how to check the
 connection.
 
-For larger work, six flows take a Change from the idea to the updated Spec:
+Use these workflows to investigate, implement and review a change. Reviews also work without a Change.
 
 | Flow | Use it to |
 |---|---|
 | `baak:explore` | Investigate and discuss an idea without changing code |
 | `baak:propose` | Create the Change, with its tasks and a Canvas |
 | `baak:apply` | Implement the tasks, delegating each one to an agent |
+| `baak:review` | [Review local Git changes](docs/engineering-review.md) with the graph and Specs in **Work → Reviews** |
 | `baak:verify` | Record the evidence, scenario by scenario |
 | `baak:archive` | Conclude the Change and update the Specs |
 | `baak:config` | Choose the models and efforts for each agent |

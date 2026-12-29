@@ -138,13 +138,14 @@ baak install             # registra o servidor MCP, a skill e os hooks, com back
 `baak uninstall` desfaz. O [guia de início rápido](docs/quickstart.pt-BR.md) mostra como fazer isso com o binário
 compilado do código e como conferir a conexão.
 
-Para trabalhos maiores, seis fluxos levam uma Change da ideia até a Spec atualizada:
+Use estes fluxos para investigar, implementar e revisar uma mudança. A revisão também funciona sem uma Change.
 
 | Fluxo | Use para |
 |---|---|
 | `baak:explore` | Investigar e discutir uma ideia sem mudar o código |
 | `baak:propose` | Criar a Change, com as tarefas e um Canvas |
 | `baak:apply` | Implementar as tarefas, delegando cada uma a um agente |
+| `baak:review` | [Revisar alterações Git locais](docs/engineering-review.md#pt-br) com o grafo e as Specs em **Trabalho → Revisões** |
 | `baak:verify` | Registrar as evidências, cenário a cenário |
 | `baak:archive` | Concluir a Change e atualizar as Specs |
 | `baak:config` | Escolher os modelos e esforços de cada agente |

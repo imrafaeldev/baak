@@ -1,4 +1,4 @@
-//! Native adapters: generate the five role agents and the six flow commands in each harness's own format.
+//! Native adapters: generate the five role agents and the flow commands in each harness's own format.
 //!
 //! Only files carrying the `baak-gerenciado` mark are rewritten or removed; a file of the same name without it belongs
 //! to somebody else and becomes a conflict. Applying writes a journal before touching any file, keeps a backup of what
@@ -31,6 +31,7 @@ fn flow_description(name: &str) -> &'static str {
         "explore" => baak_core::locale::l("Investiga e discute uma ideia sem editar código nem specs", "Investigates and discusses an idea without editing code or specs"),
         "propose" => baak_core::locale::l("Cria uma Change (TOON + Canvas) com tarefas classificadas", "Creates a Change (TOON + Canvas) with classified tasks"),
         "apply" => baak_core::locale::l("Implementa a Change delegando cada tarefa ao nível configurado", "Implements the Change delegating each task to the configured level"),
+        "review" => baak_core::locale::l("Revisa alterações Git locais usando o grafo, as Specs e as evidências do projeto", "Reviews local Git changes using the project graph, Specs and evidence"),
         "verify" => baak_core::locale::l("Registra a verificação da Change por evidências, cenário a cenário", "Records the verification of the Change through evidence, scenario by scenario"),
         _ => baak_core::locale::l("Conclui a Change e consolida nas specs e no conhecimento", "Concludes the Change and consolidates it into the specs and the knowledge"),
     }

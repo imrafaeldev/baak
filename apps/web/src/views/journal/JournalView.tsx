@@ -255,16 +255,16 @@ export function JournalView({ project }: { project: string }) {
             <section className="journal-main" aria-label={L.timeline}>
               <div className="journal-timeline-heading"><h2>{L.timeline}</h2>
                 <span role="status">{L.shown(events.length, r.total)}</span></div>
-              {events.length ? <Timeline project={project} events={events} days={r.days} selected={selected} select={choose} />
-                : <Empty action={filtered && <button onClick={() => filterChange(clear)}>{L.clear}</button>}>
-                    {filtered || r.scopeTotal ? L.emptyFiltered : L.empty}
-                  </Empty>}
               {next && <div className="journal-more">
                 {pageStatus?.key === first && pageStatus.error && <p role="alert">{pageStatus.error}</p>}
                 <button type="button" onClick={() => void loadMore()} disabled={pageStatus?.key === first && pageStatus.busy}>
                   {pageStatus?.key === first && pageStatus.busy ? L.loading : L.load}<Icon name="seta" />
                 </button>
               </div>}
+              {events.length ? <Timeline project={project} events={events} days={r.days} selected={selected} select={choose} />
+                : <Empty action={filtered && <button onClick={() => filterChange(clear)}>{L.clear}</button>}>
+                    {filtered || r.scopeTotal ? L.emptyFiltered : L.empty}
+                  </Empty>}
             </section>
             {!mobile && <aside className="journal-inspector" aria-label={L.details}>
               <header><Icon name="mira" /><h2>{L.details}</h2>

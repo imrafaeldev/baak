@@ -1,5 +1,5 @@
 //! The texts the generated agents and commands carry: the contract every role shares, the instructions of the
-//! executor and of the orchestrator, and the six flows (`baak:config`, `explore`, `propose`, `apply`, `verify`,
+//! executor and of the orchestrator, and the flows (`baak:config`, `explore`, `propose`, `apply`, `review`, `verify`,
 //! `archive`).
 //!
 //! The adapters receive a [`Texts`] by parameter. [`Texts::bundled`] embeds the CLI's skill assets so generated
@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-/// The six flows, in the order they are generated.
-pub const FLOWS: [&str; 6] = ["config", "explore", "propose", "apply", "verify", "archive"];
+/// The flows, in the order they are generated.
+pub const FLOWS: [&str; 7] = ["config", "explore", "propose", "apply", "review", "verify", "archive"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Texts {
@@ -33,7 +33,7 @@ impl Texts {
         if locale == baak_core::locale::Locale::English {
             return Self::english();
         }
-        let flows: [(&str, &str); 6] = [
+        let flows = [
             (
                 "config",
                 include_str!("../../../baak-cli/assets/skill/fluxos/config.md"),
@@ -49,6 +49,10 @@ impl Texts {
             (
                 "apply",
                 include_str!("../../../baak-cli/assets/skill/fluxos/apply.md"),
+            ),
+            (
+                "review",
+                include_str!("../../../baak-cli/assets/skill/fluxos/review.md"),
             ),
             (
                 "verify",
@@ -71,11 +75,12 @@ impl Texts {
     }
 
     fn english() -> Self {
-        let flows: [(&str, &str); 6] = [
+        let flows = [
             ("config", include_str!("../../../baak-cli/assets/skill/en/fluxos/config.md")),
             ("explore", include_str!("../../../baak-cli/assets/skill/en/fluxos/explore.md")),
             ("propose", include_str!("../../../baak-cli/assets/skill/en/fluxos/propose.md")),
             ("apply", include_str!("../../../baak-cli/assets/skill/en/fluxos/apply.md")),
+            ("review", include_str!("../../../baak-cli/assets/skill/en/fluxos/review.md")),
             ("verify", include_str!("../../../baak-cli/assets/skill/en/fluxos/verify.md")),
             ("archive", include_str!("../../../baak-cli/assets/skill/en/fluxos/archive.md")),
         ];
@@ -119,6 +124,7 @@ mod tests {
         let (pt, en) = (Texts::bundled_in(Locale::Portuguese), Texts::bundled_in(Locale::English));
         assert_eq!(pt.flows.keys().collect::<Vec<_>>(), en.flows.keys().collect::<Vec<_>>());
         for name in super::FLOWS {
+            assert!(!pt.flow(name).is_empty() && !en.flow(name).is_empty(), "{name}");
             let tools = |text: &str| -> Vec<String> {
                 let mut found: Vec<String> = text
                     .split('`')

@@ -176,8 +176,12 @@ try {
       await page.getByText(/100 de 11.991 eventos exibidos/).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const batch = page.locator(".journal-batch summary").filter({ hasText: "Lote de 3 eventos" });
-      const firstBatch = await page.locator(".journal-batch summary").first().boundingBox();
-      assert.ok(firstBatch.y < height - (width < 768 ? 65 : 0));
+      // the timeline starts above the fold and reads from oldest (top) to newest
+      const firstDay = await page.locator(".journal-day > summary").first().boundingBox();
+      assert.ok(firstDay.y < height - (width < 768 ? 65 : 0));
+      const shown = await page.locator(".journal-timeline li:not(.journal-batch) time").evaluateAll((all) => all.map((t) => t.dateTime));
+      assert.ok(shown.length > 1);
+      assert.deepEqual(shown.map(Date.parse), shown.map(Date.parse).sort((a, b) => a - b));
       if (artifact) await page.screenshot({ path: join(artifact, `diario-${width}-${theme}.png`) });
       await batch.click();
       await page.getByRole("button", { name: "Checkout e pedidos", exact: true }).first().click();

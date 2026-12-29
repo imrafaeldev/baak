@@ -24,6 +24,8 @@ mod code_refs;
 mod text_refs;
 mod context_delivery;
 mod discovery;
+mod corrective;
+mod engineering;
 mod insights;
 pub use briefing::ContextOptions;
 pub use journal_scope::{JournalScope, ObjectKind};

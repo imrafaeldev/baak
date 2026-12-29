@@ -562,6 +562,34 @@ impl Tx {
 
     fn check_references(&self, contract: &Value) -> Result<Vec<Value>> {
         let mut problems = Vec::new();
+        let correction = &contract["correcao"];
+        for (i, reference) in arr(correction, "specs").iter().enumerate() {
+            let (cap, req) = s(reference, "ref").split_once('#').unwrap_or_default();
+            let valid = self
+                .read_spec(cap)?
+                .as_ref()
+                .zip(reference["revisao"].as_u64())
+                .and_then(|(spec, rev)| model::spec_requirement_hash_at(spec, req, rev))
+                .as_deref()
+                == reference["hash"].as_str();
+            if !valid {
+                problems.push(json!({"code": "REFERENCIA_INVALIDA", "path": format!("correcao.specs[{i}]"), "message": "the cited Spec revision and requirement hash do not match"}));
+            }
+        }
+        if let Some(reference) = correction.get("change") {
+            let linked = s(reference, "id");
+            let valid = linked != s(contract, "id")
+                && self.exists(linked)
+                && arr(&self.read_change(linked)?["manifesto"], "revisoes")
+                    .iter()
+                    .any(|entry| {
+                        entry["revisao"] == reference["revisao"]
+                            && entry["hash"] == reference["hash"]
+                    });
+            if !valid {
+                problems.push(json!({"code": "REFERENCIA_INVALIDA", "path": "correcao.change", "message": "the cited Change revision and hash do not match"}));
+            }
+        }
         for (i, d) in arr(contract, "deltas").iter().enumerate() {
             for (j, n) in d
                 .get("conteudo")
@@ -1750,7 +1778,7 @@ impl Tx {
             }
             problems.push(p);
         };
-        if arr(contract, "deltas").is_empty() {
+        if arr(contract, "deltas").is_empty() && contract.get("correcao").is_none() {
             add(
                 "CHANGE_INCOMPLETA",
                 "deltas",
@@ -2883,7 +2911,9 @@ impl Tx {
             }
             trace[r.as_str()] = info;
         }
-        self.write_registry("rastreabilidade", &trace);
+        if c["contrato"].get("correcao").is_none() {
+            self.write_registry("rastreabilidade", &trace);
+        }
         let mut caps: Vec<&String> = new.keys().collect();
         caps.sort();
         let spec_revs: Map<String, Value> = caps
@@ -3917,6 +3947,128 @@ mod decision_tests {
     use crate::{Baak, Result, WriteMeta, orchestration};
 
     const SCENARIO: &str = "catalogo/resposta#contadores#c1";
+
+    #[tokio::test]
+    async fn corrective_change_verifies_and_archives_without_mutating_the_specs() {
+        let e = env("corrective").await;
+        let spec = "catalogo/resposta";
+        let source = "shop-rules";
+        write(&e, |tx| {
+            tx.create(&input(contract(source, "contadores", json!([]))), false)
+        })
+        .await
+        .unwrap();
+        write(&e, |tx| tx.start(source, Some(1))).await.unwrap();
+        write(&e, |tx| tx.archive(source, Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        let spec_before = e
+            .baak
+            .changes_read("p", |tx| tx.read_spec(spec))
+            .await
+            .unwrap();
+
+        let review =
+            json!({"id": "review-shop", "title": "Contadores da loja", "changeId": source});
+        let findings = [json!({
+            "id": "finding-shop", "title": "Contadores vazios", "status": "confirmed",
+            "description": "Os contadores aparecem vazios quando a lista está vazia.", "runId": "run-shop",
+            "repo": "workspace", "path": "prova.txt", "line": 1, "side": "new", "severity": "high",
+            "solution": "Usar zero na resposta para a lista vazia.", "expected": "Os contadores exibem zero.",
+            "evidence": [{"kind": "snapshot", "description": "Retorno observado na lista vazia.", "fileHash": "abc"}],
+            "specs": [SCENARIO], "nodes": []
+        })];
+        let preview = e
+            .baak
+            .create_corrective("p", &review, &findings, true)
+            .await
+            .unwrap();
+        let id = s(&preview, "id");
+        assert_eq!(preview["simulated"], true);
+        assert!(
+            !e.baak
+                .changes_read("p", |tx| Ok(tx.exists(id)))
+                .await
+                .unwrap()
+        );
+        let first = e
+            .baak
+            .create_corrective("p", &review, &findings, false)
+            .await
+            .unwrap();
+        let repeat = e
+            .baak
+            .create_corrective("p", &review, &findings, false)
+            .await
+            .unwrap();
+        assert_eq!(first["id"], id);
+        assert_eq!(repeat["id"], id);
+        assert_eq!(repeat["alreadyCreated"], true);
+        let draft = change(&e, id).await;
+        let correction = &draft["contrato"]["correcao"];
+        assert_eq!(correction["change"]["id"], source);
+        assert_eq!(
+            correction["specs"][0]["ref"],
+            "catalogo/resposta#contadores"
+        );
+        assert_eq!(
+            correction["achados"][0]["evidencias"],
+            findings[0]["evidence"]
+        );
+        assert_eq!(draft["estado"]["tarefas"]["achado-1"]["nivel"], "alto");
+        assert_eq!(draft["estado"]["evidencias"], json!([]));
+        let hash = model::contract_hash(&draft["contrato"]).unwrap();
+        assert_eq!(first["hash"], hash);
+        assert!(
+            e.baak
+                .changes_read("p", |tx| {
+                    let valid = tx.validate(id)?;
+                    assert_eq!(valid["ready"], true, "{valid}");
+                    let resolved = tx.resolved_canvas(id)?.to_string();
+                    assert!(resolved.contains("regressao#achado-1"));
+                    assert!(resolved.contains("catalogo/resposta#contadores"));
+            assert!(resolved.contains("Retorno observado na lista vazia."));
+                    Ok(true)
+                })
+                .await
+                .unwrap()
+        );
+
+        write(&e, |tx| tx.start(id, Some(1))).await.unwrap();
+        let without_proof = write(&e, |tx| tx.verify(id, Some(1))).await.unwrap().unwrap_err();
+        assert_eq!(without_proof.code, "VERIFICACAO_REPROVADA");
+        let proof = json!({"cenario": "regressao#achado-1", "tipo": "inspecao",
+            "resultado": "aprovado", "ambiente": "local", "justificativa": "Saída zero conferida.",
+            "fontes": ["prova.txt"]});
+        write(&e, |tx| tx.record_evidence(id, Some(1), &proof, None))
+            .await
+            .unwrap();
+        write(&e, |tx| {
+            tx.update_task(id, "achado-1", "concluida", Some(1), None)
+        })
+        .await
+        .unwrap();
+        let verified = write(&e, |tx| tx.verify(id, Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(verified["verification"]["resultado"], "aprovado");
+        let archived = write(&e, |tx| tx.archive(id, Some(1)))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(archived["state"], "concluida");
+        assert_eq!(archived["consolidation"]["specs"], json!({}));
+        assert_eq!(archived["hash"], hash);
+        assert_eq!(
+            e.baak
+                .changes_read("p", |tx| tx.read_spec(spec))
+                .await
+                .unwrap(),
+            spec_before
+        );
+    }
 
     pub(super) struct Env {
         pub(super) baak: Baak,

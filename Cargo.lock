@@ -389,6 +389,7 @@ dependencies = [
  "dotenvy",
  "form_urlencoded",
  "futures-util",
+ "hmac 0.12.1",
  "libsql",
  "serde",
  "serde_json",

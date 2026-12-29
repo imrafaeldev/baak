@@ -18,13 +18,12 @@ import { Icon } from "../../components/Icon";
 import { ContextPanel } from "../../components/ContextPanel";
 import { lookupNode, NodeRef, nodeStatus } from "../../components/NodeRef";
 import { SuspicionReasons, suspicionOf } from "../../components/common";
-import { ThemeDialog } from "../../components/ThemePicker";
 import { Async, Notice, CopyButton, announce } from "../../components/ui";
 import { invalidate, useQuery } from "../../data";
 import { ROLE_LABEL, T } from "../../i18n";
 import { useMobile } from "../../layers";
 import { href, navigate, nodeHref, useUrlParam } from "../../router";
-import { THEMES, themeName, useTheme } from "../../theme";
+import { useTheme } from "../../theme";
 import { stamp } from "../../canvas/reading";
 import { DeepPanel, SectionEvidence } from "./Deep";
 import { DiffPanel } from "./Diff";
@@ -36,7 +35,6 @@ import { useHidingBars, useReading } from "./useReading";
 
 const D = T.reader.doc;
 const X = T.reader.exportar;
-const isTheme = (t?: string | null): t is string => !!t && THEMES.some((x) => x.id === t);
 
 // ------------------------------------------------------------------ tela: carrega o documento e acompanha as revisões
 
@@ -139,17 +137,11 @@ function Reader({
   const appTheme = useTheme();
   const terms = useTerms(doc);
   const [diffParam, setDiffParam] = useUrlParam("diff");
-  const [themePref, setThemePref] = useState<string | null>(() => {
-    const t = prefRead<string | null>(`tema:${id}`, null);
-    return isTheme(t) ? t : null;
-  });
-  const [themeOpen, setThemeOpen] = useState(false);
   const [highlights, setHighlights] = useState(() => prefRead("destaques", true));
-  const theme = themePref ?? (isTheme(doc.tema) ? doc.tema : undefined);
 
   // exportação: lê o estado mais recente por refs (a função entregue aos blocos é estável)
-  const live_ = useRef({ doc, project, theme: theme ?? appTheme.theme, section: reading.section, highlights });
-  live_.current = { doc, project, theme: theme ?? appTheme.theme, section: reading.section, highlights };
+  const live_ = useRef({ doc, project, theme: appTheme.theme, section: reading.section, highlights });
+  live_.current = { doc, project, theme: appTheme.theme, section: reading.section, highlights };
   const exporter = useMemo(
     () => ({
       run: async (format: ExportFormat, scope: ExportScope, extra?: { section?: string; block?: string }) => {
@@ -252,24 +244,17 @@ function Reader({
       </details>
     ) : null;
 
-  const setTheme = (t: string | null) => {
-    prefWrite(`tema:${id}`, t);
-    setThemePref(t);
-    announce(t ? D.themeApplied(themeName(t)) : D.themeResetDone);
-  };
   const print = useCallback(() => window.print(), []);
   const choose = (choice: ExportFormat | "print", scope: ExportScope) => {
     if (choice === "print") print();
     else void exporter.run(choice, scope);
   };
-  const shownTheme = theme ?? appTheme.theme;
 
   return (
     <SemanticsContext.Provider value={terms}>
       <div
         ref={root}
         className={`leitor leitor-avulso${highlights ? "" : " sem-destaques"}`}
-        data-tema={theme}
         data-canvas={id}
         data-revisao={doc.revisao}
         data-pronto="1"
@@ -310,26 +295,8 @@ function Reader({
               load={async () => `${location.origin}${location.pathname}${href(project, "canvas", id, { rev: String(doc.revisao ?? 1), secao: reading.section || undefined })}`}
             />
             <ComparePicker project={project} id={id} />
-            <button
-              type="button"
-              className="acao"
-              aria-haspopup="dialog"
-              aria-label={D.themeLabel(themeName(shownTheme))}
-              onClick={() => setThemeOpen(true)}
-            >
-              <Icon name="paleta" /> {D.theme(themeName(shownTheme))}
-            </button>
           </div>
         </DocHeader>
-        {themeOpen && (
-          <ThemeDialog
-            current={shownTheme}
-            title={D.themeTitle}
-            onPick={(t) => setTheme(t)}
-            onClose={() => setThemeOpen(false)}
-            reset={themePref ? { label: D.themeReset, onClick: () => setTheme(null) } : undefined}
-          />
-        )}
         {doc.estado === "desatualizado" && <Outdated doc={doc} />}
         {diff && (
           <>
