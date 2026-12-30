@@ -164,6 +164,10 @@ struct AccountStore {
 }
 
 impl Auth {
+    pub(crate) fn preference_dir(&self) -> Option<&Path> {
+        self.0.as_ref().and_then(|account| account.path.parent())
+    }
+
     pub(crate) fn from_process(exposed: bool) -> io::Result<Self> {
         if std::env::var("BAAK_AUTH_MODE").as_deref() == Ok("off") {
             return if exposed {

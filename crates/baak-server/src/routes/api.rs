@@ -19,6 +19,7 @@ pub fn router() -> Router<Baak> {
         .route("/api/locale", get(locale))
         .merge(crate::auth::router())
         .merge(crate::catalog::router())
+        .merge(crate::tours::router())
         .route("/api/projects", get(projects))
         .route("/api/projects/{p}", get(stats))
         .route("/api/projects/{p}/offline", get(offline))

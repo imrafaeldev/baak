@@ -22,7 +22,7 @@ mod engineering_reviews;
 mod journal;
 mod journal_explore;
 pub mod live;
-mod sync;
+pub(crate) mod sync;
 mod viewer;
 
 pub struct ApiError(pub(crate) BaakError);

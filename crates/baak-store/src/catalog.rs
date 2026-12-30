@@ -12,6 +12,8 @@ use tokio::sync::{Mutex, OnceCell};
 use super::*;
 
 pub const DEFAULT: &str = "default";
+pub const FIRST_STEPS: &str = "primeiros-passos";
+pub const BUILTIN_PROJECT_KIND: &str = "built-in-project";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -117,6 +119,20 @@ async fn open_origin(
         .await
         .map_err(|_| StoreError::Unavailable(id.into()))?
         .map_err(|_| StoreError::Unavailable(id.into()))
+}
+
+fn sqlite_file(url: &str) -> Option<PathBuf> {
+    let path = url.strip_prefix("sqlite://")
+        .or_else(|| url.strip_prefix("sqlite:"))
+        .or_else(|| url.strip_prefix("file:"))
+        .unwrap_or(url);
+    Path::new(path).canonicalize().ok().filter(|p| p.is_file())
+}
+
+pub fn first_steps_name(name: &str) -> bool {
+    name == FIRST_STEPS
+        || name.strip_prefix(FIRST_STEPS).and_then(|suffix| suffix.strip_prefix('-'))
+            .is_some_and(|suffix| suffix.parse::<u32>().is_ok())
 }
 
 impl Catalog {
@@ -310,6 +326,49 @@ impl Catalog {
             .map_err(|_| StoreError::Unavailable(id.into()))
     }
 
+    /// Exposes a built-in local project through the existing connection and binding registry.
+    pub async fn register_local_project(&self, url: &str, name: &str) -> Result<String> {
+        let path = sqlite_file(url).ok_or(StoreError::Connection("missing local database file"))?;
+        let same_file = |candidate: &str| sqlite_file(candidate).as_ref() == Some(&path);
+        if same_file(&self.default_options.0) {
+            return Ok(name.into());
+        }
+        let entries = self.connections().await?;
+        let mut local_connections = Vec::new();
+        for id in entries.into_iter().filter(|id| id != DEFAULT) {
+            if self.credentials(&id).await.is_ok_and(|value| same_file(&value.url)) {
+                local_connections.push(id);
+            }
+        }
+        let bindings = self.bindings().await?;
+        if let Some(binding) = bindings.iter().find(|binding| {
+            binding.name == name && local_connections.contains(&binding.connection)
+        }) {
+            return Ok(binding.id());
+        }
+        if let Some(id) = local_connections.first() {
+            return self.bind(id, name, None).await;
+        }
+        for number in 1.. {
+            let id = if number == 1 { "local-examples".into() } else { format!("local-examples-{number}") };
+            if let Ok(credentials) = self.credentials(&id).await {
+                if same_file(&credentials.url) {
+                    return self.bind(&id, name, None).await;
+                }
+                continue;
+            }
+            match self.add_connection(&id, Credentials { url: url.into(), token: None }).await {
+                Ok(()) => return self.bind(&id, name, None).await,
+                Err(error) => match self.credentials(&id).await {
+                    Ok(credentials) if same_file(&credentials.url) => return self.bind(&id, name, None).await,
+                    Ok(_) => continue,
+                    Err(_) => return Err(error),
+                },
+            }
+        }
+        unreachable!("connection names are unbounded")
+    }
+
     pub async fn bind(&self, connection: &str, name: &str, root: Option<&str>) -> Result<String> {
         if !valid_slug(name) {
             return Err(StoreError::Connection(
@@ -405,6 +464,19 @@ impl Catalog {
         }
         origins.insert(DEFAULT.to_owned(), default);
         for binding in bindings {
+            if binding.root.is_none() && binding.connection != DEFAULT
+                && first_steps_name(&binding.name) && projects.contains_key(&binding.name)
+                && let Some(default_path) = sqlite_file(&self.default_options.0)
+                && self.credentials(&binding.connection).await
+                    .is_ok_and(|extra| sqlite_file(&extra.url).as_ref() == Some(&default_path))
+                && let Ok(default) = self.origin(DEFAULT).await
+                && default.get_document(&binding.name, BUILTIN_PROJECT_KIND, FIRST_STEPS)
+                    .await.is_ok_and(|marker| marker.is_some())
+            {
+                // An earlier remote-primary setup may have registered this same project.
+                // Keep its qualified route usable for links while showing a single project.
+                continue;
+            }
             if !origins.contains_key(&binding.connection) {
                 let result = self.available_at(&binding.connection).await;
                 origins.insert(binding.connection.clone(), result);

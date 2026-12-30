@@ -53,6 +53,8 @@ jobs:
         working-directory: .
       - run: node apps/web/tests/entrada.mjs
         working-directory: .
+      - run: node apps/web/tests/viewer-tours.mjs
+        working-directory: .
       - run: node apps/web/tests/i18n-surfaces.mjs
         working-directory: .
       - run: node apps/web/tests/governanca.mjs

@@ -863,6 +863,11 @@ pub fn default_url() -> String {
     {
         return u;
     }
+    local_default_url()
+}
+
+/// Built-in SQLite location, independent of the configured primary database.
+pub fn local_default_url() -> String {
     let base = std::env::var("XDG_DATA_HOME")
         .ok()
         .filter(|s| !s.is_empty())

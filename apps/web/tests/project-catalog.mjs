@@ -108,7 +108,7 @@ try {
   assert.equal(unresolved.error.code, "PROJECT_SELECTION_REQUIRED");
   assert.match(unresolved.projectSelection.question, /Qual projeto/);
   assert.ok(unresolved.projectSelection.candidates.some(({ project }) => project === "shop"));
-  assert.deepEqual((await json("/api/projects?light=true")).map((p) => p.name), ["shop", "shop-orders"]);
+  assert.deepEqual((await json("/api/projects?light=true")).map((p) => p.name), ["primeiros-passos", "shop", "shop-orders"]);
 
   browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });

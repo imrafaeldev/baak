@@ -112,11 +112,9 @@ async fn run() -> Result<()> {
                     .await
                     .context(help_locale::tr("abrindo o banco", "opening database"))?;
                 // A migration or a previous CLI command may have created the default file.
-                let empty = store
-                    .list_projects()
+                let empty = !commands::examples::has_user_projects(store.as_ref())
                     .await
-                    .context(help_locale::tr("listando os projetos", "listing projects"))?
-                    .is_empty();
+                    .context(help_locale::tr("listando os projetos", "listing projects"))?;
                 if !empty {
                     preopened = Some(store);
                 }

@@ -20,10 +20,26 @@ import { Icon } from "./Icon";
 import { ProjectPalette } from "./ProjectPalette";
 import { ThemeButton } from "./ThemePicker";
 import { WorkBar } from "./WorkBar";
+import { TourButton, ViewerTours, useExampleProject } from "./ViewerTours";
+import { tourCopy, tours, type TourId } from "../tourContent";
 import { Announcer, announce, MAIN_ID, Sheet, SkipLink } from "./ui";
 
-export function Shell({ route, screen, children, onLogout }: { route: Route; screen?: ScreenDef; children: ReactNode; onLogout?: () => void }) {
+const tourLabels = Object.fromEntries(Object.keys(tours).map((id) => [id, SCREENS[id].label])) as Record<TourId, string>;
+
+type ShellProps = { route: Route; screen?: ScreenDef; children: ReactNode; onLogout?: () => void };
+
+export function Shell(props: ShellProps) {
+  return (
+    <ViewerTours route={props.route} screen={props.screen?.tour} labels={tourLabels}>
+      <ShellLayout {...props} />
+    </ViewerTours>
+  );
+}
+
+function ShellLayout({ route, screen, children, onLogout }: ShellProps) {
   const project = route.project;
+  const example = useExampleProject();
+  const projectLabel = project && project === example ? tourCopy().example : project;
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   // paleta do projeto (NAV-06): no Grafo, Ctrl+K abre a paleta do Grafo, que também tem "Ir para"
@@ -49,8 +65,10 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
   // Trabalho ativo: o endereço aberto sem `w` recebe o guardado no navegador (o link copiado leva o contexto)
   useEffect(() => syncWorkParam(route), [route]);
   useEffect(() => {
+    document.title = T.app.title([screen?.label ?? (project ? "" : T.nav.projects), route.arg ?? "", projectLabel ?? ""]);
+  }, [screen, project, route.arg, projectLabel]);
+  useEffect(() => {
     resetLayers();
-    document.title = T.app.title([screen?.label ?? (project ? "" : T.nav.projects), route.arg ?? "", project ?? ""]);
     if (project) rememberProject(project);
     if (first.current) {
       first.current = false;
@@ -93,6 +111,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
             </button>
           )}
           {project && <SyncCenter key={project} project={project} />}
+          <TourButton />
           <ThemeButton />
           {onLogout && <button type="button" className="icone fantasma" aria-label={signOut} title={signOut} onClick={async () => {
             await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
@@ -116,6 +135,7 @@ export function Shell({ route, screen, children, onLogout }: { route: Route; scr
 
 /** O caminho da tela mostra o título do objeto; o código fica ao lado, em segundo plano. */
 function RouteContext({ project, route }: { project: string; route: Route }) {
+  const example = useExampleProject();
   const current = route.arg ?? (route.view === "graph"
     ? route.query.get("c") ?? route.query.get("sel") ?? route.query.get("t")
     : route.view === "canvas" && route.query.has("comparar") ? T.nav.comparison : null);
@@ -132,7 +152,7 @@ function RouteContext({ project, route }: { project: string; route: Route }) {
   return (
     <div className="rota-contexto">
       <nav aria-label={T.nav.breadcrumb}>
-        <a href={href(project)}>{project}</a>
+        <a href={href(project)}>{project === example ? tourCopy().example : project}</a>
         <span aria-hidden="true">›</span>
         <a href={fallback}>{label}</a>
         <span aria-hidden="true">›</span>
@@ -149,6 +169,8 @@ function RouteContext({ project, route }: { project: string; route: Route }) {
 
 function ProjectPicker({ route }: { route: Route }) {
   const projects = useApi("projectsLight");
+  const example = useExampleProject();
+  const label = (id: string) => id === example ? tourCopy().example : id;
   const project = route.project!;
   const names = projects.data?.map((p) => p.name) ?? [project];
   return (
@@ -157,12 +179,12 @@ function ProjectPicker({ route }: { route: Route }) {
         className="projeto"
         value={project}
         aria-label={T.app.project}
-        title={project}
+        title={label(project)}
         onChange={(e) => navigate(e.target.value ? projectSwitchHref(e.target.value, route) : projectsHref)}
       >
         {(names.includes(project) ? names : [project, ...names]).map((n) => (
           <option key={n} value={n}>
-            {n}
+            {label(n)}
           </option>
         ))}
         <hr />

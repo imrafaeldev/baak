@@ -9,6 +9,8 @@ import { browserLocale } from "../../i18n/locale";
 import { href } from "../../router";
 import "../../styles/home.css";
 import { ProjectCatalog } from "./ProjectCatalog";
+import { useExampleProject } from "../../components/ViewerTours";
+import { tourCopy } from "../../tourContent";
 
 const P = T.projects;
 const english = browserLocale() === "en-US";
@@ -30,6 +32,8 @@ export function ProjectsView() {
       setBusy("");
     }
   }
+  const example = useExampleProject();
+  const tour = tourCopy();
   const projects = useApi("projectsLight");
   const summaries = useApi("projects");
   return (
@@ -63,7 +67,8 @@ export function ProjectsView() {
               return (
                 <li key={p.name} className="projeto">
                   <a className="cartao projeto-cartao" href={href(p.name)}>
-                    <strong>{p.name}</strong>
+                    <strong>{p.name === example ? tour.example : p.name}</strong>
+                    {p.name === example && <span className="muted">{tour.exampleDescription}</span>}
                     {p.nodes !== undefined && p.edges !== undefined && <span className="muted">{P.totals(p.nodes, p.edges, p.canvases)}</span>}
                     {p.root && <code className="muted">{p.root}</code>}
                     <span className="muted">{p.revision !== undefined && P.revision(p.revision)}</span>

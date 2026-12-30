@@ -39,6 +39,7 @@ mod legacy_view;
 mod read_cache;
 mod routes;
 mod security;
+mod tours;
 
 pub use security::Policy;
 
@@ -181,6 +182,17 @@ pub async fn serve(
     snapshot_dir: Option<PathBuf>,
     on_bound: impl FnOnce(SocketAddr),
 ) -> std::io::Result<()> {
+    serve_with_example(baak, addr, static_dir, snapshot_dir, None, on_bound).await
+}
+
+pub async fn serve_with_example(
+    baak: Baak,
+    addr: SocketAddr,
+    static_dir: Option<PathBuf>,
+    snapshot_dir: Option<PathBuf>,
+    example_project: Option<String>,
+    on_bound: impl FnOnce(SocketAddr),
+) -> std::io::Result<()> {
     dotenvy::dotenv().ok();
     let listener = tokio::net::TcpListener::bind(addr).await?;
     let bound = listener.local_addr()?;
@@ -201,6 +213,7 @@ pub async fn serve(
             auth,
         )
         .layer(Extension(catalog::LocalAccess(!exposed)))
+        .layer(Extension(tours::ExampleProject(example_project)))
         .into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await

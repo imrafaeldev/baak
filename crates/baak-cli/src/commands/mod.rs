@@ -22,6 +22,7 @@ mod maintenance;
 mod project;
 mod query;
 mod review;
+pub(crate) mod examples;
 pub(crate) mod serve;
 pub(crate) mod setup;
 mod tasks;

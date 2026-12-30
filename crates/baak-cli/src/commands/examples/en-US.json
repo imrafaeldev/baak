@@ -1,0 +1,1461 @@
+{
+  "nodes": [
+    {
+      "id": "business-rule:free-shipping",
+      "type": "business-rule",
+      "title": "Free shipping from 100",
+      "summary": "Orders of 100 or more ship free.",
+      "tags": [
+        "task-shop-123"
+      ],
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2027-01-06T16:55:50Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    },
+    {
+      "id": "decision:shipping-threshold",
+      "type": "decision",
+      "title": "Include the threshold",
+      "summary": "The comparison includes orders worth exactly 100.",
+      "tags": [
+        "task-shop-123"
+      ],
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2027-01-06T16:55:50Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    },
+    {
+      "id": "module:shipping",
+      "type": "module",
+      "title": "Shipping calculation",
+      "summary": "Calculates shipping from the item subtotal.",
+      "tags": [
+        "task-shop-123"
+      ],
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2027-01-06T16:55:50Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    },
+    {
+      "id": "research:old-shipping-price",
+      "type": "research",
+      "title": "Previous shipping price",
+      "summary": "The previous rate table charged 10 below the threshold. Check whether it still applies.",
+      "tags": [
+        "task-shop-123"
+      ],
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2000-01-01T00:00:00Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "module:shipping|applies-rule|business-rule:free-shipping",
+      "from": "module:shipping",
+      "type": "applies-rule",
+      "to": "business-rule:free-shipping",
+      "description": "Free shipping from 100",
+      "proximity": 0.5,
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2027-01-06T16:55:50Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    },
+    {
+      "id": "module:shipping|decided-by|decision:shipping-threshold",
+      "from": "module:shipping",
+      "type": "decided-by",
+      "to": "decision:shipping-threshold",
+      "description": "Free shipping from 100",
+      "proximity": 0.5,
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2027-01-06T16:55:50Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    },
+    {
+      "id": "research:old-shipping-price|related-to|business-rule:free-shipping",
+      "from": "research:old-shipping-price",
+      "type": "related-to",
+      "to": "business-rule:free-shipping",
+      "description": "Free shipping from 100",
+      "proximity": 0.5,
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "Fictional shop example. The team chose to include orders worth exactly 100.",
+          "at": "2026-12-30T16:55:50Z"
+        }
+      ],
+      "cycle": {
+        "createdAt": "2026-12-30T16:55:50Z",
+        "validatedAt": "2026-12-30T16:55:50Z",
+        "nextReviewAt": "2027-01-06T16:55:50Z",
+        "level": 0,
+        "stableStreak": 0,
+        "reviews": 0,
+        "status": "active",
+        "history": []
+      },
+      "provenance": {
+        "createdBy": "example"
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "id": "shop-123",
+      "state": "open",
+      "openedAt": "2026-12-30T16:55:50Z",
+      "openedBy": "example",
+      "changes": [
+        "verify-shipping-threshold"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "kind": "engineering-review",
+      "id": "review-06551180ee2d1c4d3c2a6d8c",
+      "content_type": "application/json",
+      "body": {
+        "id": "review-06551180ee2d1c4d3c2a6d8c",
+        "title": "Shipping calculation review",
+        "target": {
+          "kind": "working_tree",
+          "repos": [
+            "shop-orders"
+          ],
+          "base": null,
+          "head": null
+        },
+        "profile": "standard",
+        "modes": [
+          "code"
+        ],
+        "changeId": "verify-shipping-threshold",
+        "status": "finished",
+        "revision": 3,
+        "createdAt": "2026-12-30T16:55:50Z",
+        "updatedAt": "2026-12-30T16:55:50Z",
+        "runs": [
+          {
+            "id": "run-d0e5d68ed08b568ccfdbfe59",
+            "status": "submitted",
+            "author": "example",
+            "createdAt": "2026-12-30T16:55:50Z",
+            "completedAt": "2026-12-30T16:55:50Z",
+            "failure": null,
+            "snapshot": {
+              "hash": "sha256:7bac881b9de99277668467c1e27790a7265fb11c2da655d793e877fcec68bdf6",
+              "repositories": [
+                {
+                  "repo": "shop-orders",
+                  "base": "6f9126205a794c5992af3356faa8b90ad196531b",
+                  "head": "6f9126205a794c5992af3356faa8b90ad196531b"
+                }
+              ],
+              "files": [
+                {
+                  "repo": "shop-orders",
+                  "path": "shipping.py",
+                  "oldPath": null,
+                  "status": "modified",
+                  "hash": "sha256:c0e381c46b263ea3c5966e53ff727e7919ad05685d074b9dc668f5a1d49c2466",
+                  "omitted": null,
+                  "redacted": false,
+                  "hunkCount": 1,
+                  "stagedHunkCount": 0
+                }
+              ],
+              "totalFiles": 1,
+              "nextOffset": null
+            },
+            "context": {
+              "graphRevision": 9,
+              "normativeHash": "sha256:f3c83244506b36ad714cc4d7601813f2bf4cd92d31608ade44ee551b70076579",
+              "changeId": "verify-shipping-threshold",
+              "nodes": [],
+              "specs": [],
+              "changes": [
+                "define-shipping",
+                "verify-shipping-threshold"
+              ]
+            },
+            "comparison": {
+              "previousRunId": null,
+              "previousFindingsRunId": null,
+              "added": [],
+              "changed": [],
+              "removed": [],
+              "addedFindings": [
+                "finding-82a0935093fd80a6b66ab478"
+              ],
+              "persistedFindings": [],
+              "missingFindings": [],
+              "reopenedFindings": [],
+              "pendingResolution": []
+            },
+            "findings": [
+              {
+                "id": "finding-82a0935093fd80a6b66ab478",
+                "runId": "run-d0e5d68ed08b568ccfdbfe59",
+                "author": "example",
+                "originRunId": "run-d0e5d68ed08b568ccfdbfe59",
+                "status": "hypothesis",
+                "fingerprint": "sha256:274ab7736c37a7aed82d09b8c3de99d5cfb6c12811168990c6de3b21f731c10e",
+                "anchor": "sha256:d0a2465c083cf267527b725771dfccf7c99d9e8004c85fd1b56e2051d10b4a01",
+                "title": "The threshold is excluded",
+                "description": "An order of 100 takes the paid-shipping branch.",
+                "repo": "shop-orders",
+                "path": "shipping.py",
+                "line": 2,
+                "endLine": null,
+                "side": "new",
+                "layer": "target",
+                "severity": "medium",
+                "category": "spec",
+                "confidence": 0.96,
+                "confidenceRationale": "The changed line uses >.",
+                "impact": "The customer is overcharged for shipping.",
+                "expected": "Free shipping from 100",
+                "observed": "The calculation returns 10.",
+                "evidence": [
+                  {
+                    "kind": "snapshot",
+                    "description": "The changed line uses >.",
+                    "repo": "shop-orders",
+                    "path": "shipping.py",
+                    "line": 2,
+                    "endLine": null,
+                    "side": "new",
+                    "layer": "target",
+                    "actor": null,
+                    "command": null,
+                    "outcome": null
+                  }
+                ],
+                "counterEvidence": [],
+                "solution": "Use >= in the comparison.",
+                "specs": [],
+                "nodes": [],
+                "validations": [],
+                "createdAt": "2026-12-30T16:55:50Z",
+                "updatedAt": "2026-12-30T16:55:50Z"
+              }
+            ],
+            "submissionHash": "sha256:50269671f7f3d9621ed5aca0b4f9395b41106abc691fd192bb70107265db4c48"
+          }
+        ],
+        "summary": "Example finding to investigate.",
+        "events": [
+          {
+            "kind": "created",
+            "at": "2026-12-30T16:55:50Z",
+            "revision": 1,
+            "data": {
+              "runId": "run-d0e5d68ed08b568ccfdbfe59",
+              "status": "pending"
+            }
+          },
+          {
+            "kind": "submitted",
+            "at": "2026-12-30T16:55:50Z",
+            "revision": 2,
+            "data": {
+              "runId": "run-d0e5d68ed08b568ccfdbfe59",
+              "status": "submitted"
+            }
+          },
+          {
+            "kind": "finished",
+            "at": "2026-12-30T16:55:50Z",
+            "revision": 3,
+            "data": {
+              "summary": "Example finding to investigate."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "engineering-review-capture",
+      "id": "review-06551180ee2d1c4d3c2a6d8c/run-d0e5d68ed08b568ccfdbfe59",
+      "content_type": "application/json",
+      "body": {
+        "snapshot": {
+          "hash": "sha256:7bac881b9de99277668467c1e27790a7265fb11c2da655d793e877fcec68bdf6",
+          "repositories": [
+            {
+              "repo": "shop-orders",
+              "base": "6f9126205a794c5992af3356faa8b90ad196531b",
+              "head": "6f9126205a794c5992af3356faa8b90ad196531b"
+            }
+          ],
+          "files": [
+            {
+              "repo": "shop-orders",
+              "path": "shipping.py",
+              "oldPath": null,
+              "status": "modified",
+              "hash": "sha256:c0e381c46b263ea3c5966e53ff727e7919ad05685d074b9dc668f5a1d49c2466",
+              "omitted": null,
+              "redacted": false,
+              "hunks": [
+                {
+                  "header": "@@ -1,2 +1,2 @@",
+                  "oldStart": 1,
+                  "oldCount": 2,
+                  "newStart": 1,
+                  "newCount": 2,
+                  "lines": [
+                    {
+                      "kind": "context",
+                      "oldLine": 1,
+                      "newLine": 1,
+                      "text": "def shipping(subtotal):",
+                      "redacted": false
+                    },
+                    {
+                      "kind": "remove",
+                      "oldLine": 2,
+                      "newLine": null,
+                      "text": "    return 0 if subtotal >= 100 else 10",
+                      "redacted": false
+                    },
+                    {
+                      "kind": "add",
+                      "oldLine": null,
+                      "newLine": 2,
+                      "text": "    return 0 if subtotal > 100 else 10",
+                      "redacted": false
+                    }
+                  ]
+                }
+              ],
+              "stagedHunks": []
+            }
+          ]
+        },
+        "context": {
+          "graphRevision": 9,
+          "normativeHash": "sha256:f3c83244506b36ad714cc4d7601813f2bf4cd92d31608ade44ee551b70076579",
+          "changeId": "verify-shipping-threshold",
+          "changeBaseline": {
+            "id": "verify-shipping-threshold",
+            "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+            "revision": 1
+          },
+          "specBaselines": {},
+          "files": [
+            {
+              "nodes": [],
+              "relations": [],
+              "specs": [],
+              "changes": [
+                {
+                  "id": "define-shipping",
+                  "title": "Document the shipping rule",
+                  "status": "concluida",
+                  "revision": 1,
+                  "hash": "sha256:9fa40bfa63f79ad4d62538e3b716a5ef453d3b4760a71be4ae40050bf8a07196",
+                  "tasks": [
+                    {
+                      "id": "check",
+                      "title": "Check the comparison"
+                    }
+                  ],
+                  "linked": false
+                },
+                {
+                  "id": "verify-shipping-threshold",
+                  "title": "Check the free-shipping threshold",
+                  "status": "em-implementacao",
+                  "revision": 1,
+                  "hash": "sha256:4dc607559694fed7857d3350ff0520ddb28d6db51cd2ef3cbfda0605773fec05",
+                  "tasks": [
+                    {
+                      "id": "check",
+                      "title": "Check the comparison"
+                    }
+                  ],
+                  "linked": true
+                }
+              ],
+              "truncated": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "kind": "legacy/canvas",
+      "id": "canvas/shipping-walkthrough.json",
+      "content_type": "application/json",
+      "body": {
+        "atualizadoEm": "2026-12-30T16:55:50Z",
+        "atualizadoPor": "example",
+        "blocos": [
+          {
+            "id": "rule",
+            "texto": "Open the rule in the graph excerpt below and follow its link to the calculation. Try example orders worth 99, 100 and 101.",
+            "tipo": "markdown"
+          },
+          {
+            "id": "related",
+            "nos": [
+              "module:shipping",
+              "business-rule:free-shipping"
+            ],
+            "profundidade": 1,
+            "tipo": "grafo"
+          }
+        ],
+        "criadoEm": "2026-12-30T16:55:50Z",
+        "criadoPor": "example",
+        "descricao": "Fictional shop example. The team chose to include orders worth exactly 100.",
+        "estado": "atual",
+        "fontes": [
+          {
+            "em": "2026-12-30T16:55:50Z",
+            "referencia": "Fictional shop example. The team chose to include orders worth exactly 100.",
+            "tipo": "conversa"
+          }
+        ],
+        "historico": [
+          {
+            "em": "2026-12-30T16:55:50Z",
+            "por": "example",
+            "revisao": 1,
+            "sessao": ""
+          }
+        ],
+        "id": "shipping-walkthrough",
+        "impressoes": {
+          "business-rule:free-shipping": "sha256:4bac0ac22808d7b6b2a72885ed9678c450385973ccb8288be68cea5a54de792b",
+          "decision:shipping-threshold": "sha256:12c01abe63297ffa389df8337523927bf682c59d391401bae9ff577a11b3b077",
+          "module:shipping": "sha256:31eb201cd04c3295bdfe12faf5cf8fa4a9d57a85b3b79fdc9e9a22cb5846d6e6"
+        },
+        "nos": [
+          "business-rule:free-shipping",
+          "decision:shipping-threshold",
+          "module:shipping"
+        ],
+        "revisao": 1,
+        "tags": [
+          "task-shop-123"
+        ],
+        "titulo": "How the shop calculates shipping",
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/define-shipping/canvas.json",
+      "content_type": "application/json",
+      "body": {
+        "descricao": "Free shipping from 100",
+        "mudanca": {
+          "hash": "sha256:270c0aa7428eddbaf483ef71aefb17a89870243085feec23f677d7d8b0957f4c",
+          "id": "define-shipping",
+          "revisao": 1
+        },
+        "nos": [
+          "business-rule:free-shipping",
+          "decision:shipping-threshold"
+        ],
+        "secoes": [
+          {
+            "blocos": [
+              {
+                "id": "escopo",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "escopo"
+              }
+            ],
+            "id": "visao-geral",
+            "titulo": "Objetivo e escopo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "deltas",
+                "itens": [
+                  "delta:threshold"
+                ],
+                "tipo": "norma",
+                "visao": "comparacao"
+              }
+            ],
+            "id": "mudancas",
+            "titulo": "Antes e depois"
+          },
+          {
+            "blocos": [
+              {
+                "id": "reqs",
+                "itens": [
+                  "requisito:shop/shipping#free-shipping",
+                  "cenario:shop/shipping#free-shipping#at-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "requisitos"
+              }
+            ],
+            "id": "requisitos",
+            "titulo": "Requisitos e cenários"
+          },
+          {
+            "blocos": [
+              {
+                "id": "tarefas",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "tarefas"
+              },
+              {
+                "id": "fluxo",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "fluxo"
+              }
+            ],
+            "id": "tarefas",
+            "titulo": "Tarefas e fluxo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "progresso",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "progresso"
+              }
+            ],
+            "id": "progresso",
+            "titulo": "Progresso"
+          },
+          {
+            "blocos": [
+              {
+                "id": "impacto",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "impacto"
+              },
+              {
+                "id": "nos",
+                "itens": [
+                  "no:business-rule:free-shipping",
+                  "no:decision:shipping-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "grafo"
+              }
+            ],
+            "id": "impacto",
+            "titulo": "Impacto e conflitos"
+          },
+          {
+            "blocos": [
+              {
+                "id": "conformidade",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "conformidade"
+              }
+            ],
+            "id": "conformidade",
+            "titulo": "Evidências e conformidade"
+          }
+        ],
+        "titulo": "Document the shipping rule",
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/define-shipping/change.toon",
+      "content_type": "text/x-toon",
+      "body": "esquema: 1\nid: define-shipping\ntitulo: Document the shipping rule\nmotivacao: Fictional shop example. The team chose to include orders worth exactly 100.\nobjetivo: Free shipping from 100\nescopo[1]: shop-orders/shipping.py\nnaoObjetivos: []\ndesign: Fictional shop example. The team chose to include orders worth exactly 100.\ndependencias: []\ndecisoes: []\ndeltas[1]:\n  - id: threshold\n    capacidade: shop/shipping\n    operacao: adicionar\n    requisito: free-shipping\n    nome: Free shipping from 100\n    conteudo:\n      enunciado: The shop MUST offer free shipping on orders of 100 or more.\n      cenarios[1]:\n        - id: at-threshold\n          nome: Order worth exactly 100\n          obrigatorio: true\n          passos[2]: WHEN the order subtotal is exactly 100,THEN shipping is free\n      nos[2]: \"business-rule:free-shipping\",\"decision:shipping-threshold\"\n      fontes[1]: \"conversation:Fictional shop example. The team chose to include orders worth exactly 100.\"\n      depende: []\ntarefas[1]:\n  - id: check\n    titulo: Check the comparison\n    obrigatoria: true\n    depende: []\n    cenarios[1]: shop/shipping#free-shipping#at-threshold\n    escopo[1]: shop-orders/shipping.py\n    criterios[1]: Free shipping from 100\n"
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/define-shipping/estado.json",
+      "content_type": "application/json",
+      "body": {
+        "aRevisar": {
+          "arquivos": [
+            "shop-orders/shipping.py"
+          ],
+          "em": "2026-12-30T16:55:50Z",
+          "itens": []
+        },
+        "aprovacao": null,
+        "atualizadoEm": "2026-12-30T16:55:50Z",
+        "atualizadoPor": "example",
+        "consolidacao": {
+          "antes": {},
+          "em": "2026-12-30T16:55:50Z",
+          "por": "example",
+          "revisao": 1,
+          "sessao": "",
+          "specs": {
+            "shop/shipping": 1
+          }
+        },
+        "criadoEm": "2026-12-30T16:55:50Z",
+        "criadoPor": "example",
+        "estado": "concluida",
+        "evidencias": [],
+        "hash": "sha256:270c0aa7428eddbaf483ef71aefb17a89870243085feec23f677d7d8b0957f4c",
+        "historico": [
+          {
+            "em": "2026-12-30T16:55:50Z",
+            "operacao": "criar",
+            "para": "proposta",
+            "por": "example",
+            "revisao": 1,
+            "sessao": ""
+          },
+          {
+            "em": "2026-12-30T16:55:50Z",
+            "nivel": "simples",
+            "nota": "Fictional shop example. The team chose to include orders worth exactly 100.",
+            "operacao": "reclassificar",
+            "origem": "orquestrador",
+            "por": "example",
+            "revisao": 1,
+            "sessao": "",
+            "tarefa": "check"
+          },
+          {
+            "de": "proposta",
+            "em": "2026-12-30T16:55:50Z",
+            "operacao": "iniciar",
+            "para": "em-implementacao",
+            "por": "example",
+            "revisao": 1,
+            "sessao": ""
+          },
+          {
+            "de": "em-implementacao",
+            "em": "2026-12-30T16:55:50Z",
+            "operacao": "concluir",
+            "para": "concluida",
+            "por": "example",
+            "revisao": 1,
+            "sessao": ""
+          }
+        ],
+        "id": "define-shipping",
+        "revisao": 1,
+        "tarefas": {
+          "check": {
+            "atualizadoEm": "2026-12-30T16:55:50Z",
+            "atualizadoPor": "example",
+            "historicoNivel": [
+              {
+                "em": "2026-12-30T16:55:50Z",
+                "motivo": "Fictional shop example. The team chose to include orders worth exactly 100.",
+                "nivel": "simples",
+                "origem": "orquestrador",
+                "por": "example"
+              }
+            ],
+            "justificativa": "Fictional shop example. The team chose to include orders worth exactly 100.",
+            "nivel": "simples",
+            "origemNivel": "orquestrador",
+            "status": "pendente",
+            "tentativas": []
+          }
+        },
+        "verificacao": null,
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/define-shipping/historico/1/canvas.json",
+      "content_type": "application/json",
+      "body": {
+        "descricao": "Free shipping from 100",
+        "mudanca": {
+          "hash": "sha256:270c0aa7428eddbaf483ef71aefb17a89870243085feec23f677d7d8b0957f4c",
+          "id": "define-shipping",
+          "revisao": 1
+        },
+        "nos": [
+          "business-rule:free-shipping",
+          "decision:shipping-threshold"
+        ],
+        "secoes": [
+          {
+            "blocos": [
+              {
+                "id": "escopo",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "escopo"
+              }
+            ],
+            "id": "visao-geral",
+            "titulo": "Objetivo e escopo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "deltas",
+                "itens": [
+                  "delta:threshold"
+                ],
+                "tipo": "norma",
+                "visao": "comparacao"
+              }
+            ],
+            "id": "mudancas",
+            "titulo": "Antes e depois"
+          },
+          {
+            "blocos": [
+              {
+                "id": "reqs",
+                "itens": [
+                  "requisito:shop/shipping#free-shipping",
+                  "cenario:shop/shipping#free-shipping#at-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "requisitos"
+              }
+            ],
+            "id": "requisitos",
+            "titulo": "Requisitos e cenários"
+          },
+          {
+            "blocos": [
+              {
+                "id": "tarefas",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "tarefas"
+              },
+              {
+                "id": "fluxo",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "fluxo"
+              }
+            ],
+            "id": "tarefas",
+            "titulo": "Tarefas e fluxo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "progresso",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "progresso"
+              }
+            ],
+            "id": "progresso",
+            "titulo": "Progresso"
+          },
+          {
+            "blocos": [
+              {
+                "id": "impacto",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "impacto"
+              },
+              {
+                "id": "nos",
+                "itens": [
+                  "no:business-rule:free-shipping",
+                  "no:decision:shipping-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "grafo"
+              }
+            ],
+            "id": "impacto",
+            "titulo": "Impacto e conflitos"
+          },
+          {
+            "blocos": [
+              {
+                "id": "conformidade",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "conformidade"
+              }
+            ],
+            "id": "conformidade",
+            "titulo": "Evidências e conformidade"
+          }
+        ],
+        "titulo": "Document the shipping rule",
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/define-shipping/historico/1/change.toon",
+      "content_type": "text/x-toon",
+      "body": "esquema: 1\nid: define-shipping\ntitulo: Document the shipping rule\nmotivacao: Fictional shop example. The team chose to include orders worth exactly 100.\nobjetivo: Free shipping from 100\nescopo[1]: shop-orders/shipping.py\nnaoObjetivos: []\ndesign: Fictional shop example. The team chose to include orders worth exactly 100.\ndependencias: []\ndecisoes: []\ndeltas[1]:\n  - id: threshold\n    capacidade: shop/shipping\n    operacao: adicionar\n    requisito: free-shipping\n    nome: Free shipping from 100\n    conteudo:\n      enunciado: The shop MUST offer free shipping on orders of 100 or more.\n      cenarios[1]:\n        - id: at-threshold\n          nome: Order worth exactly 100\n          obrigatorio: true\n          passos[2]: WHEN the order subtotal is exactly 100,THEN shipping is free\n      nos[2]: \"business-rule:free-shipping\",\"decision:shipping-threshold\"\n      fontes[1]: \"conversation:Fictional shop example. The team chose to include orders worth exactly 100.\"\n      depende: []\ntarefas[1]:\n  - id: check\n    titulo: Check the comparison\n    obrigatoria: true\n    depende: []\n    cenarios[1]: shop/shipping#free-shipping#at-threshold\n    escopo[1]: shop-orders/shipping.py\n    criterios[1]: Free shipping from 100\n"
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/define-shipping/manifesto.json",
+      "content_type": "application/json",
+      "body": {
+        "canvas": {
+          "conteudo": "sha256:1afb0107fe470784468698902188618d68f99776e519fa615428063fba3840e7",
+          "hash": "sha256:270c0aa7428eddbaf483ef71aefb17a89870243085feec23f677d7d8b0957f4c",
+          "revisao": 1
+        },
+        "hash": "sha256:270c0aa7428eddbaf483ef71aefb17a89870243085feec23f677d7d8b0957f4c",
+        "revisao": 1,
+        "revisoes": [
+          {
+            "canvas": "sha256:1afb0107fe470784468698902188618d68f99776e519fa615428063fba3840e7",
+            "em": "2026-12-30T16:55:50Z",
+            "hash": "sha256:270c0aa7428eddbaf483ef71aefb17a89870243085feec23f677d7d8b0957f4c",
+            "por": "example",
+            "revisao": 1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/verify-shipping-threshold/canvas.json",
+      "content_type": "application/json",
+      "body": {
+        "descricao": "Free shipping from 100",
+        "mudanca": {
+          "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+          "id": "verify-shipping-threshold",
+          "revisao": 1
+        },
+        "nos": [
+          "business-rule:free-shipping",
+          "decision:shipping-threshold"
+        ],
+        "secoes": [
+          {
+            "blocos": [
+              {
+                "id": "escopo",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "escopo"
+              }
+            ],
+            "id": "visao-geral",
+            "titulo": "Objetivo e escopo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "deltas",
+                "itens": [
+                  "delta:threshold"
+                ],
+                "tipo": "norma",
+                "visao": "comparacao"
+              }
+            ],
+            "id": "mudancas",
+            "titulo": "Antes e depois"
+          },
+          {
+            "blocos": [
+              {
+                "id": "reqs",
+                "itens": [
+                  "requisito:shop/shipping#free-shipping",
+                  "cenario:shop/shipping#free-shipping#at-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "requisitos"
+              }
+            ],
+            "id": "requisitos",
+            "titulo": "Requisitos e cenários"
+          },
+          {
+            "blocos": [
+              {
+                "id": "tarefas",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "tarefas"
+              },
+              {
+                "id": "fluxo",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "fluxo"
+              }
+            ],
+            "id": "tarefas",
+            "titulo": "Tarefas e fluxo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "progresso",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "progresso"
+              }
+            ],
+            "id": "progresso",
+            "titulo": "Progresso"
+          },
+          {
+            "blocos": [
+              {
+                "id": "impacto",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "impacto"
+              },
+              {
+                "id": "nos",
+                "itens": [
+                  "no:business-rule:free-shipping",
+                  "no:decision:shipping-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "grafo"
+              }
+            ],
+            "id": "impacto",
+            "titulo": "Impacto e conflitos"
+          },
+          {
+            "blocos": [
+              {
+                "id": "conformidade",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "conformidade"
+              }
+            ],
+            "id": "conformidade",
+            "titulo": "Evidências e conformidade"
+          }
+        ],
+        "titulo": "Check the free-shipping threshold",
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/verify-shipping-threshold/change.toon",
+      "content_type": "text/x-toon",
+      "body": "esquema: 1\nid: verify-shipping-threshold\ntitulo: Check the free-shipping threshold\nmotivacao: Fictional shop example. The team chose to include orders worth exactly 100.\nobjetivo: Free shipping from 100\nescopo[1]: shop-orders/shipping.py\nnaoObjetivos: []\ndesign: Fictional shop example. The team chose to include orders worth exactly 100.\ndependencias: []\ndecisoes: []\ndeltas[1]:\n  - id: threshold\n    capacidade: shop/shipping\n    operacao: modificar\n    requisito: free-shipping\n    conteudo:\n      enunciado: The shop MUST offer free shipping when the subtotal is greater than or equal to 100.\n      cenarios[1]:\n        - id: at-threshold\n          nome: Order worth exactly 100\n          obrigatorio: true\n          passos[2]: WHEN the order subtotal is exactly 100,THEN shipping is free\n      nos[2]: \"business-rule:free-shipping\",\"decision:shipping-threshold\"\n      fontes[1]: \"conversation:Fictional shop example. The team chose to include orders worth exactly 100.\"\n      depende: []\n    base:\n      revisao: 1\n      hash: \"sha256:7beabcb6bb6d00e654e04dcb7f4e3ca489b738bfa1b30c47276abba0267cb86a\"\ntarefas[1]:\n  - id: check\n    titulo: Check the comparison\n    obrigatoria: true\n    depende: []\n    cenarios[1]: shop/shipping#free-shipping#at-threshold\n    escopo[1]: shop-orders/shipping.py\n    criterios[1]: Free shipping from 100\n"
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/verify-shipping-threshold/estado.json",
+      "content_type": "application/json",
+      "body": {
+        "aprovacao": null,
+        "atualizadoEm": "2026-12-30T16:55:50Z",
+        "atualizadoPor": "example",
+        "consolidacao": null,
+        "criadoEm": "2026-12-30T16:55:50Z",
+        "criadoPor": "example",
+        "estado": "em-implementacao",
+        "evidencias": [],
+        "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+        "historico": [
+          {
+            "em": "2026-12-30T16:55:50Z",
+            "operacao": "criar",
+            "para": "proposta",
+            "por": "example",
+            "revisao": 1,
+            "sessao": ""
+          },
+          {
+            "em": "2026-12-30T16:55:50Z",
+            "nivel": "simples",
+            "nota": "Fictional shop example. The team chose to include orders worth exactly 100.",
+            "operacao": "reclassificar",
+            "origem": "orquestrador",
+            "por": "example",
+            "revisao": 1,
+            "sessao": "",
+            "tarefa": "check"
+          },
+          {
+            "de": "proposta",
+            "em": "2026-12-30T16:55:50Z",
+            "operacao": "iniciar",
+            "para": "em-implementacao",
+            "por": "example",
+            "revisao": 1,
+            "sessao": ""
+          }
+        ],
+        "id": "verify-shipping-threshold",
+        "revisao": 1,
+        "tarefas": {
+          "check": {
+            "atualizadoEm": "2026-12-30T16:55:50Z",
+            "atualizadoPor": "example",
+            "historicoNivel": [
+              {
+                "em": "2026-12-30T16:55:50Z",
+                "motivo": "Fictional shop example. The team chose to include orders worth exactly 100.",
+                "nivel": "simples",
+                "origem": "orquestrador",
+                "por": "example"
+              }
+            ],
+            "justificativa": "Fictional shop example. The team chose to include orders worth exactly 100.",
+            "nivel": "simples",
+            "origemNivel": "orquestrador",
+            "status": "pendente",
+            "tentativas": []
+          }
+        },
+        "verificacao": null,
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/verify-shipping-threshold/historico/1/canvas.json",
+      "content_type": "application/json",
+      "body": {
+        "descricao": "Free shipping from 100",
+        "mudanca": {
+          "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+          "id": "verify-shipping-threshold",
+          "revisao": 1
+        },
+        "nos": [
+          "business-rule:free-shipping",
+          "decision:shipping-threshold"
+        ],
+        "secoes": [
+          {
+            "blocos": [
+              {
+                "id": "escopo",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "escopo"
+              }
+            ],
+            "id": "visao-geral",
+            "titulo": "Objetivo e escopo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "deltas",
+                "itens": [
+                  "delta:threshold"
+                ],
+                "tipo": "norma",
+                "visao": "comparacao"
+              }
+            ],
+            "id": "mudancas",
+            "titulo": "Antes e depois"
+          },
+          {
+            "blocos": [
+              {
+                "id": "reqs",
+                "itens": [
+                  "requisito:shop/shipping#free-shipping",
+                  "cenario:shop/shipping#free-shipping#at-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "requisitos"
+              }
+            ],
+            "id": "requisitos",
+            "titulo": "Requisitos e cenários"
+          },
+          {
+            "blocos": [
+              {
+                "id": "tarefas",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "tarefas"
+              },
+              {
+                "id": "fluxo",
+                "itens": [
+                  "tarefa:check"
+                ],
+                "tipo": "norma",
+                "visao": "fluxo"
+              }
+            ],
+            "id": "tarefas",
+            "titulo": "Tarefas e fluxo"
+          },
+          {
+            "blocos": [
+              {
+                "id": "progresso",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "progresso"
+              }
+            ],
+            "id": "progresso",
+            "titulo": "Progresso"
+          },
+          {
+            "blocos": [
+              {
+                "id": "impacto",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "impacto"
+              },
+              {
+                "id": "nos",
+                "itens": [
+                  "no:business-rule:free-shipping",
+                  "no:decision:shipping-threshold"
+                ],
+                "tipo": "norma",
+                "visao": "grafo"
+              }
+            ],
+            "id": "impacto",
+            "titulo": "Impacto e conflitos"
+          },
+          {
+            "blocos": [
+              {
+                "id": "conformidade",
+                "itens": [],
+                "tipo": "norma",
+                "visao": "conformidade"
+              }
+            ],
+            "id": "conformidade",
+            "titulo": "Evidências e conformidade"
+          }
+        ],
+        "titulo": "Check the free-shipping threshold",
+        "versao": 1
+      }
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/verify-shipping-threshold/historico/1/change.toon",
+      "content_type": "text/x-toon",
+      "body": "esquema: 1\nid: verify-shipping-threshold\ntitulo: Check the free-shipping threshold\nmotivacao: Fictional shop example. The team chose to include orders worth exactly 100.\nobjetivo: Free shipping from 100\nescopo[1]: shop-orders/shipping.py\nnaoObjetivos: []\ndesign: Fictional shop example. The team chose to include orders worth exactly 100.\ndependencias: []\ndecisoes: []\ndeltas[1]:\n  - id: threshold\n    capacidade: shop/shipping\n    operacao: modificar\n    requisito: free-shipping\n    conteudo:\n      enunciado: The shop MUST offer free shipping when the subtotal is greater than or equal to 100.\n      cenarios[1]:\n        - id: at-threshold\n          nome: Order worth exactly 100\n          obrigatorio: true\n          passos[2]: WHEN the order subtotal is exactly 100,THEN shipping is free\n      nos[2]: \"business-rule:free-shipping\",\"decision:shipping-threshold\"\n      fontes[1]: \"conversation:Fictional shop example. The team chose to include orders worth exactly 100.\"\n      depende: []\n    base:\n      revisao: 1\n      hash: \"sha256:7beabcb6bb6d00e654e04dcb7f4e3ca489b738bfa1b30c47276abba0267cb86a\"\ntarefas[1]:\n  - id: check\n    titulo: Check the comparison\n    obrigatoria: true\n    depende: []\n    cenarios[1]: shop/shipping#free-shipping#at-threshold\n    escopo[1]: shop-orders/shipping.py\n    criterios[1]: Free shipping from 100\n"
+    },
+    {
+      "kind": "legacy/changes",
+      "id": "changes/verify-shipping-threshold/manifesto.json",
+      "content_type": "application/json",
+      "body": {
+        "canvas": {
+          "conteudo": "sha256:3ae5bb88a5612c94142a328ef73f17e36cea379551ec96b5be91fc1b4c307aef",
+          "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+          "revisao": 1
+        },
+        "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+        "revisao": 1,
+        "revisoes": [
+          {
+            "canvas": "sha256:3ae5bb88a5612c94142a328ef73f17e36cea379551ec96b5be91fc1b4c307aef",
+            "em": "2026-12-30T16:55:50Z",
+            "hash": "sha256:3e9c269ed57e73dd97c6b6ca3f446f674ed4672b5d0b95ee25c6104d4411da7b",
+            "por": "example",
+            "revisao": 1
+          }
+        ]
+      }
+    },
+    {
+      "kind": "legacy/normativo",
+      "id": "normativo/rastreabilidade.json",
+      "content_type": "application/json",
+      "body": {
+        "shop/shipping#free-shipping": {
+          "change": "define-shipping",
+          "em": "2026-12-30T16:55:50Z",
+          "fontes": [
+            {
+              "em": "2026-12-30T16:55:50Z",
+              "referencia": "Fictional shop example. The team chose to include orders worth exactly 100.",
+              "tipo": "conversa"
+            }
+          ],
+          "nos": [
+            "business-rule:free-shipping",
+            "decision:shipping-threshold"
+          ]
+        }
+      }
+    },
+    {
+      "kind": "legacy/specs",
+      "id": "specs/.historico/shop/shipping/1.toon",
+      "content_type": "text/x-toon",
+      "body": "esquema: 1\ncapacidade: shop/shipping\nproposito: \"\"\nrevisao: 1\nrequisitos[1]:\n  - id: free-shipping\n    nome: Free shipping from 100\n    revisao: 1\n    hash: \"sha256:7beabcb6bb6d00e654e04dcb7f4e3ca489b738bfa1b30c47276abba0267cb86a\"\n    enunciado: The shop MUST offer free shipping on orders of 100 or more.\n    cenarios[1]:\n      - id: at-threshold\n        nome: Order worth exactly 100\n        obrigatorio: true\n        passos[2]: WHEN the order subtotal is exactly 100,THEN shipping is free\n    nos[2]: \"business-rule:free-shipping\",\"decision:shipping-threshold\"\n    fontes[1]: \"conversation:Fictional shop example. The team chose to include orders worth exactly 100.\"\n    depende: []\n    atualizadoPorChange: define-shipping\n    atualizadoEm: \"2026-12-30T16:55:50Z\"\nremovidos: []\nhistorico[1]:\n  - revisao: 1\n    change: define-shipping\n    em: \"2026-12-30T16:55:50Z\"\n    por: example\n    operacoes[1]{operacao,requisito,hashNovo}:\n      adicionar,free-shipping,\"sha256:7beabcb6bb6d00e654e04dcb7f4e3ca489b738bfa1b30c47276abba0267cb86a\"\n"
+    },
+    {
+      "kind": "legacy/specs",
+      "id": "specs/shop/shipping.toon",
+      "content_type": "text/x-toon",
+      "body": "esquema: 1\ncapacidade: shop/shipping\nproposito: \"\"\nrevisao: 1\nrequisitos[1]:\n  - id: free-shipping\n    nome: Free shipping from 100\n    revisao: 1\n    hash: \"sha256:7beabcb6bb6d00e654e04dcb7f4e3ca489b738bfa1b30c47276abba0267cb86a\"\n    enunciado: The shop MUST offer free shipping on orders of 100 or more.\n    cenarios[1]:\n      - id: at-threshold\n        nome: Order worth exactly 100\n        obrigatorio: true\n        passos[2]: WHEN the order subtotal is exactly 100,THEN shipping is free\n    nos[2]: \"business-rule:free-shipping\",\"decision:shipping-threshold\"\n    fontes[1]: \"conversation:Fictional shop example. The team chose to include orders worth exactly 100.\"\n    depende: []\n    atualizadoPorChange: define-shipping\n    atualizadoEm: \"2026-12-30T16:55:50Z\"\nremovidos: []\nhistorico[1]:\n  - revisao: 1\n    change: define-shipping\n    em: \"2026-12-30T16:55:50Z\"\n    por: example\n    operacoes[1]{operacao,requisito,hashNovo}:\n      adicionar,free-shipping,\"sha256:7beabcb6bb6d00e654e04dcb7f4e3ca489b738bfa1b30c47276abba0267cb86a\"\n"
+    }
+  ],
+  "journal": [
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "business-rule:free-shipping",
+      "nature": "node",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "decision:shipping-threshold",
+      "nature": "node",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "module:shipping",
+      "nature": "node",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "research:old-shipping-price",
+      "nature": "node",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "link",
+      "id": "module:shipping|applies-rule|business-rule:free-shipping",
+      "nature": "edge",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "link",
+      "id": "module:shipping|decided-by|decision:shipping-threshold",
+      "nature": "edge",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "link",
+      "id": "research:old-shipping-price|related-to|business-rule:free-shipping",
+      "nature": "edge",
+      "by": "example",
+      "task": "SHOP-123",
+      "batchId": "1959a5ee-a1cb-44ea-81eb-c3d23cb24b88"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "shipping-walkthrough",
+      "nature": "canvas",
+      "by": "example"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "define-shipping",
+      "nature": "change",
+      "by": "example"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "reclassify",
+      "id": "define-shipping",
+      "nature": "change",
+      "by": "example"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "start",
+      "id": "define-shipping",
+      "nature": "change",
+      "by": "example"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "archive",
+      "id": "define-shipping",
+      "nature": "change",
+      "by": "example"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "create",
+      "id": "verify-shipping-threshold",
+      "nature": "change",
+      "by": "example",
+      "task": "SHOP-123"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "reclassify",
+      "id": "verify-shipping-threshold",
+      "nature": "change",
+      "by": "example"
+    },
+    {
+      "at": "2026-12-30T16:55:50Z",
+      "operation": "start",
+      "id": "verify-shipping-threshold",
+      "nature": "change",
+      "by": "example"
+    }
+  ]
+}

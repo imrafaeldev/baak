@@ -3,6 +3,7 @@
 // modo Mudanças, ajuda e recolher o inspector.
 import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { TourButton } from "../../components/ViewerTours";
 import { requestEdit } from "../../edit";
 import { ago, T, typeLabel, when } from "../../i18n";
 import { openSheet, useSheet } from "../../layers";
@@ -49,6 +50,7 @@ export function GraphHeader({ searchInput, progress }: { searchInput: RefObject<
         </div>
       )}
       {progress}
+      {mobile && <TourButton graph />}
       <ChangesControl />
       {!mobile && (
         <button type="button" className="fantasma novo-no" title={T.graph.newNodeTitle}

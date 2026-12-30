@@ -8,6 +8,7 @@ import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type { IconName } from "./components/Icon";
 import { Failure, Loading } from "./components/ui";
 import { T } from "./i18n";
+import type { TourId } from "./tourContent";
 import { parseHash, type Route } from "./router";
 import { ConfigView } from "./views/Config";
 import { ChangePage, ChangesIndex, SpecPage, SpecsIndex } from "./views/changes";
@@ -128,6 +129,7 @@ export interface ScreenDef {
   id: string;
   label: string;
   icon: IconName;
+  tour?: TourId;
   /** tela de altura cheia, sem rolagem da página (grafo) */
   fullHeight?: boolean;
   render: (p: ScreenProps) => ReactNode;
@@ -137,37 +139,41 @@ const screen = (s: ScreenDef) => s;
 
 export const SCREENS: Record<string, ScreenDef> = Object.fromEntries(
   [
-    screen({ id: "home", label: T.nav.home, icon: "mapa", render: (p) => <HomeView project={p.project} /> }),
-    screen({ id: "graph", label: T.nav.graph, icon: "rede", fullHeight: true, render: (p) => <GraphView project={p.project} /> }),
-    screen({ id: "search", label: T.nav.search, icon: "lupa", render: (p) => <SearchView project={p.project} /> }),
+    screen({ id: "home", tour: "home", label: T.nav.home, icon: "mapa", render: (p) => <HomeView project={p.project} /> }),
+    screen({ id: "graph", tour: "graph", label: T.nav.graph, icon: "rede", fullHeight: true, render: (p) => <GraphView project={p.project} /> }),
+    screen({ id: "search", tour: "search", label: T.nav.search, icon: "lupa", render: (p) => <SearchView project={p.project} /> }),
     screen({
       id: "tasks",
+      tour: "tasks",
       label: T.nav.tasks,
       icon: "confere",
       render: (p) => (p.arg ? <TaskView key={p.arg} project={p.project} id={p.arg} /> : <TasksView project={p.project} />),
     }),
     screen({
       id: "changes",
+      tour: "changes",
       label: T.nav.changes,
       icon: "garfo",
       render: (p) => (p.arg ? <ChangePage key={p.arg} project={p.project} id={p.arg} /> : <ChangesIndex project={p.project} />),
     }),
     screen({
       id: "specs",
+      tour: "specs",
       label: T.nav.specs,
       icon: "camadas",
       render: (p) => (p.arg ? <SpecPage key={p.arg} project={p.project} capability={p.arg} /> : <SpecsIndex project={p.project} />),
     }),
-    screen({ id: "reviews", label: T.nav.reviews, icon: "lupa", render: (p) => <ReviewsView key={`${p.project}/${p.arg ?? ""}`} {...p} /> }),
-    screen({ id: "roadmap", label: T.nav.roadmap, icon: "rota", render: (p) => <RoadmapView project={p.project} /> }),
+    screen({ id: "reviews", tour: "reviews", label: T.nav.reviews, icon: "lupa", render: (p) => <ReviewsView key={`${p.project}/${p.arg ?? ""}`} {...p} /> }),
+    screen({ id: "roadmap", tour: "roadmap", label: T.nav.roadmap, icon: "rota", render: (p) => <RoadmapView project={p.project} /> }),
     screen({
       id: "canvas",
+      tour: "canvas",
       label: T.nav.canvas,
       icon: "documento",
       render: (p) => <CanvasScreen project={p.project} id={p.arg} />,
     }),
-    screen({ id: "pending", label: T.nav.pending, icon: "alerta", render: (p) => <PendingView project={p.project} /> }),
-    screen({ id: "journal", label: T.nav.journal, icon: "relogio", render: (p) => <JournalView project={p.project} /> }),
+    screen({ id: "pending", tour: "pending", label: T.nav.pending, icon: "alerta", render: (p) => <PendingView project={p.project} /> }),
+    screen({ id: "journal", tour: "journal", label: T.nav.journal, icon: "relogio", render: (p) => <JournalView project={p.project} /> }),
     // a administração local não é do projeto: `#/admin`; o id fica para o endereço antigo `#/p/<projeto>/config` (NAV-05)
     screen({ id: "config", label: T.nav.config, icon: "engrenagem", render: () => <ConfigView /> }),
   ].map((s) => [s.id, s]),

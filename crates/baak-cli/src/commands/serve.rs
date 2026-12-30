@@ -62,9 +62,21 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
             web,
             snapshot_viewer,
         } => {
-            baak_server::serve(ctx.baak.clone(), addr, Some(web_dir(web)), Some(snapshot_viewer), |a| {
-                eprintln!("baak: http://{a} ({})", ctx.store.backend())
-            })
+            let example = if let Some(catalog) = ctx.store.catalog() {
+                match super::examples::provision(catalog, &baak_store::local_default_url()).await {
+                    Ok(project) => Some(project),
+                    Err(error) => {
+                        tracing::warn!(%error, "could not provision the first steps project");
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            baak_server::serve_with_example(
+                ctx.baak.clone(), addr, Some(web_dir(web)), Some(snapshot_viewer), example,
+                |a| eprintln!("baak: http://{a} ({})", ctx.store.backend()),
+            )
             .await?;
         }
         Cmd::Mcp => {
