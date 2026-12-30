@@ -2,7 +2,7 @@
 
 [Voltar ao README](../README.pt-BR.md) · [Todos os documentos](README.pt-BR.md) · [English](reference.en.md)
 
-Gerado do `baak 0.12.1` por `scripts/gen_reference.py`. Não edite à mão.
+Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 
 `baak <comando> --help` mostra todas as opções. A saída é JSON, a não ser quando o produto do comando é texto.
 
