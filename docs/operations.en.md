@@ -223,7 +223,8 @@ localhost so the service worker can run. Come back on the same origin.
 - Specs change through the deltas of the contract. In **Change flow**, check
   the revision before recording a human decision. Flow actions use the
   revision, hash and state the user saw. Approval requires identification and
-  explicit confirmation. Consolidation depends on verification.
+  explicit confirmation. A Change can conclude without approval or
+  verification: they are records, and the screen shows what is missing.
 - Reopen the project online to finish sending. The tab receives notices over
   SSE, polls the server every 30 seconds and retries after failures.
   Independent operations go in batches; dependent ones wait for confirmation.

@@ -6,223 +6,216 @@
 
 **Connect what your system does to what you change.**
 
-A shared, source-linked knowledge base for developers and their coding agents.
+A shared, source-linked view of your system for developers and their coding agents:
+how it works, what a change should do, and what proves the result.
 
-[![Release][release-badge]](docs/releases/v0.12.1.md)
+[![Release][release-badge]][latest]
 [![CI][ci-badge]][ci]
-![Rust][rust-badge]
-![MCP][mcp-badge]
 [![License][license-badge]](LICENSE)
 
-[How it works](#-how-it-works) · [Get started](#-get-started) · [Agents](#-connect-your-agents) ·
-[Documentation](#-documentation) · [Português (Brasil)](README.pt-BR.md)
+[**Download**][latest] · [Quickstart](docs/quickstart.en.md) · [Documentation](docs/README.md) ·
+[FAQ](docs/faq.en.md) · [Português (Brasil)](README.pt-BR.md)
 
-<p>
-  <img src="docs/assets/graph-en.webp" width="100%" alt="Baak graph showing how checkout connects to payment, order, refund, and retry logic">
-  <br>
-  <em>A sample checkout system in the Baak web viewer</em>
-</p>
+<a href="docs/assets/baak-features.en.mp4">
+  <img src="docs/assets/baak-features.en.webp" width="100%" alt="Baak in motion: the 3D graph of a shop, a rule waiting for a review, a Canvas playing step by step and the roadmap in lanes">
+</a>
+
+<sub>A sample shop in Baak. [Watch the full video](docs/assets/baak-features.en.mp4) (54 s, no sound) or [open the shop on your machine](#try-the-sample-shop).</sub>
 
 </div>
 
----
+## Why Baak
 
-## 💡 What Baak is
+Coding agents start every session from zero. They read the same files again, miss the decision made last month and leave
+what they learned in a closed chat.
 
-Coding agents start every session from zero. They read the same files again, miss the decision made last month and
-leave what they learned in a closed chat.
+Baak, a *Base of AI-Assisted Knowledge*, keeps it in one place that you and your agents share:
 
-Baak, a *Base of AI-Assisted Knowledge*, keeps that knowledge in one place:
+- **Every fact points to its source.** A rule cites the file and the lines it came from.
+- **When the source changes, the fact asks for a review.** Your agent is told not to trust it yet.
+- **Each scenario of a change keeps its evidence.** The command, its output and the revision it covered.
 
-- 🧠 **Agents check it before exploring** the code and record what they found when they finish.
-- 🔗 **Every fact points to its source.** When the source changes, the fact is marked for review.
-- 👀 **You see the same thing they do**, in a web viewer with the graph, the changes and visual explanations.
+## Start in three steps
+
+1. **Install.** Get the [latest release][latest] for Linux (`.deb`, `.rpm`), Windows (`.exe`) or macOS (`.dmg`). It brings
+   the app and the `baak` command. No Rust, Node.js, Docker or online account needed.
+2. **Choose a folder.** Open Baak and use **Choose folder** to turn your code into a project.
+3. **Connect your agent.** Use **Connect agents…** in the tray menu, or run `baak install`. Then start a new session.
+
+The [quickstart](docs/quickstart.en.md) goes from there to your first recorded fact.
 
 > [!NOTE]
-> In Dutch, a *baak* is a beacon: the mark that tells ships where they are.
-
-## 🧩 How it works
-
-```mermaid
-flowchart LR
-    sources["📄 Sources<br/><sub>code, tests, docs, Git</sub>"]
-
-    subgraph baak["Baak"]
-        graph_["Knowledge graph<br/><sub>what the system does</sub>"]
-        spec["Spec<br/><sub>what it should do</sub>"]
-        change["Change<br/><sub>how that will evolve</sub>"]
-        canvas["Canvas<br/><sub>visual explanation</sub>"]
-        graph_ --> change
-        spec --> change
-        change -->|archive| spec
-        graph_ --> canvas
-    end
-
-    agents["🤖 Coding agents"]
-    people["🧑‍💻 Developers"]
-
-    sources --> graph_
-    agents <-->|MCP or CLI| baak
-    people <-->|web viewer| baak
-```
-
-| Piece | What it holds |
-|---|---|
-| **Knowledge graph** | Components, dependencies, business rules and decisions, each linked to its source |
-| **Spec** | The behavior the product must have today, with scenarios |
-| **Change** | A versioned proposal to change that behavior, with tasks, scenarios to check and evidence |
-| **Canvas** | A visual explanation linked to the graph, for flows and architecture |
-
-### See it in a real change
-
-Baak's own project selector needed a lighter API response without breaking existing callers. The
-[Change walkthrough](docs/demo-project-selector.md) rebuilds that shipped change on your machine: follow the dependency
-from the browser to the API, read the scenarios and see the two HTTP checks recorded as evidence.
-
-<p align="right"><a href="#baak">↑ back to top</a></p>
-
-## 🚀 Get started
-
-### Install the app
-
-The installer brings the app, the local service and the `baak` command. You don't need Rust or Node.js.
-
-| System | File |
-|---|---|
-| Debian 12+, Ubuntu 22.04+ | `.deb` |
-| Fedora | `.rpm` |
-| Windows 10 and 11 | `.exe` |
-| macOS 11+ | `.dmg` |
-
-Follow the [installation guide](docs/install.en.md), open **Baak** and use **Choose folder** to create a project from
-your code.
-
-> [!IMPORTANT]
-> The installers are not signed yet, so Windows and macOS show a warning the first time. The guide explains
+> The installers are not signed yet, so Windows and macOS show a warning the first time. See
 > [how to open them](docs/install.en.md#unsigned-installers).
+>
+> The app may open in Portuguese. The [quickstart](docs/quickstart.en.md#1-install-and-open) shows how to switch it to English.
 
-### Or run it from the source
+## What your agent sees
 
-You need **Rust 1.89+** and **Node.js 22+**.
+Before exploring the code, the agent asks Baak about the task. This is real output from the sample shop, shortened:
 
-```sh
-# 1. Clone the repository
-git clone https://github.com/imrafaeldev/baak.git
-cd baak
-
-# 2. Build the web viewer and the command
-npm --prefix apps/web ci
-npm --prefix apps/web run build
-cargo build --locked -p baak-cli
-
-# 3. Create a project and start the server
-target/debug/baak project create baak --root . --database-url sqlite:baak.db
-target/debug/baak serve --database-url sqlite:baak.db
+```console
+$ baak context "retry a payment"
 ```
 
-Open [127.0.0.1:7420](http://127.0.0.1:7420), create your viewer account, and select **baak**. The server stores the
-account in `viewer-auth.json` in the Baak configuration directory and verifies passwords with Argon2id. First access
-also applies to installations that previously set `BAAK_AUTH_USER` and `BAAK_AUTH_PASSWORD`. Project data stays in
-`baak.db`, a local SQLite file that Git ignores.
-
-When the server listens on the network or has `BAAK_ALLOWED_HOSTS` set, enter the setup code printed in the server log.
-Open the setup page on the server itself or over HTTPS. For local development, `BAAK_AUTH_MODE=off` skips sign-in on a
-loopback listener with no extra allowed hosts.
-
-<p align="right"><a href="#baak">↑ back to top</a></p>
-
-## 🤖 Connect your agents
-
-Baak works with **Claude Code**, **Codex**, **Cursor** and **OpenCode**. In the app, use **Connect agents…** in the tray
-menu. In the terminal:
-
-```sh
-baak install --dry-run   # shows what would change
-baak install             # registers the MCP server, the skill and the hooks, with a backup
+```jsonc
+{
+  "nodes": [
+    {
+      "id": "decision:payments-the-idempotency-key-comes-from-the-order",
+      "title": "The idempotency key comes from the order",
+      "summary": "The browser may lose its own key; the order id survives a page reload.",
+      "source": "workspace:docs/decisions/payments.md"
+    }
+    // … Checkout, Payment step, POST /payments, and the relations between them
+  ],
+  "attention": [
+    {
+      "id": "business-rule:payments-a-retried-payment-charges-once",
+      "status": "suspect",
+      "divergences": ["source changed: workspace:services/payments/charge.py"],
+      "nextAction": "Run baak_review_acquire, check the sources, then record the outcome …"
+    }
+    // …
+  ]
+}
 ```
 
-`baak uninstall` undoes it. The [quickstart](docs/quickstart.en.md) covers a build from the source and how to check the
-connection.
+Someone changed `charge.py` after the rule was written. So the rule does not come mixed with the facts that still hold: it
+comes under `attention`, with the file to check.
 
-Use these workflows to investigate, implement and review a change. Reviews also work without a Change.
+Hooks bring this to the agent when a session starts, and ask it to record what it learned at the end. In Cursor, the skill
+does that part.
 
-| Flow | Use it to |
+## From a question to the evidence
+
+You ask for a change in your own words. The agent uses Baak to plan it, build it and prove it:
+
+| You ask | What stays in Baak |
 |---|---|
-| `baak:explore` | Investigate and discuss an idea without changing code |
-| `baak:propose` | Create the Change, with its tasks and a Canvas |
-| `baak:apply` | Implement the tasks, delegating each one to an agent |
-| `baak:review` | [Review local Git changes](docs/engineering-review.md) with the graph and Specs in **Work → Reviews** |
-| `baak:verify` | Record the evidence, scenario by scenario |
-| `baak:archive` | Conclude the Change and update the Specs |
-| `baak:config` | Choose the models and efforts for each agent |
+| `baak:explore` why are some orders charged twice? | Nothing changes in the code. The agent reads the facts and their sources |
+| `baak:propose` charge once when a payment is retried | A **Change**: the requirement before and after, scenarios and tasks |
+| `baak:apply` | The code, with the progress of each task |
+| `baak:verify` | The evidence of each scenario: the test that ran and its output |
+| `baak:archive` | The **Spec**, updated with the new behavior |
+
+<img src="docs/assets/change.en.webp" width="100%" alt="Evidence of a Change in Baak: two scenarios approved, each with the command that ran">
+
+If the code behind a piece of evidence changes later, the scenario shows as outdated. `baak:review` also
+[reviews local Git changes](docs/engineering-review.md), with or without a Change.
 
 > [!TIP]
-> The flows become commands in your agent after you choose the models in `baak config open` and
-> [apply the profiles](docs/operations.en.md#agents-and-mcp).
+> These flows become commands in your agent after you
+> [choose the models and apply the profiles](docs/operations.en.md#agents-and-mcp).
 
-## 📚 Documentation
+## See it your way
 
-| | Document | Read it to |
+| | |
+|---|---|
+| <img src="docs/assets/graph-3d.en.webp" alt="3D graph of the sample shop"> | <img src="docs/assets/graph-en.webp" alt="2D graph with a suspect rule selected and its details"> |
+| **3D graph.** Fly through the system, or watch it grow day by day. Exports to MP4. | **2D graph.** Search, filter, follow a path or see what a change would reach. |
+| <img src="docs/assets/canvas.en.webp" alt="Canvas with a diagram and its script"> | <img src="docs/assets/lanes.en.webp" alt="Roadmap in lanes with three phases"> |
+| **Canvas.** Explain a flow step by step, linked to the code and the facts. | **Roadmap.** Changes in lanes, on a line or by dependency. |
+
+### Try the sample shop
+
+With Baak installed, this opens the shop of the video in a temporary folder and removes it when you press Ctrl+C. It needs
+Python 3 and Git, and does not touch your projects:
+
+```sh
+git clone --depth 1 https://github.com/imrafaeldev/baak.git
+python3 baak/scripts/demo_shop.py
+```
+
+## Works with your agents
+
+| Agent | Tools (MCP) and skill | Context at the start, record at the end |
 |---|---|---|
-| ⭐ | [Quickstart](docs/quickstart.en.md) | Create a project and connect the first agent. **Start here** |
-| 📦 | [Installation](docs/install.en.md) | Install the app on Linux, Windows or macOS |
-| 🔧 | [Operations](docs/operations.en.md) | Configure agents, SQLite, PostgreSQL or Turso, and offline use |
-| 🔎 | [Change walkthrough](docs/demo-project-selector.md) | Follow a real change from start to finish |
-| 🧪 | [Context and evidence](docs/contexto-baak.md) | Understand context, evidence and benchmarks (in Portuguese) |
-| 🌎 | [Languages](docs/i18n.en.md) | Change the language, or work on a translation |
-| 📝 | [Release notes](docs/releases/v0.12.1.md) | See what is new and how to install |
+| Claude Code | ✅ | hooks |
+| Codex | ✅ | hooks, after you approve them once in `/hooks` |
+| OpenCode | ✅ | plugin |
+| Cursor | ✅ | follows the skill |
 
-## 🏗️ Inside the repository
+`baak install --dry-run` shows every file before touching it, `baak install` makes a backup, and `baak uninstall` removes only
+what it added. Other MCP clients can start `baak mcp` over stdio.
+
+## How it compares
+
+These projects solve nearby problems, and you can combine some of them. Taken from their READMEs on December 30, 2026:
+
+| | Focus | Where the knowledge comes from | Choose it when |
+|---|---|---|---|
+| **Baak** | Facts, Specs and evidence of each change, linked | Written by you and your agents, with a source | You want one view of what the system does, what should change and what proves it |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) | Specs and change proposals | Markdown files in the repository | You want specs as plain files, versioned with the code |
+| [Graphicle](https://github.com/Graphicle-AI/graphicle) | Code graph and memory | Parsed from the code, plus reviewed memories | You want functions and callers mapped with no manual work |
+| [projectmem](https://github.com/riponcm/projectmem) | Failed attempts and fixes | Logged by the agent, in the repository | You want a warning before a fix that already failed |
+| [claude-mem](https://github.com/thedotmack/claude-mem) | Memory between sessions | A second agent takes notes while the first works | You want sessions remembered without recording anything |
+
+Baak does not parse your whole code base: a new project starts empty, and grows as you and your agents work.
+[More on the differences](docs/comparison.en.md).
+
+## Questions
 
 <details>
-<summary><kbd>Folders and crates</kbd></summary>
+<summary><b>Does my code or data leave my computer?</b></summary>
 
-<br>
-
-```text
-baak/
-├── apps/
-│   ├── web/            # web viewer, installable and with offline editing (React)
-│   └── desktop/        # desktop app and installers (Tauri)
-├── crates/
-│   ├── baak-core/      # domain model and validation
-│   ├── baak-store/     # SQLite, Turso and PostgreSQL
-│   ├── baak-engine/    # use cases, search and context
-│   ├── baak-server/    # HTTP API and web viewer host
-│   ├── baak-mcp/       # MCP server for agents
-│   ├── baak-legacy/    # import of the old JSON format
-│   └── baak-cli/       # the baak command
-├── skills/baak/        # what agents read to use Baak
-├── scripts/            # checks, demo and benchmarks
-└── docs/               # guides and release notes
-```
+By default, no. Baak runs on your machine with a local SQLite file and no online account. It counts which facts are used, only
+in your own database (`BAAK_TELEMETRY=0` turns that off), and sends no usage data to us. Data goes elsewhere when you choose
+it: a hosted database, or an external embeddings service. Your coding agent has its own privacy terms, and it reads what Baak
+answers.
 
 </details>
 
-Before sending a change, read [`AGENTS.md`](AGENTS.md) and run the checks:
+<details>
+<summary><b>Why not just a CLAUDE.md or AGENTS.md?</b></summary>
 
-```sh
-python3 scripts/private_names.py --install   # once per clone
-cargo test --locked --workspace
-python3 scripts/doc_links.py
-```
+Keep them: they are good for short instructions. They do not notice when the code they describe changes, and the agent loads
+all of them every time. Baak brings only what matters to the task and marks what may be out of date.
+[Concepts](docs/concepts.en.md#why-not-just-a-claudemd).
 
-> [!CAUTION]
-> This repository is public. Names of real clients, companies or projects never go into code, tests, docs or commits.
+</details>
+
+<details>
+<summary><b>Does it work for a team?</b></summary>
+
+Yes, by sharing a PostgreSQL or Turso database. Neon and Supabase have not been validated with real databases yet. See
+[operating Baak](docs/operations.en.md#managed-postgresql-neon-and-supabase).
+
+</details>
+
+<details>
+<summary><b>What happens if I uninstall it?</b></summary>
+
+`baak uninstall` takes Baak out of your agents. Your data stays in `.local/share/baak`, in your home folder, until you delete it.
+
+</details>
+
+More answers in the [FAQ](docs/faq.en.md) and in [troubleshooting](docs/troubleshooting.en.md).
+
+## Documentation
+
+- **Start:** [Quickstart](docs/quickstart.en.md) · [Installation](docs/install.en.md)
+- **Understand:** [Concepts and glossary](docs/concepts.en.md) · [Comparison](docs/comparison.en.md)
+- **Use:** [Engineering review](docs/engineering-review.md) · [Operations](docs/operations.en.md) · [Languages](docs/i18n.en.md)
+- **Look up:** [Commands and MCP tools](docs/reference.en.md) · [All documents](docs/README.md)
+
+## Contributing
+
+Bug reports and ideas are welcome in the [issues](https://github.com/imrafaeldev/baak/issues). To build Baak or send a change,
+read [CONTRIBUTING](CONTRIBUTING.md). To report a vulnerability, read [SECURITY](SECURITY.md).
 
 ---
 
 <div align="center">
 
-<sub>[MIT](LICENSE) © 2026 · Made by <b><a href="https://lvitecnologia.com">LVI Tecnologia</a></b> 🧡</sub>
+In Dutch, a *baak* is a beacon: the mark that tells ships where they are.
 
-<a href="#baak">↑ back to top</a>
+<sub>[MIT](LICENSE) © 2026 · Made by <b><a href="https://lvitecnologia.com">LVI Tecnologia</a></b></sub>
 
 </div>
 
-[release-badge]: https://img.shields.io/badge/release-0.12.1-4C8DFF
+[latest]: https://github.com/imrafaeldev/baak/releases/latest
+[release-badge]: https://img.shields.io/github/v/release/imrafaeldev/baak?color=4C8DFF
 [ci-badge]: https://github.com/imrafaeldev/baak/actions/workflows/rust.yml/badge.svg?branch=main
 [ci]: https://github.com/imrafaeldev/baak/actions/workflows/rust.yml
-[rust-badge]: https://img.shields.io/badge/Rust-1.89+-B7410E?logo=rust&logoColor=white
-[mcp-badge]: https://img.shields.io/badge/MCP-server-8A2BE2
 [license-badge]: https://img.shields.io/badge/license-MIT-555

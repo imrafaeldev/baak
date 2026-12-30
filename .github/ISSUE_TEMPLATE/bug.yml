@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Portuguese, as you prefer. Please remove names of clients, companies and private projects before sending.
+        For a security problem, use [Report a vulnerability](https://github.com/imrafaeldev/baak/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Open …
+        2. Choose …
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `baak --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Linux, Windows, macOS]
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent, if one is involved
+      options: [None, Claude Code, Codex, Cursor, OpenCode, Another]
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or screenshot
+      description: The output of `baak doctor` helps when the agent does not see Baak.

@@ -1,0 +1,16 @@
+name: Idea
+description: Something Baak could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do and what got in the way. English or Portuguese, as you prefer.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: How you imagine it. Leave it empty if you only know the problem.

@@ -32,7 +32,7 @@ Outras superfícies
 └── /api/* e exportação Markdown/estáticos: interfaces de integração, não destinos do menu
 ```
 
-Fontes: `apps/web/src/App.tsx`, `apps/web/src/router.ts`, `apps/web/src/screens.tsx`, `apps/web/src/components/Shell.tsx`, `crates/baak-server/src/{lib,config_panel}.rs` e `crates/baak-server/src/routes/{api,data,live,sync}.rs`. Aliases diretos: `canvases→canvas`, `change→changes`, `inicio→home`, `grafo→graph`; hashes antigos de seleção, Canvas, trilha etc. passam pelo adaptador de `router.ts`.
+Fontes: `apps/web/src/App.tsx`, `apps/web/src/router.ts`, `apps/web/src/screens.tsx`, `apps/web/src/components/Shell.tsx`, `crates/baak-server/src/lib.rs`, `crates/baak-server/src/config_panel.rs` e `crates/baak-server/src/routes/` (`api.rs`, `data.rs`, `live.rs`, `sync.rs`). Aliases diretos: `canvases→canvas`, `change→changes`, `inicio→home`, `grafo→graph`; hashes antigos de seleção, Canvas, trilha etc. passam pelo adaptador de `router.ts`.
 
 **Canvases Baak:** [mapa atual](http://127.0.0.1:7420/#/p/knowledge-base/canvas/baak-ux-sitemap-atual) · [mapa proposto](http://127.0.0.1:7420/#/p/knowledge-base/canvas/baak-ux-sitemap-proposto). Ambos vinculados ao dossiê `auditoria-ux-arquitetura-navegacao`; o visualizador requer o Baak servindo esse projeto.
 

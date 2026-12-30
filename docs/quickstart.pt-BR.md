@@ -1,74 +1,109 @@
-# Primeiros passos com o Baak
+# Início rápido
 
-[Voltar ao README](../README.pt-BR.md) · [English](quickstart.en.md)
+[Voltar ao README](../README.pt-BR.md) · [Todos os documentos](README.pt-BR.md) · [English](quickstart.en.md)
 
-Este guia usa um banco SQLite local para conectar o Codex ao Baak e registrar
-um fato de exemplo.
+Em alguns minutos você instala o Baak, conecta o seu agente, registra um fato do projeto e vê o que acontece quando o código
+por trás dele muda.
 
-## Compilar e iniciar
+- [1. Instale e abra](#1-instale-e-abra)
+- [2. Escolha uma pasta](#2-escolha-uma-pasta)
+- [3. Conecte o seu agente](#3-conecte-o-seu-agente)
+- [4. Registre o primeiro fato](#4-registre-o-primeiro-fato)
+- [5. Recupere em uma sessão nova](#5-recupere-em-uma-sessão-nova)
+- [6. Mude o código](#6-mude-o-código)
+- [O mesmo caminho no terminal](#o-mesmo-caminho-no-terminal)
+- [Próximos passos](#próximos-passos)
 
-Instale Rust 1.89 ou posterior e Node.js 22 ou posterior. Na raiz do repositório,
-compile a interface web e a CLI.
+## 1. Instale e abra
 
-```sh
-npm --prefix apps/web ci
-npm --prefix apps/web run build
-cargo build --locked -p baak-cli
-```
+Baixe o instalador do seu sistema na [versão mais recente](https://github.com/imrafaeldev/baak/releases/latest) e abra o
+**Baak**. O [guia de instalação](install.pt-BR.md) traz os passos de cada sistema e o que fazer com o aviso de instalador sem
+assinatura.
 
-Prepare um diretório temporário e abra o assistente.
+A primeira tela cria uma **conta local**, que protege o visualizador neste computador. O usuário e a senha ficam na sua
+máquina.
 
-```sh
-DB_DIR="$(mktemp -d)"
-DB_URL="sqlite:$DB_DIR/example.db"
-printf 'Arquivo SQLite: %s\n' "$DB_DIR/example.db"
-BAAK_LANG=pt-BR target/debug/baak wizard
-```
+## 2. Escolha uma pasta
 
-Escolha `sqlite`, informe o caminho exibido pelo `printf`, mantenha os perfis
-de agentes e confirme. Em seguida, crie o projeto e inicie o servidor.
+Use **Escolher pasta** e aponte a pasta do seu código. O Baak cria um projeto com o nome dela e não altera os seus arquivos.
+O projeto novo começa vazio: ele cresce conforme você e os agentes registram o que descobrem.
 
-```sh
-target/debug/baak project create example --root "$DB_DIR"
-target/debug/baak serve
-```
+## 3. Conecte o seu agente
 
-Abra [127.0.0.1:7420](http://127.0.0.1:7420) e selecione **example**. A
-interface usa o idioma escolhido no assistente. Mantenha `DB_URL` disponível
-para conectar o MCP e conserve o arquivo SQLite enquanto o registro apontar
-para ele.
-
-## Conectar o Codex
-
-Na raiz do repositório, confira a prévia da integração.
+No menu da bandeja, use **Conectar agentes…**. Ou, no terminal:
 
 ```sh
-BAAK_LANG=pt-BR target/debug/baak install --targets codex --project example \
-  --database-url "$DB_URL" --dry-run
+baak install --dry-run   # mostra quais arquivos mudariam
+baak install             # registra o Baak nos agentes encontrados neste computador
 ```
 
-Para registrar o servidor MCP, a skill e os hooks, execute o mesmo comando
-sem `--dry-run`. O instalador preserva um registro `baak` existente gerenciado
-pelo usuário e informa o resultado. Abra uma nova sessão do Codex para que
-ela carregue o registro. Peça ao Codex para verificar a conexão e chamar
-`baak_context` com o projeto `example` e uma consulta curta.
+Os dois servem para Claude Code, Codex, Cursor e OpenCode, e guardam uma cópia de cada arquivo que mudam. Para escolher só
+alguns, acrescente `--targets claude,codex`.
 
-Peça ao Codex para registrar este fato no projeto `example` com `baak_record`.
+Depois, **abra uma sessão nova** do agente. As sessões abertas só enxergam o Baak depois de reiniciar.
 
-> O projeto de exemplo tem um grafo de conhecimento.
+- O **Codex** pede que você aprove os hooks novos uma vez, em `/hooks`.
+- O **Cursor** recebe as ferramentas e a skill. Ele não tem hooks de sessão, então peça para ele usar o Baak quando importar.
 
-Peça ao Codex para recuperar o fato com `baak_context`. No navegador, abra
-**Busca** no projeto e pesquise por um trecho do fato. O Baak preserva o texto
-como foi registrado.
+Para conferir a conexão, rode `baak doctor`.
 
-Se o Codex não conectar, confira se o instalador preservou um registro
-existente, confirme que o executável e o banco ainda estão nos mesmos
-caminhos e abra uma nova sessão. Para testar o protocolo MCP separadamente,
-use o teste com banco descartável.
+## 4. Registre o primeiro fato
+
+Em uma sessão aberta na pasta do projeto, cole isto:
+
+> Encontre uma regra de negócio deste projeto que você consiga confirmar no código. Registre no Baak com o arquivo e as linhas
+> como fonte, e me diga o id.
+
+Abra o projeto no Baak e olhe o grafo: a regra está lá, com o link para o código.
+
+## 5. Recupere em uma sessão nova
+
+Feche o agente, abra uma sessão nova na mesma pasta e pergunte sobre o assunto da regra:
+
+> Antes de abrir qualquer arquivo, o que o Baak sabe sobre *assunto da regra*?
+
+A resposta deve trazer a regra e a fonte dela.
+
+## 6. Mude o código
+
+Edite uma das linhas que a regra cita e confira as fontes:
 
 ```sh
-python3 scripts/test_i18n_mcp.py target/debug/baak
+baak verify-sources
 ```
 
-O teste verifica a conexão MCP, a lista de ferramentas, o registro do fato,
-a consulta de contexto e a pesquisa web.
+A regra fica **suspeita**. No grafo ela mostra um aviso e, na próxima vez que um agente perguntar sobre o assunto, ela vem
+separada, como algo a confirmar antes de confiar. Peça ao agente para revisar: ele compara a regra com o código e registra o
+resultado. Desfaça a edição quando terminar.
+
+## O mesmo caminho no terminal
+
+Você não precisa de um agente para ver funcionar. Na pasta de um repositório Git, com um arquivo seu no lugar de
+`src/charge.py`:
+
+```sh
+baak project add .
+baak add-node --by eu --type business-rule \
+  --title "Repetir o pagamento cobra uma vez" \
+  --summary "Por 24 horas, o pedido repetido devolve a primeira cobrança." \
+  --source code:workspace:src/charge.py:1-5
+baak context "repetir pagamento"
+```
+
+Mude uma dessas linhas e rode:
+
+```sh
+baak verify-sources
+baak pending
+```
+
+A regra volta como `suspect`, com a causa: a fonte `workspace:src/charge.py` mudou.
+
+`workspace` é a raiz do projeto. Quando a pasta do projeto guarda vários repositórios, use o nome do repositório.
+
+## Próximos passos
+
+- [Abra a loja de exemplo](../README.pt-BR.md#experimente-a-loja-de-exemplo) para ver um projeto com histórico, Changes e Canvas.
+- [Conheça os conceitos](concepts.pt-BR.md): fato, fonte, Spec, Change, evidência e Canvas.
+- [Ative os fluxos `baak:*`](operacao.md#agentes-e-mcp) para propor, construir e provar uma mudança.
+- [Algo deu errado?](troubleshooting.pt-BR.md)

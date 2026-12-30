@@ -16,6 +16,7 @@ o aplicativo, o serviço local e o comando `baak`. Não é preciso ter Rust nem 
 ## Primeiro uso
 
 Abra o **Baak**. O aplicativo inicia o serviço com um banco SQLite na sua pasta pessoal.
+A primeira tela cria uma conta local para o visualizador.
 Use **Escolher pasta** para criar um projeto a partir do seu código.
 Depois use **Conectar agentes…** no menu da bandeja para registrar o Baak no Claude Code,
 Codex, Cursor e OpenCode. Para usar PostgreSQL ou Turso, rode `baak wizard`.

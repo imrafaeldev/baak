@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting
+    url: https://github.com/imrafaeldev/baak/blob/main/docs/troubleshooting.en.md
+    about: The agent does not see Baak, a fact became suspect, the app does not open

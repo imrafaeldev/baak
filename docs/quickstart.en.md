@@ -1,75 +1,115 @@
-# Getting started with Baak
+# Quickstart
 
-[Back to the README](../README.md) · [Português (Brasil)](quickstart.pt-BR.md)
+[Back to the README](../README.md) · [All documents](README.md) · [Português (Brasil)](quickstart.pt-BR.md)
 
-Baak is a knowledge graph for agents, with a command-line interface, an MCP
-server, and a web application. This guide starts with a local SQLite database.
+In a few minutes you install Baak, connect your coding agent, record one fact about your project and see what happens when
+the code behind it changes.
 
-## Build and start
+- [1. Install and open](#1-install-and-open)
+- [2. Choose a folder](#2-choose-a-folder)
+- [3. Connect your agent](#3-connect-your-agent)
+- [4. Record the first fact](#4-record-the-first-fact)
+- [5. Recover it in a new session](#5-recover-it-in-a-new-session)
+- [6. Change the code](#6-change-the-code)
+- [The same path in the terminal](#the-same-path-in-the-terminal)
+- [Next steps](#next-steps)
 
-Install Rust 1.89 or later and Node.js 22 or later. From the repository root,
-build the web application and the CLI:
+## 1. Install and open
 
-```sh
-npm --prefix apps/web ci
-npm --prefix apps/web run build
-cargo build --locked -p baak-cli
-```
+Download the installer for your system from the [latest release](https://github.com/imrafaeldev/baak/releases/latest) and open
+**Baak**. The [installation guide](install.en.md) has the steps for each system and what to do about the warning of an
+unsigned installer.
 
-Create a project and start the server:
+The first screen creates a **local account**, which protects the viewer on this computer. The user name and password stay on
+your machine.
 
-```sh
-DB_DIR="$(mktemp -d)"
-DB_URL="sqlite:$DB_DIR/example.db"
-printf 'SQLite file: %s\n' "$DB_DIR/example.db"
-BAAK_LANG=en-US target/debug/baak wizard
-```
+> [!NOTE]
+> The first screens may open in Portuguese. *Criar conta* is **Create account**, *Usuário* is **User**, *Senha* is
+> **Password** and *Confirme a senha* is **Confirm the password**. Once inside, use the palette button at the top right and
+> pick **English** under **Idioma**.
 
-In the wizard, choose `sqlite`, enter the path printed by `printf`, leave agent
-profiles unchanged, and confirm. Then create the project and start the server:
+## 2. Choose a folder
 
-```sh
-target/debug/baak project create example --root "$DB_DIR"
-target/debug/baak serve
-```
+Use **Choose folder** (*Escolher pasta*) and pick the folder of your code. Baak creates a project with its name and does not
+change your files. A new project starts empty: it grows as you and your agents record what you learn.
 
-Open <http://127.0.0.1:7420> and select the `example` project. The web interface
-uses the English setup preference. Keep `DB_URL` available when connecting an
-MCP client to this project. Keep the SQLite file while the MCP registration
-points to it.
+## 3. Connect your agent
 
-## Connect Codex
-
-From the repository root, preview the integration changes before applying them:
+In the tray menu, use **Connect agents…**. Or, in the terminal:
 
 ```sh
-BAAK_LANG=en-US target/debug/baak install --targets codex --project example \
-  --database-url "$DB_URL" --dry-run
+baak install --dry-run   # shows which files would change
+baak install             # registers Baak in the agents found on this computer
 ```
 
-To register the MCP server, skill, and hooks, run the same command without
-`--dry-run`. The installer preserves an existing user-managed `baak` entry and
-reports the result. Start a new Codex session so it loads the MCP registration.
-In Codex, ask it to check the MCP connection and call `baak_context` with project
-`example` and a short query. The response should identify the project context.
+Both work for Claude Code, Codex, Cursor and OpenCode, and keep a backup of each file they change. To pick only some, add
+`--targets claude,codex`.
 
-Ask Codex to record this example fact in project `example` using `baak_record`:
+Then **start a new session** of the agent. Open sessions only see Baak after a restart.
 
-> The example project has a knowledge graph.
+- **Codex** asks you to approve the new hooks once, in `/hooks`.
+- **Cursor** gets the tools and the skill. It has no session hooks, so ask it to use Baak when it matters.
 
-Ask it to call `baak_context` for that fact. Then open the project's Search page
-and search for a distinctive phrase from the fact. The fact's content remains
-exactly as entered. The web interface can also be used to inspect the result.
+To check the connection, run `baak doctor`.
 
-If Codex cannot connect, check the installer output for a preserved existing
-registration, check that the executable and database paths still exist, and
-start a new Codex session after correcting the configuration. To exercise the
-MCP protocol independently with a disposable database, run:
+## 4. Record the first fact
+
+In a session opened in the folder of your project, paste this:
+
+> Find one business rule in this project that you can confirm in the code. Record it in Baak with the file and the lines as
+> its source, and tell me the id.
+
+Open the project in Baak and look at the graph: the rule is there, with the link to the code.
+
+## 5. Recover it in a new session
+
+Close the agent, open a new session in the same folder and ask about the subject of the rule:
+
+> Before you open any file, what does Baak know about *subject of the rule*?
+
+The answer should bring the rule and its source.
+
+## 6. Change the code
+
+Edit one of the lines the rule cites, then check the sources:
 
 ```sh
-python3 scripts/test_i18n_mcp.py target/debug/baak
+baak verify-sources
 ```
 
-The command uses a separate disposable SQLite file and synthetic fact, checks
-the MCP handshake, tool list, record and context calls, then confirms that the
-web search returns the same fact.
+The rule becomes **suspect**. In the graph it shows a warning, and the next time an agent asks about the subject it comes apart,
+as something to confirm before trusting. Ask the agent to review it: it compares the rule with the code and records the
+outcome. Undo your edit when you are done.
+
+## The same path in the terminal
+
+You don't need an agent to see it work. In the folder of a Git repository, with a file of yours in place of
+`src/charge.py`:
+
+```sh
+baak project add .
+baak add-node --by me --type business-rule \
+  --title "A retried payment charges once" \
+  --summary "For 24 hours a repeated request returns the first charge." \
+  --source code:workspace:src/charge.py:1-5
+baak context "retry a payment"
+```
+
+Change one of those lines and run:
+
+```sh
+baak verify-sources
+baak pending
+```
+
+The rule comes back as `suspect`, with the cause: `source changed: workspace:src/charge.py`.
+
+`workspace` is the root of the project. When the project folder holds several repositories, use the name of the repository
+instead.
+
+## Next steps
+
+- [Open the sample shop](../README.md#try-the-sample-shop) to see a project with history, Changes and a Canvas.
+- [Learn the concepts](concepts.en.md): fact, source, Spec, Change, evidence and Canvas.
+- [Turn on the `baak:*` flows](operations.en.md#agents-and-mcp) to propose, build and prove a change.
+- [Something went wrong?](troubleshooting.en.md)

@@ -223,7 +223,8 @@ localhost para permitir o service worker. Use a mesma origem ao voltar.
 - Specs são alteradas pelos deltas do contrato. Em **Fluxo de Change**,
   confira a revisão antes de registrar uma decisão humana. Ações de fluxo
   usam a revisão, o hash e o estado vistos pelo usuário. A aprovação exige
-  identificação e confirmação expressa. A consolidação depende da verificação.
+  identificação e confirmação expressa. Uma Change pode ser concluída sem
+  aprovação ou verificação: elas são registros, e a tela mostra o que falta.
 - Reabra o projeto com rede para concluir envios. A aba recebe avisos por SSE,
   consulta o servidor a cada 30 segundos e tenta novamente após falhas.
   Operações independentes seguem em lotes. As dependentes aguardam confirmação.
