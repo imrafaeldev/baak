@@ -1,11 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
-import { browserLocale, resolveLocale, saveBrowserLocale } from "./locale";
+import { browserLocale, navigatorLocale, resolveLocale, saveBrowserLocale } from "./locale";
 import cases from "./locale-cases.json";
 
 describe("locale preference", () => {
   it("uses the first preference and normalizes supported variants", () => {
     for (const item of cases) {
       expect(resolveLocale(item.explicit, item.environment, item.installation)).toBe(item.expected);
+    }
+  });
+
+  it("follows the browser language until a preference exists", () => {
+    expect(navigatorLocale(["en-GB", "pt-BR"])).toBe("en-US");
+    expect(navigatorLocale(["pt-PT", "en"])).toBe("pt-BR");
+    expect(navigatorLocale(["fr-FR", "pt-BR", "en"])).toBe("pt-BR");
+    expect(navigatorLocale(["de-DE"])).toBe("en-US");
+    expect(navigatorLocale([])).toBeNull();
+    vi.stubGlobal("navigator", { languages: ["en-US"] });
+    try {
+      expect(browserLocale()).toBe("en-US");
+      expect(browserLocale("pt-BR")).toBe("pt-BR");
+      vi.stubGlobal("navigator", { languages: ["pt-BR"] });
+      expect(browserLocale()).toBe("pt-BR");
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 

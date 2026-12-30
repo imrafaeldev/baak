@@ -45,7 +45,7 @@ try {
     if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break;
     await sleep(100);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 
   // PRO-01: zero projetos mostram as duas opções, o que o comando recusa e como atualizar

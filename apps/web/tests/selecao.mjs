@@ -83,7 +83,7 @@ try {
   const tasksBefore = await apiJson("/tasks");
   const changesBefore = (await apiJson("/changes")).length;
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const hash = (page) => page.evaluate(() => decodeURIComponent(location.hash));
   const params = async (page) => new URLSearchParams((await hash(page)).split("?")[1] ?? "");
   const canvasUrl = `${origin}/#/p/${project}/canvas/${canvas}`;

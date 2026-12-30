@@ -95,7 +95,7 @@ process.stdout.write(JSON.stringify({ ok: true, result }));
 
   const first = await startServer();
   assert.equal((await get(first.origin)).configured, false);
-  browser = await chromium.launch({ args: ["--no-sandbox"] });
+  browser = await chromium.launch({ args: ["--no-sandbox", "--accept-lang=pt-BR"] });
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 850 }, locale: "pt-BR", serviceWorkers: "block" });
   const page = await desktop.newPage();
   page.setDefaultTimeout(10_000);

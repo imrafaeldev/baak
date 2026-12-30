@@ -18,6 +18,14 @@ export function resolveLocale(
   return language.toLowerCase() === "en" ? "en-US" : "pt-BR";
 }
 
+/** The first supported language the browser asks for; English when it asks only for others. */
+export function navigatorLocale(languages?: readonly string[]): Locale | null {
+  const asked = languages ?? (typeof navigator === "undefined" ? [] : navigator.languages ?? []);
+  if (!asked.length) return null;
+  const supported = asked.find((language) => /^(?:pt|en)(?:[-_.]|$)/i.test(language.trim()));
+  return resolveLocale(supported ?? "en-US");
+}
+
 /** Read the browser preference without making storage availability a requirement. */
 export function browserLocale(installation?: string | null): Locale {
   let preference: string | null = null;
@@ -26,7 +34,7 @@ export function browserLocale(installation?: string | null): Locale {
   } catch {
     // Storage can be unavailable in private or restricted browsing contexts.
   }
-  return resolveLocale(preference, undefined, installation ?? installationLocale);
+  return resolveLocale(preference, undefined, installation ?? installationLocale ?? navigatorLocale());
 }
 
 /** Persist an explicit selection and report whether it can survive a reload. */

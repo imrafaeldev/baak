@@ -61,7 +61,7 @@ try {
     sources: [{ kind: "conversation", reference: "Teste de escrita" }],
   });
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   const failures = [];

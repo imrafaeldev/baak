@@ -49,7 +49,7 @@ try {
     if (await fetch(`http://${addr}/`).then((r) => r.ok, () => false)) break;
     await sleep(100);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const url = `http://${addr}/#/p/${project}/graph`;
   const check = async (width, height) => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: "pt-BR", serviceWorkers: "block" });

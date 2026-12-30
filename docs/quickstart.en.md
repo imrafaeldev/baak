@@ -24,7 +24,8 @@ The first screen creates a **local account**, which protects the viewer on this 
 your machine.
 
 > [!NOTE]
-> The first screens may open in Portuguese. *Criar conta* is **Create account**, *Usuário* is **User**, *Senha* is
+> Up to version 0.12.1 the first screens open in Portuguese. After it, they follow your browser and have a language picker.
+> *Criar conta* is **Create account**, *Usuário* is **User**, *Senha* is
 > **Password** and *Confirme a senha* is **Confirm the password**. Once inside, use the palette button at the top right and
 > pick **English** under **Idioma**.
 

@@ -56,7 +56,7 @@ try {
   assert.equal(consumes.inverse, "consumed-by");
   assert.ok(consumes.to.includes("event"));
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const cases = [
     { locale: "pt-BR", tab: "Relações", incoming: ["é consumido por", "é publicado por"], outgoing: "consome" },
     { locale: "en-US", tab: "Relations", incoming: ["is consumed by", "is published by"], outgoing: "consumes" },

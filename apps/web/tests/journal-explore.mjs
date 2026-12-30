@@ -143,7 +143,7 @@ try {
   const ids = new Set(first.events.map((e) => e.key));
   assert.ok(page2.events.every((e) => !ids.has(e.key) && e.data.id !== "concept:backdated-order"));
 
-  browser = await chromium.launch({ args: ["--no-sandbox"] });
+  browser = await chromium.launch({ args: ["--no-sandbox", "--accept-lang=pt-BR"] });
   const artifact = process.env.BAAK_JOURNAL_ARTIFACTS;
   if (artifact) mkdirSync(artifact, { recursive: true });
   for (const [width, height, theme] of [[1280, 800, "grafite"], [820, 1024, "papel"], [390, 820, "grafite"], [390, 820, "papel"]]) {

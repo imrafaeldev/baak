@@ -43,7 +43,7 @@ try {
     if (await fetch(`http://${addr}/api/health`).then((r) => r.ok, () => false)) break;
     await sleep(100);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const failures = [];
   const open = async (count, query, options, prepare) => {
     const context = await browser.newContext({ locale: "pt-BR", serviceWorkers: "block", ...options });

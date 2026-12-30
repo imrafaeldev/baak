@@ -48,7 +48,7 @@ The [quickstart](docs/quickstart.en.md) goes from there to your first recorded f
 > The installers are not signed yet, so Windows and macOS show a warning the first time. See
 > [how to open them](docs/install.en.md#unsigned-installers).
 >
-> The app may open in Portuguese. The [quickstart](docs/quickstart.en.md#1-install-and-open) shows how to switch it to English.
+> Up to version 0.12.1 the app opens in Portuguese. The [quickstart](docs/quickstart.en.md#1-install-and-open) shows how to switch it to English.
 
 ## What your agent sees
 

@@ -111,7 +111,7 @@ print(seed_review(shop)[0])
     assert.ok(tries < 100, "Web server did not start");
     await sleep(100);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
 
   const endpoint = origin + api + "/" + saved;
   const capturedReview = await fetch(endpoint);

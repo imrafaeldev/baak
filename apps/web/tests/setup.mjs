@@ -33,7 +33,7 @@ const database = join(temp, "fixture.db");
 const databaseUrl = "sqlite:" + database;
 let browser;
 
-async function withSetup(check) {
+async function withSetup(check, options = {}) {
   const socket = createServer().listen(0, "127.0.0.1");
   await once(socket, "listening");
   const addr = "127.0.0.1:" + socket.address().port;
@@ -41,7 +41,7 @@ async function withSetup(check) {
   const origin = "http://" + addr;
   const server = spawn("target/debug/baak", ["serve", "--addr", addr, "--web", "apps/web/dist"], { env, stdio: "ignore" });
   const exited = once(server, "exit");
-  const context = await browser.newContext({ serviceWorkers: "block" });
+  const context = await browser.newContext({ serviceWorkers: "block", ...options });
   try {
     for (let retry = 0; retry < 60; retry++) {
       if (await fetch(origin + "/api/bootstrap").then((r) => r.ok, () => false)) break;
@@ -83,7 +83,7 @@ async function verifyMcpJourney(page, language) {
 }
 
 try {
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   await withSetup(async (page, wizard) => {
     await wizard.getByLabel("URL de conexão").fill("sqlite:");
     await wizard.getByLabel("Token Turso (quando necessário)").fill("temporary-fixture-token");
@@ -145,6 +145,13 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem("baak.locale")), null);
   });
   rmSync(setupFile, { force: true });
+  // nothing chosen yet: the setup follows the language of the browser
+  await withSetup(async (page, wizard) => {
+    await wizard.getByRole("heading", { name: "Baak initial setup" }).waitFor();
+    await wizard.getByLabel("Connection URL").waitFor();
+    assert.equal(await wizard.locator("html").getAttribute("lang"), "en-US");
+    assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
+  }, { locale: "en-GB" });
   await withSetup(async (page, wizard) => {
     const step = wizard.locator('[aria-current="step"]');
     const url = wizard.getByLabel("URL de conexão");

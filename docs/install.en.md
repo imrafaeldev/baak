@@ -16,7 +16,7 @@ the app, the local service and the `baak` command. Rust and Node.js are not need
 ## First run
 
 Open **Baak**. The app starts the service with a SQLite database in your home folder. The
-first screen creates a local account for the viewer; it may open in Portuguese, and the
+first screen creates a local account for the viewer; up to version 0.12.1 it opens in Portuguese, and the
 [quickstart](quickstart.en.md#1-install-and-open) shows how to switch.
 Use **Choose folder** to create a project from your code.
 Then use **Connect agents…** in the tray menu to register Baak in Claude Code, Codex,

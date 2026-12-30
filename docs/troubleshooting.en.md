@@ -40,7 +40,8 @@ Every write needs an author. Add `--by <name>` or set `BAAK_AGENT`.
 
 ## The app opens in Portuguese
 
-Use the palette button at the top right and pick **English** under **Idioma**. The account screens come before that button; the
+Use the palette button at the top right and pick **English** under **Idioma**. The account screens come before that button:
+after version 0.12.1 they have a picker of their own, and for older versions the
 [quickstart](quickstart.en.md#1-install-and-open) has their translation.
 
 ## I forgot the password of the viewer

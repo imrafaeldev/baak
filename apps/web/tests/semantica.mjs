@@ -84,7 +84,7 @@ O pacote cobre: (a) a consulta do total; (b) a exportação do arquivo; (c) o pa
   server = spawn(baak, ["serve", "--web", process.env.BAAK_WEB ?? "apps/web/dist", "--addr", addr, ...db], { env: { ...process.env, BAAK_AUTH_MODE: "off" }, stdio: "ignore" });
   for (let n = 0; n < 100 && !(await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)); n++) await sleep(100);
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "pt-BR", serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);

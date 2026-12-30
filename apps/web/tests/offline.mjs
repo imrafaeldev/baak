@@ -59,7 +59,7 @@ try {
   });
   const node = async () => (await (await fetch(url + "/graph")).json()).nodes[0];
   const before = await node();
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext();
   const page = await context.newPage();
   const failures = [];

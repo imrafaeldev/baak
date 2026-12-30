@@ -107,7 +107,7 @@ try {
   const apiJson = async (path) => (await fetch(`${origin}/api/projects/${project}${path}`)).json();
   const edgesBefore = (await apiJson("/graph")).edges.length;
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const projectUrl = `${origin}/#/p/${project}/`;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();

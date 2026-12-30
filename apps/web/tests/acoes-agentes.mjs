@@ -115,7 +115,7 @@ try {
   const apiJson = async (path) => (await fetch(`${origin}/api/projects/${project}${path}`)).json();
   const tasksBefore = await apiJson("/tasks");
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   const page = await context.newPage();

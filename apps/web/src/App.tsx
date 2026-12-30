@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CodeHost } from "./components/CodePanel";
 import { Icon } from "./components/Icon";
+import { LanguagePicker } from "./components/LanguagePicker";
 import { Shell } from "./components/Shell";
 import { Empty } from "./components/ui";
 import { clearSnapshots, refreshSnapshot, reopenOffline, setAccount } from "./snapshots";
@@ -222,6 +223,7 @@ function Login({ setup, onSetupFinished, onAuthenticated }: {
         <button type="submit" className="primario" disabled={busy || !user.trim() || !password}>
           {busy ? (setup ? (english ? "Creating account…" : "Criando conta…") : (english ? "Signing in…" : "Entrando…")) : title}
         </button>
+        <LanguagePicker className="baak-login-idioma" />
       </form>
     </main>
   );

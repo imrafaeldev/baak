@@ -123,7 +123,7 @@ try {
   server = spawn(baak, ["serve", ...db, "--addr", addr, "--web", "apps/web/dist"], { env, stdio: "ignore" });
   for (let n = 0; n < 80 && !(await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)); n++) await sleep(100);
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: "America/Sao_Paulo", acceptDownloads: true });
   await context.addInitScript(() => localStorage.setItem("baak.locale", "en-US"));
   const page = await context.newPage();
@@ -346,6 +346,20 @@ try {
   assert.equal((await setupResponse).status(), 200);
   await login.locator(".baak-login-shell").waitFor({ state: "hidden" });
   assert.deepEqual(await login.request.get(`http://${guardedAddr}/api/auth/session`).then(r => r.json()), { authenticated: true, account: "shop" });
+
+  // without a saved preference the account screens follow the browser and offer the choice
+  for (const [language, tag, title] of [["en-GB", "en-US", "Sign in"], ["de-DE", "en-US", "Sign in"], ["pt-BR", "pt-BR", "Entrar"]]) {
+    const visitor = await browser.newContext({ locale: language, serviceWorkers: "block" });
+    const first = await visitor.newPage();
+    await first.goto(`http://${guardedAddr}/`);
+    await first.getByRole("heading", { name: title }).waitFor();
+    assert.equal(await first.locator("html").getAttribute("lang"), tag, language);
+    const english = tag === "en-US";
+    await first.getByLabel(english ? "Language" : "Idioma").selectOption(english ? "pt-BR" : "en-US");
+    await first.getByRole("heading", { name: english ? "Entrar" : "Sign in" }).waitFor();
+    await visitor.close();
+  }
+  report.push("first access follows the browser");
 
   await context.clearCookies();
   await login.reload();

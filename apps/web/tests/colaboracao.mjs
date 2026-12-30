@@ -117,7 +117,7 @@ try {
 
   server = await serve(addr);
   const apiJson = async (path) => (await fetch(`${origin}/api/projects/${project}${path}`)).json();
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);

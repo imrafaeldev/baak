@@ -109,7 +109,7 @@ try {
     if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break;
     await sleep(100);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const hashOf = (page) => page.evaluate(() => decodeURIComponent(location.hash));
   const params = async (page) => new URLSearchParams((await hashOf(page)).split("?")[1] ?? "");
 

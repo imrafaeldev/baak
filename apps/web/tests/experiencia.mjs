@@ -72,7 +72,7 @@ try {
     if (await fetch(`${origin}/api/health`).then((r) => r.ok, () => false)) break;
     await sleep(100);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const open = async (width, height, options = {}) => {
     const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", timezoneId: "America/Sao_Paulo", ...options });
     const page = await context.newPage();

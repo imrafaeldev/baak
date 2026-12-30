@@ -119,7 +119,7 @@ let browser;
 try {
   build();
   server = await serve();
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const failures = [];
   const open = async (query = "", { language, ...options } = {}) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"], ...options });

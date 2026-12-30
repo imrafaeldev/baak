@@ -110,7 +110,7 @@ try {
   assert.ok(unresolved.projectSelection.candidates.some(({ project }) => project === "shop"));
   assert.deepEqual((await json("/api/projects?light=true")).map((p) => p.name), ["shop", "shop-orders"]);
 
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
   await page.goto(base + "/#/");
   await page.getByRole("button", { name: "Adicionar projeto", exact: true }).click();

@@ -4,9 +4,13 @@
   "use strict";
   let english = false;
   let explicitLocale = null;
+  // the first language of the browser that Baak speaks; English when there is none (same rule as i18n/locale.ts)
+  const asked = navigator.languages ?? [];
+  const browserLocale = asked.length ? asked.find((l) => /^(?:pt|en)(?:[-_.]|$)/i.test(l)) ?? "en-US" : "pt-BR";
+  english = /^en/i.test(browserLocale);
   try {
     explicitLocale = localStorage.getItem("baak.locale");
-    const preferred = explicitLocale ?? sessionStorage.getItem("baak-config:installation-locale") ?? "pt-BR";
+    const preferred = explicitLocale ?? sessionStorage.getItem("baak-config:installation-locale") ?? browserLocale;
     english = /^en(?:[-_.]|$)/i.test(preferred);
   }
   catch (e) { /* The default locale remains available without storage. */ }
@@ -555,7 +559,7 @@
       if (wizard) {
         estadoSetup = await api("setup");
         if (explicitLocale === null) {
-          const installationLocale = estadoSetup.idioma || "pt-BR";
+          const installationLocale = estadoSetup.idioma || browserLocale;
           const installationEnglish = /^en(?:[-_.]|$)/i.test(installationLocale);
           if (installationEnglish !== english) {
             try {
