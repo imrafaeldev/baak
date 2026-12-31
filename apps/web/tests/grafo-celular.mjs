@@ -118,13 +118,17 @@ try {
       return {
         width: el.clientWidth,
         height: el.clientHeight,
-        nodes: [...map.els.nodes.values()].map((n) => ({ id: n.id, size: n.size, font: n.name?.size ?? map.look(n.id).textSize, icon: !!map.look(n.id).icon, ...map.screenPosition(n.id), moving: map.moving })),
+        nodes: [...map.els.nodes.values()].map((n) => ({ id: n.id, size: n.size, font: n.name?.size ?? map.look(n.id).textSize, named: !!n.name && !n.has("sem-rotulo"), icon: !!map.look(n.id).icon, ...map.screenPosition(n.id), moving: map.moving })),
       };
     });
   const settled = async (page, ready) => {
-    for (let i = 0; i < 60; i++) {
+    // a câmera e os nomes assentam depois dos nós: só vale quando duas leituras seguidas são iguais
+    let before = "";
+    for (let i = 0; i < 100; i++) {
       const g = await graph(page);
-      if (g.nodes.length && !g.nodes.some((n) => n.moving) && ready(g)) return g;
+      const now = JSON.stringify(g);
+      if (g.nodes.length && !g.nodes.some((n) => n.moving) && ready(g) && now === before) return g;
+      before = now;
       await sleep(100);
     }
     throw new Error("o mapa não se acomodou");
@@ -135,14 +139,17 @@ try {
     page.setDefaultTimeout(8000);
     await page.goto(`${url}?w=${work}`);
     await page.locator(".foco-trabalho .ft-tudo:not([disabled])").waitFor();
-    const g = await settled(page, (v) => v.nodes.length < 30);
+    const g = await settled(page, (v) => v.nodes.length < 30 && v.nodes.filter((n) => n.named).length > 1);
     const of = (nid) => g.nodes.find((n) => n.id === nid);
     assert.ok(of(id(3, 0)) && of(id(3, 2)) && !of(id(9, 0)), "só o Trabalho e quem se liga a ele");
     // inteiro dentro da tela, abaixo dos controles
     for (const n of g.nodes) assert.ok(n.x > 0 && n.x < g.width && n.y > 100 && n.y < g.height, `${n.id} fora da tela: ${n.x}, ${n.y}`);
     // o mais ligado é maior, no nó e no nome; sem ícones, a cor tem legenda
     assert.ok(of(id(3, 0)).size > of(id(3, 2)).size * 1.3);
-    assert.ok(of(id(3, 0)).font > of(id(3, 2)).font);
+    // um nome que não cabe fica de fora: a comparação vale entre os que estão à vista
+    const hub = of(id(3, 0));
+    assert.ok(hub.named, "o mais ligado aparece com nome");
+    for (const n of g.nodes) if (n.named && n !== hub) assert.ok(hub.font > n.font, `${n.id}: nome de ${n.font} contra ${hub.font}`);
     assert.ok(g.nodes.every((n) => !n.icon));
     assert.match(await page.locator(".cores-mapa").innerText(), /conceito/i);
     await page.locator(".foco-trabalho .ft-tudo").tap();
