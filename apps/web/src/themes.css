@@ -53,6 +53,7 @@
   --tipo-decisao: #a78bfa;
   --tipo-pesquisa: #c4b5fd;
   --tipo-runbook: #93c5fd;
+  --tipo-tentativa: #f0a58f;
   --tipo-outro: #94a3b8;
   --cat-dependencia: #6f9bff;
   --cat-producao: #2dd4bf;
@@ -157,6 +158,7 @@
   --tipo-decisao: #f08db5;
   --tipo-pesquisa: #f8e3b4;
   --tipo-runbook: #dd7c45;
+  --tipo-tentativa: #ff9d8a;
   --tipo-outro: #bfa98a;
   --cat-dependencia: #f2bf5a;
   --cat-producao: #7fd39a;
@@ -257,6 +259,7 @@
   --tipo-decisao: #c7b3ff;
   --tipo-pesquisa: #d9ccff;
   --tipo-runbook: #8cc6ff;
+  --tipo-tentativa: #ffb09c;
   --tipo-outro: #b3a5d6;
   --cat-dependencia: #ff7dba;
   --cat-producao: #5fe39a;
@@ -357,6 +360,7 @@
   --tipo-decisao: #c9a0ff;
   --tipo-pesquisa: #e9fbb0;
   --tipo-runbook: #7fd0e0;
+  --tipo-tentativa: #ffb38a;
   --tipo-outro: #a9ad9c;
   --cat-dependencia: #d6ff3d;
   --cat-producao: #5fdc8f;
@@ -457,6 +461,7 @@
   --tipo-decisao: #6a3fc0;
   --tipo-pesquisa: #6a3fc0;
   --tipo-runbook: #3d63b5;
+  --tipo-tentativa: #9c3d22;
   --tipo-outro: #556274;
   --cat-dependencia: #1d56c4;
   --cat-producao: #17734c;
@@ -557,6 +562,7 @@
   --tipo-decisao: #9a4a1a;
   --tipo-pesquisa: #6a4a8a;
   --tipo-runbook: #4a5f8f;
+  --tipo-tentativa: #8a3d1f;
   --tipo-outro: #6b5744;
   --cat-dependencia: #3f6621;
   --cat-producao: #17653c;
@@ -657,6 +663,7 @@
   --tipo-decisao: #9333c8;
   --tipo-pesquisa: #a02c67;
   --tipo-runbook: #3a5fc0;
+  --tipo-tentativa: #a83a2a;
   --tipo-outro: #62577f;
   --cat-dependencia: #6535f0;
   --cat-producao: #12704a;
@@ -757,6 +764,7 @@
   --tipo-decisao: #a03cc0;
   --tipo-pesquisa: #9c2a64;
   --tipo-runbook: #2a6a90;
+  --tipo-tentativa: #96421c;
   --tipo-outro: #456160;
   --cat-dependencia: #086e60;
   --cat-producao: #0a6b4a;

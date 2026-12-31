@@ -229,6 +229,9 @@ try {
       await menu(page, "Rastro dos agentes");
       const box = panel(page);
       await box.getByText("leu 0 · escreveu 63").waitFor();
+      const used = box.locator("h3", { hasText: "Mais lidos e citados" });
+      await used.waitFor();
+      assert.equal(await used.locator("xpath=following-sibling::*[1]").getByRole("listitem").count(), 4, "só o que foi lido ou citado");
       await box.getByRole("button", { name: "sessão", exact: true }).click();
       await box.getByRole("heading", { name: "Leu · 4" }).waitFor();
       await page.waitForFunction(() => document.querySelector(".grafo-mapa").graphEngine.els.withClass("rastro-lido").length === 4);

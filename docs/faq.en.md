@@ -48,6 +48,7 @@ like any other text.
 
 It can, because the agent receives a short briefing instead of reading the same files again. We do not publish a saving:
 the [measurements we have](context-and-evidence.en.md#first-stage-trial) compare versions of Baak, not a session with and without it.
+You can [measure it with your agent](measuring-with-and-without-baak.en.md): the report shows right answers, time and tokens in both cases.
 
 ### Which agents work?
 
@@ -62,6 +63,9 @@ Yes. Facts cite files and lines of any language. Only the optional extraction de
 
 Yes, with a shared PostgreSQL or Turso database. Each person runs Baak on their machine, pointing to it. Neon and Supabase have
 not been validated with real databases yet. See [operations](operations.en.md#managed-postgresql-neon-and-supabase).
+
+People who only need to look things up can use someone else's viewer, with a
+[reader account](operations.en.md#accounts-and-roles-in-the-viewer).
 
 ### Does it work offline?
 

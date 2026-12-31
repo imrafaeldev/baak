@@ -19,7 +19,12 @@ pub const DEFAULT_NODE_TYPES: &[&str] = &[
     "decision",
     "research",
     "runbook",
+    FAILED_ATTEMPT,
 ];
+
+/// Something that was tried and did not work: what was done, why it failed and when it is worth trying again.
+/// Every project accepts it, including those whose stored schema is older than the type.
+pub const FAILED_ATTEMPT: &str = "failed-attempt";
 
 pub const DEFAULT_RELATION_TYPES: &[&str] = &[
     "depends-on",
@@ -65,6 +70,14 @@ pub struct LifecycleConfig {
     pub propagation: BTreeMap<String, Direction>,
     #[serde(default = "one")]
     pub propagation_depth: u32,
+    /// Days after the last real review during which intact local sources move the review date by
+    /// themselves; 0 turns it off.
+    #[serde(default = "source_renewal")]
+    pub source_renewal_days: u32,
+}
+
+fn source_renewal() -> u32 {
+    90
 }
 
 fn one() -> u32 {
@@ -94,6 +107,7 @@ impl Default for LifecycleConfig {
             max_history: 10,
             propagation: default_propagation(),
             propagation_depth: 1,
+            source_renewal_days: source_renewal(),
         }
     }
 }
@@ -210,6 +224,19 @@ impl Schema {
             .copied()
             .unwrap_or(7);
         chrono::Duration::days(days as i64)
+    }
+
+    pub fn has_node_type(&self, kind: &str) -> bool {
+        kind == FAILED_ATTEMPT || self.node_types.iter().any(|t| t == kind)
+    }
+
+    /// The accepted node types, for messages.
+    pub fn node_type_list(&self) -> String {
+        let mut types: Vec<&str> = self.node_types.iter().map(String::as_str).collect();
+        if !types.contains(&FAILED_ATTEMPT) {
+            types.push(FAILED_ATTEMPT);
+        }
+        types.join(", ")
     }
 
     pub fn has_domain(&self, id: &str) -> bool {

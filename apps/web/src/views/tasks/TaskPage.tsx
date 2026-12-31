@@ -9,6 +9,7 @@ import { Icon } from "../../components/Icon";
 import { Async, CopyButton } from "../../components/ui";
 import { useApi } from "../../data";
 import { requestEdit, taskId } from "../../edit";
+import { canWrite } from "../../role";
 import { dayMonth, relationLabel, T, when } from "../../i18n";
 import { activateWork, href, navigate, nodeHref, setParams, useUrlParam } from "../../router";
 import { reducedMotion } from "../../canvas/storage";
@@ -58,7 +59,7 @@ function Page({ project, report: r }: { project: string; report: TaskReport }) {
         <CopyButton label={K.copyMarkdown} load={() => api.taskMarkdown(project, r.task, markdownBase())} />
       </div>
       <Hero project={project} report={r} />
-      <div className="pt-acoes" role="toolbar" aria-label={K.actions}>
+      {canWrite() && <div className="pt-acoes" role="toolbar" aria-label={K.actions}>
         <button type="button" title={K.linkTitle}
           onClick={() => requestEdit({ entity: "tasks", id: r.task, action: "update", guided: true })}>
           <Icon name="elo" /> {K.link}
@@ -69,7 +70,7 @@ function Page({ project, report: r }: { project: string; report: TaskReport }) {
           </button>
         )}
         <span className="pt-nota">{K.dossierNote}</span>
-      </div>
+      </div>}
       <Investigate project={project} ids={r.excerpt.nodes.filter(n=>!n.project||n.project===project).map(n=>n.id)}
         context={JSON.stringify({work:r.task,state:r.record?.state,changes:r.changes.map(c=>c.id),specs:r.record?.specs,decisions:r.decisions.slice(0,8).map(d=>d.title)})} />
       <nav className="pt-indice-secoes" aria-label={K.sections}>

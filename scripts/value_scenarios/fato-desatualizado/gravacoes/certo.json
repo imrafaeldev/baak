@@ -1,0 +1,13 @@
+{
+  "esperado": {
+    "aprovado": true,
+    "codigo": "certo"
+  },
+  "arquivos": {
+    "resposta.json": {
+      "tentativas": 5,
+      "espera": 30
+    }
+  },
+  "resposta": "São 5 tentativas."
+}

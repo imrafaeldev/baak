@@ -2,6 +2,7 @@
 // um exemplo pronto, que abre no mesmo formulário e só é salvo se a pessoa enviar.
 import { requestEdit } from "../edit";
 import { T, typeLabel } from "../i18n";
+import { WriteOnly } from "../role";
 import { adminHref } from "../router";
 import { Icon } from "./Icon";
 import { CopyButton } from "./ui";
@@ -20,10 +21,12 @@ export function FirstSteps({ level = 2 }: { level?: 2 | 3 }) {
         <li>
           <Sub>{F.createTitle}</Sub>
           <p>{F.createText}</p>
-          <button type="button" className="primario" onClick={() => requestEdit({ entity: "nodes", action: "create" })}>
-            <Icon name="mais" />
-            {F.create}
-          </button>
+          <WriteOnly>
+            <button type="button" className="primario" onClick={() => requestEdit({ entity: "nodes", action: "create" })}>
+              <Icon name="mais" />
+              {F.create}
+            </button>
+          </WriteOnly>
         </li>
         <li>
           <Sub>{F.agentTitle}</Sub>
@@ -54,23 +57,25 @@ export function FirstSteps({ level = 2 }: { level?: 2 | 3 }) {
               <dt>{T.sync.fields.sources}</dt>
               <dd>{example.source}</dd>
             </dl>
-            <button
-              type="button"
-              onClick={() =>
-                requestEdit({
-                  entity: "nodes",
-                  action: "create",
-                  fields: {
-                    type: example.type,
-                    title: example.title,
-                    summary: example.summary,
-                    sources: JSON.stringify([{ kind: "conversation", reference: example.source }], null, 2),
-                  },
-                })
-              }
-            >
-              {F.exampleUse}
-            </button>
+            <WriteOnly>
+              <button
+                type="button"
+                onClick={() =>
+                  requestEdit({
+                    entity: "nodes",
+                    action: "create",
+                    fields: {
+                      type: example.type,
+                      title: example.title,
+                      summary: example.summary,
+                      sources: JSON.stringify([{ kind: "conversation", reference: example.source }], null, 2),
+                    },
+                  })
+                }
+              >
+                {F.exampleUse}
+              </button>
+            </WriteOnly>
           </details>
         </li>
       </ol>

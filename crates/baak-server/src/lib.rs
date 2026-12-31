@@ -32,6 +32,7 @@ use baak_engine::Baak;
 use tower_http::services::{ServeDir, ServeFile};
 use tracing::Instrument;
 
+pub mod accounts;
 mod auth;
 mod catalog;
 pub mod config_panel;

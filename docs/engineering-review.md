@@ -57,6 +57,20 @@ The MCP operations use the prefix `baak_engineering_review_` followed by `create
 submit one consolidated set per run. If analysis stops, record the failure and rerun. A review never
 publishes to a PR, modifies a checkout or blocks a Change.
 
+## See what a diff touches
+
+`impact` lists the facts, requirements and open Changes behind a diff. It saves nothing and needs no agent, so it fits a
+pull request:
+
+```sh
+baak --project shop engineering-review impact --branch origin/main
+baak --project shop engineering-review impact --branch origin/main --markdown | gh pr comment --body-file -
+```
+
+A fact goes to **facts to check** when the content it cites changed. If it cites lines and they are the same, it is only counted.
+The command reads the database of the project, so run it where that database can be reached. The comment shows titles and the
+start of each fact: check that they can be public before posting it on a public repository.
+
 ## Reproduce the trial
 
 ```sh
@@ -94,6 +108,20 @@ do grafo, a padrão percorre duas e a profunda percorre três. Os limites de dif
 ocultos e lacunas. O banco configurado para o projeto pode ser remoto e guarda trechos do código.
 Restrinja o escopo ao que pode ser compartilhado com esse banco e com o agente. A filtragem automática
 pode deixar passar segredos.
+
+### Veja o que um diff toca
+
+`impact` lista os fatos, requisitos e Changes abertas por trás de um diff. Não grava nada e não precisa de agente, então serve
+para um pull request:
+
+```sh
+baak --project shop engineering-review impact --branch origin/main
+baak --project shop engineering-review impact --branch origin/main --markdown | gh pr comment --body-file -
+```
+
+Um fato entra em **fatos a conferir** quando o conteúdo que ele cita mudou. Se ele cita linhas e elas continuam iguais, só entra
+na contagem. O comando lê o banco do projeto, então rode onde esse banco pode ser acessado. O comentário mostra títulos e o
+começo de cada fato: confira se podem ser públicos antes de publicar num repositório público.
 
 ### Da hipótese à correção
 

@@ -20,6 +20,7 @@ import { difference, type Mutation, type Pending, type Receipt, type Row } from 
 import { api } from "../api";
 import { invalidate, useQuery } from "../data";
 import { EDIT_EVENT, intentAction, taskId, type EditIntent } from "../edit";
+import { canWrite, WriteOnly } from "../role";
 import { relationLabel, T, typeLabel, utc, when } from "../i18n";
 import { href, nodeHref, useRoute } from "../router";
 import { CanvasAI } from "./CanvasAI";
@@ -953,10 +954,12 @@ export function SyncCenter({ project }: { project: string }) {
   );
   return (
     <>
-      <button type="button" className="baak-edit fantasma" aria-haspopup="dialog" title={T.sync.edit} onClick={() => show()}>
-        <Icon name="lapis" />
-        <span>{T.sync.edit}</span>
-      </button>
+      <WriteOnly>
+        <button type="button" className="baak-edit fantasma" aria-haspopup="dialog" title={T.sync.edit} onClick={() => show()}>
+          <Icon name="lapis" />
+          <span>{T.sync.edit}</span>
+        </button>
+      </WriteOnly>
       {(snapshot || f) && (
         <button
           type="button"
@@ -1016,7 +1019,7 @@ export function SyncCenter({ project }: { project: string }) {
             {/* com um formulário aberto, ele vem primeiro; a fila fica logo abaixo */}
             {f && editor}
             {snapshot && fila}
-            {!f && snapshot && (
+            {!f && snapshot && canWrite() && (
               <div className="sync-bar">
                 {target && !items.some((p) => p.op.entityId === target.id) && (
                   <p className="objeto-aberto">

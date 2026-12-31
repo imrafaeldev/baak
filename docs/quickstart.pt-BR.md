@@ -12,6 +12,7 @@ por trás dele muda.
 - [5. Recupere em uma sessão nova](#5-recupere-em-uma-sessão-nova)
 - [6. Mude o código](#6-mude-o-código)
 - [O mesmo caminho no terminal](#o-mesmo-caminho-no-terminal)
+- [Se você já escreve as decisões](#se-você-já-escreve-as-decisões)
 - [Próximos passos](#próximos-passos)
 
 ## 1. Instale e abra
@@ -100,6 +101,16 @@ baak pending
 A regra volta como `suspect`, com a causa: a fonte `workspace:src/charge.py` mudou.
 
 `workspace` é a raiz do projeto. Quando a pasta do projeto guarda vários repositórios, use o nome do repositório.
+
+## Se você já escreve as decisões
+
+O `baak suggest` lê os registros de decisão do projeto (Markdown em pastas chamadas `adr`, `adrs`, `decisions`, `decisoes` ou `decision-records`) e imprime um lote
+com um fato para cada um. Ele não grava nada. Leia o lote, tire o que não vale mais e então registre:
+
+```sh
+baak suggest > lote.json
+baak record --from-json lote.json --by eu
+```
 
 ## Próximos passos
 

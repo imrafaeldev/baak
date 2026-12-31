@@ -30,6 +30,8 @@ pub enum Cmd {
         #[command(flatten)]
         author: AuthorArgs,
     },
+    /// Suggests first facts from the decision records in the repository, as a batch for `baak record`. Writes nothing.
+    Suggest,
     /// Creates the anchor nodes of the services and of the documentation (idempotent).
     #[command(alias = "semear")]
     Seed {
@@ -114,6 +116,7 @@ pub async fn run(ctx: &Ctx, cmd: Cmd) -> Result<()> {
         Cmd::Extract { repo, dry_run, author } => {
             print(baak.extract(p, &split_list(&repo), dry_run, &upkeep_meta(&author)).await?)?
         }
+        Cmd::Suggest => print(baak.suggest(p).await?)?,
         Cmd::Seed { dry_run, author } => {
             let meta = if dry_run { upkeep_meta(&author) } else { ctx.author_meta(&author)? };
             print(baak.seed(p, &meta, dry_run).await?)?

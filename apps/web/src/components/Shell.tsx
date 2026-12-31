@@ -1,5 +1,6 @@
 import { AgentRequestWatch } from "./AgentRequests";
 import { useObjectTitle } from "./objectTitle";
+import { AccountButton } from "./Account";
 import { CanvasAIHost } from "./CanvasAI";
 import { SyncCenter } from "./SyncCenter";
 // Casca de todas as telas: "ir ao conteúdo", cabeçalho (marca, projeto, menu, tema), aviso de conexão, conteúdo,
@@ -8,7 +9,6 @@ import { SyncCenter } from "./SyncCenter";
 import { type MouseEventHandler, type ReactNode, useEffect, useRef, useState } from "react";
 import { invalidate, useApi } from "../data";
 import { T, when } from "../i18n";
-import { browserLocale } from "../i18n/locale";
 import { closeSheet, openSheet, resetLayers, useSheet } from "../layers";
 import { connectionNotice, resetConnection, useConnection } from "../offline";
 import {
@@ -45,7 +45,6 @@ function ShellLayout({ route, screen, children, onLogout }: ShellProps) {
   // paleta do projeto (NAV-06): no Grafo, Ctrl+K abre a paleta do Grafo, que também tem "Ir para"
   const [palette, setPalette] = useState(false);
   const inGraph = route.view === "graph";
-  const signOut = browserLocale() === "en-US" ? "Sign out" : "Sair";
   useEffect(() => {
     if (!project || inGraph) return;
     const onKey = (e: KeyboardEvent) => {
@@ -113,10 +112,7 @@ function ShellLayout({ route, screen, children, onLogout }: ShellProps) {
           {project && <SyncCenter key={project} project={project} />}
           <TourButton />
           <ThemeButton />
-          {onLogout && <button type="button" className="icone fantasma" aria-label={signOut} title={signOut} onClick={async () => {
-            await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {});
-            onLogout();
-          }}><Icon name="sair" /></button>}
+          {onLogout && <AccountButton onLogout={onLogout} />}
         </div>
       </header>
       <ConnectionNotice />

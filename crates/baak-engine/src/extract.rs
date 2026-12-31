@@ -211,7 +211,7 @@ fn parse_config(schema: &Schema) -> Result<Option<Config>> {
     let extractors = extractor_names(extractors_raw, "extraction.extratores")?;
     for name in &extractors {
         let (_, node_type, relations, _) = info(name).expect("validated");
-        if !schema.node_types.iter().any(|t| t == node_type) {
+        if !schema.has_node_type(node_type) {
             return Err(bad(
                 "extraction.extratores",
                 baak_core::lf!("o extrator {name} cria nós '{node_type}', ausente em nodeTypes do schema", "extractor {name} creates '{node_type}' nodes, missing from the schema's nodeTypes"),

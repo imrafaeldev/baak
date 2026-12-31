@@ -1,0 +1,110 @@
+/* Diálogo da conta: papel, senha e pessoas */
+.conta-botao[data-papel="reader"] {
+  color: var(--st-vencido);
+}
+.conta-dialogo {
+  width: min(calc(100% - 32px), 620px);
+  max-height: min(86dvh, 720px);
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--sup-1);
+  color: var(--texto);
+  box-shadow: 0 16px 40px var(--sombra);
+  font-size: 14px;
+}
+.conta-dialogo::backdrop {
+  background: var(--veu, var(--sombra));
+}
+.conta-dialogo header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.conta-dialogo h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.conta-dialogo button,
+.conta-dialogo select,
+.conta-dialogo input {
+  min-height: 44px;
+}
+.conta-atual,
+.conta-acoes,
+.conta-pessoas li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.conta-dialogo form {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.conta-dialogo label {
+  display: grid;
+  gap: 4px;
+}
+.conta-dialogo input,
+.conta-dialogo form select {
+  width: 100%;
+  box-sizing: border-box;
+}
+.conta-dialogo details {
+  margin-top: 16px;
+}
+.conta-dialogo summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.conta-pessoas {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--borda);
+}
+.conta-pessoas ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.conta-pessoas li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--borda);
+}
+.conta-pessoas li strong {
+  flex: 1 1 140px;
+  overflow-wrap: anywhere;
+}
+.conta-pessoas button[data-confirmar] {
+  border-color: var(--st-suspeito);
+  color: var(--st-suspeito);
+}
+.conta-senha code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.conta-dialogo .conta-senha {
+  display: block;
+}
+.conta-dialogo .conta-senha p {
+  margin: 0 0 8px;
+}
+.conta-dialogo .conta-senha code {
+  margin-right: 8px;
+  font-size: 16px;
+}
+.conta-dialogo input,
+.conta-dialogo select {
+  padding: 0 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--sup-2);
+  color: var(--texto);
+  font: inherit;
+}

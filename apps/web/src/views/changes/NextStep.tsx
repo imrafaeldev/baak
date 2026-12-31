@@ -9,6 +9,7 @@ import { Icon } from "../../components/Icon";
 import { CopyButton } from "../../components/ui";
 import { useQuery } from "../../data";
 import { requestEdit } from "../../edit";
+import { canWrite } from "../../role";
 import { T } from "../../i18n";
 import { setParams } from "../../router";
 import { scrollToHeading } from "./Reading";
@@ -311,7 +312,7 @@ function Body({ project, view: v, next: n, reload }: { project: string; view: Ch
         </div>
       )}
       <Notes project={project} view={v} next={n} />
-      {n.allowed && (
+      {n.allowed && canWrite() && (
         <div className="ch-proximo-canais">
           <button type="button" className="primario" onClick={openEditor}>
             {N.inEditor}

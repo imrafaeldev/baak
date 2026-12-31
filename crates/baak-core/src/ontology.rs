@@ -29,7 +29,7 @@ const DEFAULTS: &[(&str, &str, &[&str], &[&str])] = &[
     ("persists-to", "persisted-by", ACTORS, &["table"]),
     ("implements", "implemented-by", ACTORS, &[]),
     ("applies-rule", "rule-applied-by", &[], &["business-rule", "concept", "decision"]),
-    ("documented-in", "documents", &[], &["runbook", "research", "decision", "concept", "file"]),
+    ("documented-in", "documents", &[], &["runbook", "research", "decision", "concept", "file", "failed-attempt"]),
     ("part-of", "has-part", &[], &[]),
     ("exposes", "exposed-by", &["service", "module", "file", "flow"], &["endpoint", "event", "flow"]),
     ("decided-by", "decides", &[], &["decision"]),
@@ -207,7 +207,7 @@ pub fn spec_for(schema: &Schema, id: &str) -> RelationSpec {
     let known = |types: &[&str]| -> Vec<String> {
         types
             .iter()
-            .filter(|t| schema.node_types.iter().any(|n| n == *t))
+            .filter(|t| schema.has_node_type(t))
             .map(|t| t.to_string())
             .collect()
     };
@@ -319,11 +319,11 @@ pub fn errors(schema: &Schema) -> Vec<BaakError> {
                 continue;
             };
             for (i, t) in list.iter().enumerate() {
-                if !t.as_str().is_some_and(|t| schema.node_types.iter().any(|n| n == t)) {
+                if !t.as_str().is_some_and(|t| schema.has_node_type(t)) {
                     out.push(
                         BaakError::invalid(format!("schema: unknown node type in ontologia: {t}"))
                             .at(format!("{base}.{end}[{i}]"))
-                            .hint(format!("valid: {}", schema.node_types.join(", "))),
+                            .hint(format!("valid: {}", schema.node_type_list())),
                     );
                 }
             }
@@ -400,11 +400,11 @@ fn domain_errors(schema: &Schema) -> Vec<BaakError> {
                     continue;
                 };
                 for (k, t) in list.iter().enumerate() {
-                    if !t.as_str().is_some_and(|t| schema.node_types.iter().any(|n| n == t)) {
+                    if !t.as_str().is_some_and(|t| schema.has_node_type(t)) {
                         out.push(
                             BaakError::invalid(format!("schema: unknown node type in a domain verb: {t}"))
                                 .at(format!("{path}.{end}[{k}]"))
-                                .hint(format!("valid: {}", schema.node_types.join(", "))),
+                                .hint(format!("valid: {}", schema.node_type_list())),
                         );
                     }
                 }

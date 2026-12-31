@@ -1,3 +1,4 @@
+import { canWrite } from "../../role";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../../api";
 import { Icon } from "../../components/Icon";
@@ -200,7 +201,7 @@ export function DailyReport({ project }: { project: string }) {
         <h2 id="daily-report-title"><Icon name="documento" />Daily Report</h2>
         <div className="daily-report-actions">
           {current && <CopyButton label={D.copy} text={current.text} />}
-          {data && <button className="botao" type="button" onClick={() => setEditing(true)} aria-label={D.settings} title={D.settings}>
+          {data && canWrite() && <button className="botao" type="button" onClick={() => setEditing(true)} aria-label={D.settings} title={D.settings}>
             <Icon name="engrenagem" />
           </button>}
         </div>

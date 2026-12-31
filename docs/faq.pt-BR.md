@@ -48,6 +48,7 @@ como qualquer texto.
 
 Pode economizar, porque o agente recebe um resumo curto em vez de ler os mesmos arquivos de novo. Não publicamos uma economia: as
 [medições que temos](contexto-baak.md#ensaio-da-primeira-etapa) comparam versões do Baak, e não uma sessão com e sem ele.
+Você pode [medir com o seu agente](medir-com-e-sem-baak.md): o relatório mostra acertos, tempo e tokens nas duas situações.
 
 ### Quais agentes funcionam?
 
@@ -62,6 +63,9 @@ Sim. Os fatos citam arquivos e linhas de qualquer linguagem. Só a extração op
 
 Sim, com um banco PostgreSQL ou Turso em comum. Cada pessoa roda o Baak na própria máquina, apontando para ele. Neon e Supabase
 ainda não foram validados com bancos reais. Veja [operação](operacao.md#postgresql-gerenciado-neon-e-supabase).
+
+Quem só precisa consultar pode usar o visualizador de outra pessoa, com uma
+[conta de leitura](operacao.md#contas-e-papéis-no-visualizador).
 
 ### Funciona sem internet?
 

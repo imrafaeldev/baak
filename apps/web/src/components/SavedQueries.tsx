@@ -4,6 +4,7 @@
 // podem se confundir: resultado vazio com cobertura completa, cobertura parcial (cópia offline sem alguma natureza),
 // falta de dados (sem servidor e sem cópia) e falha. O cálculo é o mesmo `Baak::run_query` do MCP e da CLI; offline,
 // `snapshots.localQuery` refaz a busca na cópia local e declara a cobertura.
+import { canWrite } from "../role";
 import { useEffect, useId, useState } from "react";
 import { api, ApiError, type QueryItem, type QueryRun, type SavedQuery, type SearchFilters } from "../api";
 import { invalidate, useQuery } from "../data";
@@ -182,6 +183,7 @@ export function SaveQuery({ project, term, filters }: { project: string; term: s
       setState({ error: Q.saveFailed((e as Error).message) });
     }
   };
+  if (!canWrite()) return null;
   if (!open)
     return (
       <button type="button" className="link pb-salvar" onClick={() => setOpen(true)} disabled={!term.trim()} title={term.trim() ? undefined : Q.needsTerms}>

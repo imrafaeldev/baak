@@ -10,6 +10,7 @@ import { labelPatch, documentParts, revisions, scriptPatch, textPatch, type Sugg
 import { key, download, read, queue, refreshSnapshot, uuid } from "../snapshots";
 import { href } from "../router";
 import { slug } from "../edit";
+import { canWrite } from "../role";
 import { requestCode, track } from "../agentRequests";
 import { useQuery } from "../data";
 import { AgentRequests } from "./AgentRequests";
@@ -122,6 +123,7 @@ type Props = {
 export const askAI = (props: Props) => window.dispatchEvent(new CustomEvent("baak:canvas-ai", { detail: props }));
 
 export function CanvasAI(props: Props) {
+  if (!canWrite()) return null;
   return (
     <>
       <button
@@ -936,6 +938,7 @@ export function RecoverCanvas({ project, previous }: { project: string; previous
       fail(true);
     }
   }
+  if (!canWrite()) return null;
   return (
     <>
       <button className="link" onClick={recover}>

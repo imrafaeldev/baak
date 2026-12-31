@@ -70,6 +70,7 @@ const TABLE: &[(&str, &str, &str, f64)] = &[
     ("endpoint", "research", "documented-in", 0.5),
     ("event", "research", "documented-in", 0.5),
     ("table", "research", "documented-in", 0.5),
+    ("*", "failed-attempt", "documented-in", 0.5),
 ];
 
 const VERBS: &[(&str, &str, f64)] = &[

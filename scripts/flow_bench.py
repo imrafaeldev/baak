@@ -365,21 +365,19 @@ def parse(argv):
     return parser.parse_args(argv)
 
 
-def prepare(options):
-    """Everything that can be wrong is found before the first (paid) execution."""
+def prepare_agent(options, guide):
+    """The agent command and what it may see. Everything that can be wrong is found before the first (paid) execution."""
     if not options.agent:
         raise UsageError(
             'falta --agent: informe o comando que executa o agente. Nada foi executado e nenhum modelo foi chamado.\n'
             'Exemplo: --agent \'meu-agente --cwd {workdir} --instrucoes {flows} --pedido {prompt_file}\'\n'
-            'Veja docs/fluxos-dos-agentes.md.')
+            f'Veja {guide}.')
     template = shlex.split(options.agent)
     if not any('{prompt_file}' in part or '{prompt}' in part for part in template):
         raise UsageError('--agent precisa receber o pedido: use {prompt_file} ou {prompt}')
     if not options.baak or not Path(options.baak).is_file():
         raise UsageError('informe --baak com o caminho do binário do baak')
     options.baak = Path(options.baak).resolve()
-    if len(options.flows) != 2:
-        raise UsageError('informe --flows duas vezes: a versão A e a versão B')
     program = template[0]
     if '{' not in program and not shutil.which(program):
         raise UsageError(f'comando do agente não encontrado: {program}')
@@ -394,11 +392,17 @@ def prepare(options):
         if name not in os.environ:
             raise UsageError(f'--pass-env {name}: a variável não existe neste ambiente')
         passed_env[name] = os.environ[name]
-    wanted = [n for item in options.cases for n in item.split(',') if n]
-    cases = load_cases(options.scenarios.resolve(), wanted)
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
-    return template, passed_env, cases
+    return template, passed_env
+
+
+def prepare(options):
+    template, passed_env = prepare_agent(options, 'docs/fluxos-dos-agentes.md')
+    if len(options.flows) != 2:
+        raise UsageError('informe --flows duas vezes: a versão A e a versão B')
+    wanted = [n for item in options.cases for n in item.split(',') if n]
+    return template, passed_env, load_cases(options.scenarios.resolve(), wanted)
 
 
 def main(argv=None):

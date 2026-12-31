@@ -4,6 +4,7 @@
 import type { Edge, Node } from "../../api";
 import type { IconName } from "../../components/Icon";
 import { requestEdit } from "../../edit";
+import { canWrite } from "../../role";
 import { T } from "../../i18n";
 import { type HubInfo, LENSES, type LensId } from "./model";
 import { browserLocale } from "../../i18n/locale";
@@ -184,14 +185,14 @@ export function buildCommands(a: GraphActions): Command[] {
       run: (c) => c.node && a.setOut([...new Set([...c.state.out, c.node.id])]),
     },
     ...ANALYSES.map<Command>((id) => ({ id: `analise:${id}`, label: ANALYSIS[id].label, section: "acao", icon: ANALYSIS[id].icon, run: () => a.openAnalysis(id) })),
-    { id: "novo-no", label: C.newNode, section: "acao", icon: "mais", run: () => requestEdit({ entity: "nodes", action: "create" }) },
+    { id: "novo-no", label: C.newNode, section: "acao", icon: "mais", available: canWrite, run: () => requestEdit({ entity: "nodes", action: "create" }) },
     {
       id: "relacionar",
       label: C.relate,
       section: "acao",
       icon: "elo",
       toolbar: true,
-      available: hasNode,
+      available: (c) => canWrite() && hasNode(c),
       run: (c) => c.node && requestEdit({ entity: "edges", action: "create", fields: { from: c.node.id } }),
     },
     { id: "copiar-link-visao", label: C.copyViewLink, section: "acao", icon: "copiar", run: () => a.copyViewLink() },

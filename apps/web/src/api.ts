@@ -51,6 +51,8 @@ export interface Cycle {
   createdAt: string;
   validatedAt: string;
   nextReviewAt: string;
+  /** última vez que o prazo foi adiado porque as fontes locais estavam intactas (não é revisão) */
+  renewedAt?: string;
   level: number;
   stableStreak: number;
   reviews: number;

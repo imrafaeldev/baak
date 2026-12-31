@@ -464,6 +464,16 @@ async fn captures_graph_paths_and_versioned_specs_and_filters_reviews_by_impact(
     };
     store_spec(spec("All orders MUST obey the ceiling.", 1)).await;
     write(&wallet, "orders.txt", "limit = 750\n");
+    write(&wallet, "notes.txt", "nobody cites this\n");
+
+    let impact = call(&baak, "impact", json!({"target": {"kind": "working_tree", "repos": ["wallet"]}})).await;
+    assert_eq!(impact["check"], json!(["service:wallet"]), "{impact}");
+    assert_eq!(impact["requirements"], json!(["shop/orders#ceiling"]));
+    assert_eq!(impact["uncited"], json!(["wallet/notes.txt"]));
+    let text = impact["markdown"].as_str().unwrap();
+    assert!(text.contains("The Wallet enforces the order ceiling.") && !text.contains("ledger"), "{text}");
+    assert_eq!(call(&baak, "list", json!({})).await["reviews"], json!([]), "nothing is saved");
+    std::fs::remove_file(wallet.join("notes.txt")).unwrap();
 
     let review = call(
         &baak,

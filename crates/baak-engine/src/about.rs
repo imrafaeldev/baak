@@ -149,6 +149,13 @@ impl Baak {
         }
         candidates.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
 
+        let near = candidates.iter().map(|(_, _, id, _, _)| *id).collect();
+        let attempts: Vec<Value> = crate::attempts::touching(&graph, &near, now)
+            .into_iter()
+            .take(crate::attempts::MAX_SHOWN)
+            .map(|n| crate::attempts::summary(n, now))
+            .collect();
+
         let mut results = Vec::new();
         let mut checked = 0;
         for (_, nature, id, hits, index) in candidates {
@@ -188,11 +195,15 @@ impl Baak {
             }
             results.push(result);
         }
-        Ok(json!({
+        let mut out = json!({
             "path": path,
             "lines": lines,
             "results": results,
             "noKnowledge": results.is_empty(),
-        }))
+        });
+        if !attempts.is_empty() {
+            out["failedAttempts"] = json!(attempts);
+        }
+        Ok(out)
     }
 }

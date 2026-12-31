@@ -150,6 +150,9 @@ try {
     await card.getByRole("button", { name: "Disponibilizar offline" }).click();
     await card.getByRole("button", { name: "Atualizar cópia offline" }).waitFor();
   }
+  // sem service worker, o código da tela só existe sem rede se já tiver sido aberto (aqui, com o outro projeto)
+  await page.evaluate(() => { location.hash = "#/p/shop/graph?vista=lista"; });
+  await page.getByText("Default payment", { exact: true }).filter({ visible: true }).first().waitFor();
   await page.context().setOffline(true);
   await page.evaluate(() => { location.hash = "#/p/shop-archive--shop/graph?vista=lista"; });
   await page.getByText("Archive payment", { exact: true }).filter({ visible: true }).first().waitFor();

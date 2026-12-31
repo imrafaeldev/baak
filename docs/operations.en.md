@@ -6,6 +6,7 @@
 - [Initial setup](#initial-setup)
 - [Managed PostgreSQL](#managed-postgresql-neon-and-supabase)
 - [Load diagnostics](#load-diagnostics)
+- [Accounts and roles in the viewer](#accounts-and-roles-in-the-viewer)
 - [Read cache and offline use](#read-cache-and-offline-use)
 - [Languages](i18n.en.md)
 
@@ -201,6 +202,36 @@ this.
   `pedido-1a2b3c4d`. The agent repeats it in the note of the canvas revision, and
   Home shows the request as done once it finds the code. Tracking stays in this
   browser and does not keep the text of the request.
+
+## Accounts and roles in the viewer
+
+The first account created in the viewer manages the others. Each person has a role:
+
+| Role | What it does |
+|---|---|
+| `reader` | Sees everything and changes nothing |
+| `writer` | Also changes the projects: facts, reviews, Changes, saved queries |
+| `admin` | Also manages the accounts and the database connections |
+
+On screen, open the account button at the top right. In a terminal of the machine that serves the viewer:
+
+```sh
+baak accounts add rita --role reader     # shows a generated password, only once
+baak accounts role rita writer
+baak accounts password rita              # generates another password and ends their sessions
+baak accounts remove rita
+```
+
+To choose the password, use `--password-stdin`: it never goes in the arguments. Changing a role, resetting a password or removing
+someone takes effect on the next request, without restarting the server. Each person can change their own password on screen. The
+first account is always `admin` and cannot be removed.
+
+**The role protects the viewer, not the database.** Whoever has the URL and the token of the database writes from the terminal or
+through an agent, without going through the accounts. To prevent that, give people the address of the viewer and not the database
+credentials, or create a read-only user in the database itself. The account name does not authenticate the MCP server either.
+
+The accounts live in `viewer-auth.json` in the configuration folder, with Argon2 password hashes. An earlier version of Baak opens
+this file, but only recognizes the first account.
 
 ## Read cache and offline use
 

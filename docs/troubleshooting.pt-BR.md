@@ -43,6 +43,8 @@ Toda escrita precisa de um autor. Acrescente `--by <nome>` ou defina `BAAK_AGENT
 Encerre o Baak, renomeie o `viewer-auth.json` em `.config/baak`, na sua pasta pessoal, e abra o Baak de novo para criar outra conta.
 Os projetos não são afetados.
 
+Se a primeira conta ainda existe, não precisa renomear nada: rode `baak accounts password <usuário>` e use a senha que ele mostrar.
+
 ## O ícone da bandeja não aparece
 
 O GNOME só mostra ícones de bandeja com a extensão *AppIndicator*. Sem ela, abra o Baak de novo para trazer a janela de volta, e

@@ -224,6 +224,7 @@ fn translate_cycle(v: &Value) -> Value {
     rename(&mut o, "divergencias", "divergences");
     rename(&mut o, "suspeitoPor", "suspectBy");
     rename(&mut o, "statusAntesSuspeita", "statusBeforeSuspect");
+    rename(&mut o, "renovadoEm", "renewedAt");
     map_str(&mut o, "status", |s| status(s).into());
     map_str(&mut o, "statusBeforeSuspect", |s| status(s).into());
     if let Some(Value::Array(h)) = o.get_mut("history") {
@@ -524,6 +525,7 @@ pub fn translate_schema(v: &Value) -> Value {
         rename(&mut c, "rebaixamentoPorAlteracao", "demotionOnChange");
         rename(&mut c, "historicoMaximo", "maxHistory");
         rename(&mut c, "profundidadePropagacao", "propagationDepth");
+        rename(&mut c, "renovacaoPorFonteDias", "sourceRenewalDays");
         if let Some(Value::Object(p)) = c.remove("propagacao") {
             let p: Map<String, Value> = p
                 .into_iter()

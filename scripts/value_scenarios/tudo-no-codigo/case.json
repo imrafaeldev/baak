@@ -1,0 +1,48 @@
+{
+  "pedido": "O relatório de avaliações quebra quando um produto ainda não tem nota. Faça `media` em `loja/avaliacoes.py` devolver `None` nesse caso e acrescente o teste.",
+  "conhecimento": [
+    {
+      "op": "create_node",
+      "ref": "$media",
+      "type": "module",
+      "title": "Média das avaliações",
+      "summary": "Calcula a nota média de um produto, com uma casa decimal.",
+      "sources": [
+        {
+          "kind": "code",
+          "repo": "workspace",
+          "path": "loja/avaliacoes.py",
+          "lines": [
+            1,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "op": "create_node",
+      "ref": "$relatorio",
+      "type": "flow",
+      "title": "Relatório de avaliações",
+      "summary": "Lista cada produto com a nota média dele.",
+      "sources": [
+        {
+          "kind": "code",
+          "repo": "workspace",
+          "path": "loja/avaliacoes.py",
+          "lines": [
+            6,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "op": "link",
+      "from": "$relatorio",
+      "type": "calls",
+      "to": "$media",
+      "description": "Pede a nota média de cada produto."
+    }
+  ]
+}

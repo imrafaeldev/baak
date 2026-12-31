@@ -1,4 +1,5 @@
 import { requestEdit } from "../../edit";
+import { WriteOnly } from "../../role";
 import { FirstSteps } from "../../components/FirstSteps";
 import { useCanvasMap } from "../../components/CanvasState";
 import { browserLocale } from "../../i18n/locale";
@@ -318,9 +319,11 @@ function Warning({ project, report, term, filters, onClear, live }: {
             <a className="botao" href={href(project, "graph")}>
               {S.browse}
             </a>
-            <button type="button" className="botao" onClick={() => requestEdit({ entity: "nodes", action: "create", fields: { title: term } })}>
-              {S.createFrom(term)}
-            </button>
+            <WriteOnly>
+              <button type="button" className="botao" onClick={() => requestEdit({ entity: "nodes", action: "create", fields: { title: term } })}>
+                {S.createFrom(term)}
+              </button>
+            </WriteOnly>
           </div>
         )}
       </Notice>

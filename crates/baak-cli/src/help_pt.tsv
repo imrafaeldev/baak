@@ -41,6 +41,7 @@ Creates a Change (state proposta) and its canvas from a change.toon or JSON	Cria
 Creates a canvas from a DSL document (JSON, never HTML)	Cria um canvas a partir de um documento DSL (JSON, nunca HTML)
 Creates a node (needs title, summary and at least one source)	Cria um nó (exige título, resumo e pelo menos uma fonte)
 Creates or updates an edge from → to	Cria ou atualiza uma aresta de → para
+Suggests first facts from the decision records in the repository, as a batch for `baak record`. Writes nothing	Sugere os primeiros fatos a partir dos registros de decisão do repositório, como um lote para `baak record`. Não grava nada
 Creates the anchor nodes of the services and of the documentation (idempotent)	Cria os nós âncora dos serviços e da documentação (idempotente)
 Current capability to link (e.g. grafo-conhecimento/modelo)	Capacidade vigente a vincular (ex.: grafo-conhecimento/modelo)
 Current specifications (what the product MUST do)	Especificações vigentes (o que o produto DEVE fazer)
@@ -360,7 +361,7 @@ Also builds the proposal draft and validates it, still without writing	Também m
 Agent that investigates	Agente que investiga
 Allows investigations again	Volta a permitir investigações
 Hours between rounds	Horas entre as rodadas
-Installs the timer that runs `baak review run` (systemd, user units)	Instala o timer que executa `baak review run` (systemd, unidades do usuário)
+Installs the timer that runs `baak review run` (systemd, launchd or the Windows Task Scheduler)	Instala o timer que executa `baak review run` (systemd, launchd ou o Agendador de Tarefas do Windows)
 Investigates one round of every registered project	Investiga uma rodada de cada projeto registrado
 Items per batch	Itens por lote
 Lists what would be investigated, without calling the executor or reserving items	Lista o que seria investigado, sem chamar o executor nem reservar itens
@@ -374,13 +375,13 @@ Projects left out (repeatable or comma separated; replaces the list)	Projetos de
 Removes the timer	Remove o timer
 Sets the executor and the limits; only the options given change	Define o executor e os limites; só muda o que for informado
 Shows the settings and the last round of each project	Mostra a configuração e a última rodada de cada projeto
-Shows the unit files without writing or activating them	Mostra os arquivos de unidade sem gravar nem ativar
+Shows what would be installed without writing or activating it	Mostra o que seria instalado, sem gravar nem ativar
 Spending limit of one batch, in US dollars	Limite de gasto de um lote, em dólares
 Spending limit of one day, in US dollars	Limite de gasto de um dia, em dólares
 Stops new investigations until `resume`	Interrompe novas investigações até o `resume`
 Turns the review off	Desliga a revisão
 Turns the review on. It sends project content to the executor's model provider	Liga a revisão. Ela envia conteúdo do projeto ao provedor do modelo do executor
-Writes the unit files without calling systemctl	Grava os arquivos de unidade sem chamar o systemctl
+Writes the files without activating the timer (not on Windows, where there is no file)	Grava os arquivos sem ativar o timer (não vale no Windows, onde não há arquivo)
 Accounts for every item of the backlog recorded when its recovery started	Presta contas de cada item do passivo anotado quando a recuperação começou
 Recovers the backlog: keeps taking batches until each project has nothing left to try or the day's budget is spent	Recupera o passivo: segue pegando lotes até cada projeto não ter mais o que tentar ou o orçamento do dia acabar
 Says where the repositories and the documentation of a project live inside its root. Replaces the previous layout	Diz onde ficam os repositórios e a documentação de um projeto dentro da raiz. Substitui o layout anterior
@@ -401,6 +402,10 @@ Read arguments from a JSON file or from stdin with '-'	Lê argumentos de um arqu
 Review ID, if omitted from the JSON	ID da revisão quando ausente do JSON
 Read the JSON payload from a file or from stdin with '-'	Lê o conteúdo JSON de um arquivo ou da entrada padrão com '-'
 Review staged changes	Revisa as alterações do índice
+Compare staged changes	Compara as alterações do índice
+Follow more relations and list more items	Segue mais relações e lista mais itens
+Print only the Markdown, ready for a pull request	Imprime só o Markdown, pronto para um pull request
+Show the facts, requirements and Changes a diff touches, without saving a review	Mostra os fatos, requisitos e Changes que um diff toca, sem gravar uma revisão
 Compare the current branch with its merge base against this local ref	Compara a branch atual com seu ancestral comum em relação a esta referência local
 Compare two local commits or refs	Compara dois commits ou referências locais
 Include this repository (repeatable)	Inclui este repositório (opção repetível)
@@ -415,3 +420,11 @@ Review ID	ID da revisão
 Read the saved result without comparing it with the current workspace	Lê o resultado salvo sem comparar com o estado atual do workspace
 Confirmed finding ID (repeatable)	ID de achado confirmado (opção repetível)
 Preview the proposed Change without saving it	Mostra a prévia da proposta de Change sem gravar
+People who may sign in to the viewer: readers, writers and admins	Pessoas que podem entrar no visualizador: leitores, escritores e administradores
+Lists the accounts and their roles	Lista as contas e os papéis delas
+Adds a person and prints a generated password, shown only once	Adiciona uma pessoa e mostra uma senha gerada, exibida uma única vez
+reader (reads), writer (also changes projects) or admin (also manages accounts)	reader (lê), writer (também altera os projetos) ou admin (também gerencia as contas)
+Reads the password from stdin instead of generating one	Lê a senha da entrada padrão em vez de gerar uma
+Changes what a person may do. It takes effect at once	Muda o que uma pessoa pode fazer. Vale na hora
+Sets another password and ends the open sessions of the account	Define outra senha e encerra as sessões abertas da conta
+Removes a person, who loses access at once	Remove uma pessoa, que perde o acesso na hora

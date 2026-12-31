@@ -19,6 +19,7 @@ import { useApi, useQuery } from "../../data";
 import { ago, clock, day, fmt, historyLabel, operationLabel, relationLabel, relationReading, natureLabel, shortDate, T, typeLabel, when, LOCALE } from "../../i18n";
 import { closeSheet, setSheetHeight, useSheet, useSheetBack } from "../../layers";
 import { requestEdit } from "../../edit";
+import { WriteOnly } from "../../role";
 import { href } from "../../router";
 import { domainColor, typeColor } from "../../theme";
 import { CanvasDocument } from "../canvas";
@@ -567,13 +568,15 @@ function NodeDetails({ node }: { node: Node }) {
         </p>
         <div className="acoes-edicao">
           <CanvasAI project={project} selection={[node.id]} />
-          <button type="button" onClick={() => requestEdit({ entity: "nodes", id: node.id })}>
-            <Icon name="lapis" /> {T.graph.editNode}
-          </button>
-          <button type="button" title={T.graph.relateTitle(node.id)}
-            onClick={() => requestEdit({ entity: "edges", action: "create", fields: { from: node.id } })}>
-            <Icon name="elo" /> {T.graph.relate}
-          </button>
+          <WriteOnly>
+            <button type="button" onClick={() => requestEdit({ entity: "nodes", id: node.id })}>
+              <Icon name="lapis" /> {T.graph.editNode}
+            </button>
+            <button type="button" title={T.graph.relateTitle(node.id)}
+              onClick={() => requestEdit({ entity: "edges", action: "create", fields: { from: node.id } })}>
+              <Icon name="elo" /> {T.graph.relate}
+            </button>
+          </WriteOnly>
         </div>
         {(node.aliases?.length ?? 0) > 0 && (
           <p className="apelidos" title={T.graph.aliasesTitle}>
@@ -923,11 +926,13 @@ function EdgeDetails({ edge }: { edge: Edge }) {
         </h2>
         <CanvasAI project={project} selection={[edge.from,edge.to]} edges={[edge]} />
         <code className="id">{edge.id}</code>
-        <div className="acoes-edicao">
-          <button type="button" onClick={() => requestEdit({ entity: "edges", id: edge.id })}>
-            <Icon name="lapis" /> {T.graph.editEdge}
-          </button>
-        </div>
+        <WriteOnly>
+          <div className="acoes-edicao">
+            <button type="button" onClick={() => requestEdit({ entity: "edges", id: edge.id })}>
+              <Icon name="lapis" /> {T.graph.editEdge}
+            </button>
+          </div>
+        </WriteOnly>
       </header>
       {edge.description && <p className="summary">{edge.description}</p>}
       <p className="muted">{T.graph.proximityValue(edge.proximity)}</p>
@@ -1064,7 +1069,9 @@ function ReviewFacts({ item, sourcesId }: { item: Node | Edge; sourcesId: string
         <dt>{T.trust.lastReview}</dt>
         <dd>{T.trust.lastReviewText(when(c.validatedAt), last?.by ?? undefined)}</dd>
         <dt>{T.trust.nextReview}</dt>
-        <dd className={overdue ? "prazo-vencido" : undefined}>{T.trust.nextReviewText(when(c.nextReviewAt), ago(c.nextReviewAt), overdue)}</dd>
+        <dd className={overdue ? "prazo-vencido" : undefined}>{T.trust.nextReviewText(when(c.nextReviewAt), ago(c.nextReviewAt), overdue)}
+          {c.renewedAt && <span className="muted dica-fato">{T.trust.renewedText(when(c.renewedAt))}</span>}
+        </dd>
       </dl>
     </section>
   );

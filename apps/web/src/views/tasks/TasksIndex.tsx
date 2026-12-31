@@ -7,6 +7,7 @@ import { announce, Async, Empty, ScreenHeader } from "../../components/ui";
 import { WorkTabs } from "../../components/WorkTabs";
 import { useApi } from "../../data";
 import { requestEdit } from "../../edit";
+import { WriteOnly } from "../../role";
 import { T, utc, when as exactly } from "../../i18n";
 import { href, useUrlParam } from "../../router";
 import { Counters, StateBadge } from "./Parts";
@@ -24,9 +25,11 @@ export function TasksView({ project }: { project: string }) {
         title={K.title}
         sub={K.sub}
         actions={
-          <button type="button" title={K.newTaskTitle} onClick={() => requestEdit({ entity: "tasks", action: "create" })}>
-            <Icon name="mais" /> {K.newTask}
-          </button>
+          <WriteOnly>
+            <button type="button" title={K.newTaskTitle} onClick={() => requestEdit({ entity: "tasks", action: "create" })}>
+              <Icon name="mais" /> {K.newTask}
+            </button>
+          </WriteOnly>
         }
       >
         <WorkTabs project={project} active="tasks" />
