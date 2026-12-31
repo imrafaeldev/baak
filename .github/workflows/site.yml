@@ -1,0 +1,40 @@
+name: Site
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/site/**
+      - apps/web/public/icon.svg
+      - apps/web/src/themes.css
+      - docs/assets/**
+      - README.md
+      - vercel.json
+      - .github/workflows/site.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+      VERCEL_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/site/package-lock.json
+      - run: npm ci --prefix apps/site
+      - run: npm test --prefix apps/site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: apps/site/dist/
+          if-no-files-found: error
+          retention-days: 7
