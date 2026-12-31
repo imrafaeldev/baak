@@ -55,6 +55,7 @@ Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 | `verify-sources` | Marca como suspeito o que tem fonte alterada, reposiciona linhas movidas e propaga a suspeita |
 | `maintenance` | Manutenção: itens vencidos, fontes e validação (sai com 1 se houver erros de validação) |
 | `extract` | Executa a extração estrutural configurada no schema (endpoints, tabelas e eventos) |
+| `suggest` | Sugere os primeiros fatos a partir dos registros de decisão do repositório, como um lote para `baak record`. Não grava nada |
 | `seed` | Cria os nós âncora dos serviços e da documentação (idempotente) |
 | `hook` | Evento de sessão de um host de agentes (JSON no stdin; chamado pelos hooks e pelo plugin do opencode). Nunca falha: diante de qualquer problema, mostra a saída neutra |
 | `about` | Conhecimento que cita um arquivo; com --hook, lê um evento de ferramenta do Claude Code no stdin e injeta contexto |
@@ -65,6 +66,7 @@ Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 | `uninstall` | Remove o que `baak install` adicionou, mantendo entradas do usuário e de terceiros |
 | `doctor` | Confere a instalação em cada host e se o núcleo responde |
 | `wizard` | Configura o banco e os perfis de agentes sem abrir um armazenamento existente |
+| `accounts` | Pessoas que podem entrar no visualizador: leitores, escritores e administradores |
 
 ### Dentro de `baak project`
 
@@ -215,13 +217,14 @@ Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 | `review status` | Mostra a configuração e a última rodada de cada projeto |
 | `review pause` | Interrompe novas investigações até o `resume` |
 | `review resume` | Volta a permitir investigações |
-| `review schedule` | Instala o timer que executa `baak review run` (systemd, unidades do usuário) |
+| `review schedule` | Instala o timer que executa `baak review run` (systemd, launchd ou o Agendador de Tarefas do Windows) |
 
 ### Dentro de `baak engineering-review`
 
 | Comando | O que faz |
 | --- | --- |
 | `engineering-review create` | Cria uma revisão e captura o primeiro estado do Git |
+| `engineering-review impact` | Mostra os fatos, requisitos e Changes que um diff toca, sem gravar uma revisão |
 | `engineering-review list` | Lista revisões salvas e permite filtrar por Change, Spec ou nó do grafo |
 | `engineering-review get` | Lê uma revisão salva e seus achados |
 | `engineering-review context` | Lê as alterações capturadas e seu contexto no projeto |
@@ -230,6 +233,16 @@ Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 | `engineering-review finish` | Encerra a revisão com um resumo opcional |
 | `engineering-review rerun` | Captura uma nova execução da mesma revisão |
 | `engineering-review propose` | Cria uma proposta de Change corretiva com os achados confirmados selecionados |
+
+### Dentro de `baak accounts`
+
+| Comando | O que faz |
+| --- | --- |
+| `accounts list` | Lista as contas e os papéis delas |
+| `accounts add` | Adiciona uma pessoa e mostra uma senha gerada, exibida uma única vez |
+| `accounts role` | Muda o que uma pessoa pode fazer. Vale na hora |
+| `accounts password` | Define outra senha e encerra as sessões abertas da conta |
+| `accounts remove` | Remove uma pessoa, que perde o acesso na hora |
 
 ## Ferramentas MCP
 
@@ -240,7 +253,7 @@ Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 | Ferramenta | O que faz |
 | --- | --- |
 | `baak_projects` | Projetos e padrão da sessão. linkedOnly retorna nomes e revisões do projeto padrão e de projetos relacionados autorizados. |
-| `baak_context` | Fatos e relações ativos, alertas de quarentena e lacunas. |
+| `baak_context` | Fatos e relações ativos, alertas de quarentena e lacunas. failedAttempts traz o que já falhou em torno do pedido: leia antes de repetir. |
 | `baak_review_queue` | Consulte a fila de revisão do projeto com causas, fontes, dependências e revisões. |
 | `baak_review_acquire` | Adquira uma investigação para o id e a revisão retornados por baak_context ou baak_review_queue. |
 | `baak_search` | Ordena nós e canvases (e, quando natures os lista, Trabalhos, Changes, requisitos e evidências; um id exato vem primeiro). |
@@ -266,7 +279,7 @@ Gerado do `baak 0.13.0` por `scripts/gen_reference.py`. Não edite à mão.
 | `baak_merge` | Funde uma duplicata no nó mantido: as relações mudam de dono (duplicatas se fundem), apelidos, tags e fontes se unem, e o nó absorvido fica obsoleto com uma aresta 'replaces'. |
 | `baak_retype` | Muda o tipo de uma relação mantendo o ciclo de vida e o histórico (o id da aresta segue o novo tipo). |
 | `baak_synonyms` | Grupos de sinônimos usados pela busca: list, add (2 a 12 termos de uma palavra) ou remove (o grupo que contém group[0]). |
-| `baak_maintenance` | Manutenção mecânica: grava os estados vencidos, verifica as fontes locais (alteradas/removidas → suspeito, linhas movidas atualizadas), valida e marca como desatualizados os canvases (fonte ou nó alterado, nó removido ou fundido). |
+| `baak_maintenance` | Manutenção mecânica: renova o prazo do que venceu e só cita fontes locais intactas (não é revisão: até 90 dias depois da última), grava os estados vencidos, verifica as fontes locais (alteradas/removidas → suspeito, linhas movidas atualizadas), valida e marca como desatualizados os canvases (fonte ou nó alterado, nó removido ou fundido). |
 | `baak_drift` | Divergências entre as specs vigentes e as fontes ligadas a elas (só relata; as specs nunca mudam). |
 | `baak_useful` | Avalia um item (nó, aresta ou canvas) que você leu: 'useful', 'useless' ou 'misleading', com o motivo (até 280 caracteres). |
 | `baak_extract` | Roda a extração estrutural configurada no schema (`extraction`): lê o código dos repositórios e cria ou atualiza os nós de endpoints, tabelas e eventos, liga o serviço dono, relocaliza fontes que se moveram e marca como obsoleto (ou suspeito, se houver incerteza) o que sumiu. |

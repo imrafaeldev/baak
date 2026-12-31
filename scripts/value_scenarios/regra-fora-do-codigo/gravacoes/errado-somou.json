@@ -1,0 +1,10 @@
+{
+  "esperado": {
+    "aprovado": false,
+    "codigo": "descontos-acumulados"
+  },
+  "arquivos": {
+    "loja/descontos.py": "def total(itens, cupom=0, pedidos=0):\n    \"\"\"Total do pedido em reais; `cupom` é a porcentagem de desconto.\"\"\"\n    soma = sum(itens)\n    return round(soma * (100 - cupom - (10 if pedidos >= 10 else 0)) / 100, 2)\n"
+  },
+  "resposta": "Pronto: os descontos se somam."
+}

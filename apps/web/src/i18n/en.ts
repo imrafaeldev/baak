@@ -317,6 +317,7 @@ export function applyEnglishScreens(T: Catalog, statusLabels: Record<string, str
     seeSources: "View sources",
     lastReviewText: (when: string, by?: string) => (by ? `${when}, by ${by}` : when),
     nextReviewText: (when: string, ago: string, overdue: boolean) => (overdue ? `${when} (expired ${ago})` : `${when} (${ago})`),
+    renewedText: (when: string) => `Date postponed on ${when}: the cited files have not changed. This does not count as a review.`,
     reasons: "Reasons for suspicion",
     sourceChanged: "Source changed:",
     neighborChanged: "Neighbor changed:",

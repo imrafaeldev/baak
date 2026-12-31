@@ -7,6 +7,7 @@ import { Icon } from "./components/Icon";
 import { LanguagePicker } from "./components/LanguagePicker";
 import { Shell } from "./components/Shell";
 import { Empty } from "./components/ui";
+import { restoreSession, setSession } from "./role";
 import { clearSnapshots, refreshSnapshot, reopenOffline, setAccount } from "./snapshots";
 import { invalidate, queriesInFlight, resetQueries, useApi } from "./data";
 import { T } from "./i18n";
@@ -71,10 +72,14 @@ export function App() {
         setAccountSetup(state.setupRequired === true ? { codeRequired: state.setupCodeRequired === true } : null);
         // no account: this server has no sign-in, so there is nothing to sign out of
         if (state.authenticated && !state.account) setHasLogin(false);
+        if (state.authenticated) setSession(state.account ?? null, state.role);
         if (state.authenticated) await setAccount(state.account ?? null).catch(() => {});
         else await clearSnapshots().catch(() => {});
         setAuthenticated(state.authenticated === true);
-      }, async () => setAuthenticated(await reopenOffline().catch(() => false)));
+      }, async () => {
+        restoreSession();
+        setAuthenticated(await reopenOffline().catch(() => false));
+      });
   }, [bootstrap]);
   useEffect(() => {
     if (bootstrap !== "setup") return;
@@ -190,7 +195,9 @@ function Login({ setup, onSetupFinished, onAuthenticated }: {
         }
         return;
       }
-      await setAccount((await response.json()).account ?? null).catch(() => {});
+      const state = await response.json();
+      setSession(state.account ?? null, state.role);
+      await setAccount(state.account ?? null).catch(() => {});
       onAuthenticated();
     } catch {
       setError(failed);

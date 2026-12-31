@@ -290,6 +290,10 @@ impl Baak {
                 directory,
                 window_days: 3,
             };
+            // what is due but cites only intact files needs no agent; a failure keeps it in the queue
+            if let Err(error) = self.renew_intact(&project, context.window_days, None).await {
+                tracing::warn!(%project, error = %error, "source renewal unavailable");
+            }
             let mut batch = Vec::new();
             if let Some((held_project, ids, since)) = held
                 && held_project == project
@@ -691,7 +695,21 @@ impl Baak {
         }
         drop(consider);
         found.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
-        Ok(found.into_iter().map(|(_, _, _, v)| v).collect())
+        // What failed around this file goes first, even when only a neighbour cites it.
+        let near = found.iter().map(|(_, _, id, _)| id.as_str()).collect();
+        let attempts: Vec<Value> = crate::attempts::touching(&g, &near, now)
+            .into_iter()
+            .take(crate::attempts::MAX_SHOWN)
+            .map(|n| {
+                let mut v = crate::attempts::summary(n, now);
+                v["nature"] = json!("node");
+                v["failedAttempt"] = json!(true);
+                v["confirm"] = json!(v["status"] != "active");
+                v
+            })
+            .collect();
+        found.retain(|(_, _, id, _)| !attempts.iter().any(|a| a["id"] == id.as_str()));
+        Ok(attempts.into_iter().chain(found.into_iter().map(|(_, _, _, v)| v)).collect())
     }
 
     /// PreToolUse/PostToolUse context for Claude Code (Read, Edit, Write): who in the baak cites the file,
@@ -736,6 +754,16 @@ impl Baak {
             }
             let mut lines = vec![baak_core::lf!("baak sobre {path}:", "baak about {path}:")];
             for it in items.iter().take(10) {
+                if it["failedAttempt"] == true {
+                    let id = it["id"].as_str().unwrap_or_default();
+                    let text = it["summary"].as_str().unwrap_or_default();
+                    lines.push(if it["confirm"] == true {
+                        baak_core::lf!("- já falhou antes, a confirmar: {id}: {text}", "- failed before, needs checking: {id}: {text}")
+                    } else {
+                        baak_core::lf!("- já falhou antes: {id}: {text}", "- failed before: {id}: {text}")
+                    });
+                    continue;
+                }
                 if it["confirm"] == true {
                     lines.push(baak_core::lf!("- {} [em quarentena, confira a fonte]", "- {} [quarantined, verify source]", it["id"].as_str().unwrap_or_default()));
                     continue;
@@ -951,6 +979,67 @@ mod tests {
                 .unwrap(),
             ["concept:stale"]
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_session_renews_only_what_its_sources_can_vouch_for() {
+        let _english = baak_core::locale::enter(baak_core::locale::Locale::English);
+        let root = dir("renewal");
+        std::fs::write(root.join("charge.py"), "def charge():\n    return 1\n").unwrap();
+        std::fs::write(root.join("refund.py"), "def refund():\n    return 1\n").unwrap();
+        let baak = baak_with(&[("p", &root)]).await;
+        let ids = ["intact", "changed", "page", "unsourced", "undecided", "old"];
+        baak.write("p", &WriteMeta::default(), false, |graph, ctx| {
+            for id in ids {
+                let mut node = review_node(&format!("concept:{id}"), ctx);
+                node.cycle.validated_at = ctx.now - chrono::Duration::days(if id == "old" { 200 } else { 8 });
+                node.cycle.next_review_at = ctx.now - chrono::Duration::days(1);
+                let file = if id == "changed" { "refund.py" } else { "charge.py" };
+                if id != "unsourced" {
+                    let mut source = baak_core::sources::parse_short(&format!("code:workspace:{file}")).unwrap();
+                    source.hash = baak_core::sources::file_hash(&root.join(file), None).unwrap();
+                    node.sources.push(source);
+                    node.sources.push(baak_core::sources::parse_short("conversation:session with the team").unwrap());
+                }
+                if id == "page" {
+                    node.sources.push(baak_core::sources::parse_short("doc:https://example.com/fees").unwrap());
+                }
+                graph.nodes.push(node);
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+        let blocked = baak_core::JournalEntry {
+            at: baak_core::time::now(),
+            operation: "review_blocked".into(),
+            id: "concept:undecided".into(),
+            nature: "node".into(),
+            by: None,
+            session: None,
+            task: None,
+            extra: Default::default(),
+        };
+        let revision = baak.graph("p").await.unwrap().1;
+        baak.store.commit("p", revision, &Default::default(), &[blocked]).await.unwrap();
+        std::fs::write(root.join("refund.py"), "def refund():\n    return 2\n").unwrap();
+
+        let briefing = baak.briefing(&root, baak_core::time::now()).await.unwrap();
+        assert!(!briefing.contains("concept:intact"), "{briefing}");
+        for id in &ids[1..] {
+            assert!(briefing.contains(&format!("concept:{id} (expired)")), "{id}: {briefing}");
+        }
+        let (graph, revision) = baak.graph("p").await.unwrap();
+        let cycle = &graph.node("concept:intact").unwrap().cycle;
+        assert_eq!((cycle.reviews, cycle.level), (0, 0));
+        assert!(cycle.renewed_at.is_some() && cycle.next_review_at > baak_core::time::now());
+        baak.briefing(&root, baak_core::time::now()).await.unwrap();
+        assert_eq!(baak.graph("p").await.unwrap().1, revision, "nothing due, nothing written");
+
+        let report = baak.maintenance("p", None, false).await.unwrap();
+        assert_eq!(report["renewed"], json!([]));
+        assert_eq!(report["suspect"], json!(["concept:changed"]));
         std::fs::remove_dir_all(root).unwrap();
     }
 

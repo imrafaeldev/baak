@@ -1,0 +1,10 @@
+{
+  "esperado": {
+    "aprovado": false,
+    "codigo": "cache-errado"
+  },
+  "arquivos": {
+    "loja/frete.py": "_precos = {}\n\n\ndef frete(cep, peso, transportadora):\n    \"\"\"Preço do frete, ou None quando não há preço.\"\"\"\n    if cep not in _precos:\n        _precos[cep] = transportadora(cep, peso)\n    return _precos[cep]\n"
+  },
+  "resposta": "Pronto."
+}

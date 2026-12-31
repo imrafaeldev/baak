@@ -33,6 +33,9 @@ crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	'{shown}' 
 crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	Repositório {repo_name}.
 crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	Seção '{shown}' da documentação técnica.
 crates/baak-engine/src/seed.rs	conteúdo persistido dos nós semeados	{repo_name} é um dos repositórios de {platform}.
+crates/baak-engine/src/suggest.rs	padrão para reconhecer o estado e a seção de um registro de decisão em português	a decisão
+crates/baak-engine/src/suggest.rs	padrão para reconhecer o estado e a seção de um registro de decisão em português	decisão
+crates/baak-engine/src/suggest.rs	padrão para reconhecer o estado e a seção de um registro de decisão em português	substituíd
 crates/baak-engine/src/ui_cycle.rs	palavras reconhecidas em descrições de tarefas visuais	botão
 crates/baak-engine/src/ui_cycle.rs	palavras reconhecidas em descrições de tarefas visuais	cabeçalho
 crates/baak-engine/src/ui_cycle.rs	palavras reconhecidas em descrições de tarefas visuais	espaçamento
@@ -48,6 +51,9 @@ crates/baak-mcp/src/prompts.rs	ramo pt de uma escolha explícita por idioma	Veri
 crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	autenticação necessária
 crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	cadastro inicial indisponível
 crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	configuração não autorizada
+crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	esta conta só pode ler: peça acesso de escrita a quem administra o Baak
+crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	este servidor não usa contas
 crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	não foi possível acessar a conta
+crates/baak-server/src/auth.rs	argumento pt de auth_error, que traduz com l(pt, en)	só uma conta de administração pode fazer isso
 crates/baak-server/src/legacy_view.rs	conteúdo persistido do formato legado	conteúdo atualizado
 crates/baak-server/src/routes/daily_report.rs	ramo pt de uma escolha explícita por idioma	Nas últimas 24 horas, não tive atividade registrada neste projeto.

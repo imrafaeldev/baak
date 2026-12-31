@@ -2679,6 +2679,7 @@ from { background-position: 100% 0; } to { background-position: -100% 0; }
     --tipo-decisao: #6a3fc0;
     --tipo-pesquisa: #6a3fc0;
     --tipo-runbook: #3d63b5;
+    --tipo-tentativa: #9c3d22;
     --tipo-outro: #556274;
     --cat-dependencia: #1d56c4;
     --cat-producao: #17734c;

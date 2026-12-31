@@ -205,6 +205,7 @@ fn cycle(v: &mut Value, ids: &HashMap<String, String>) {
             ("divergences", "divergencias"),
             ("suspectBy", "suspeitoPor"),
             ("statusBeforeSuspect", "statusAntesSuspeita"),
+            ("renewedAt", "renovadoEm"),
         ],
     );
 }
@@ -346,6 +347,7 @@ pub fn schema(schema: &baak_core::Schema) -> Value {
                 ("demotionOnChange", "rebaixamentoPorAlteracao"),
                 ("maxHistory", "historicoMaximo"),
                 ("propagationDepth", "profundidadePropagacao"),
+                ("sourceRenewalDays", "renovacaoPorFonteDias"),
             ],
         );
     }

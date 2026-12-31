@@ -1,3 +1,4 @@
+import { canWrite } from "../../role";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Icon, typeIcon } from "../../components/Icon";
@@ -679,7 +680,7 @@ export function ActionPlan(props: ReadingProps) {
   const needsRerun = latest && review.stale !== false;
   const groups = groupBy(run.findings, (item) => item.status);
   const proposals = review.proposals?.filter((item) => item.runId === run.id) ?? [];
-  const eligible = (item: Finding) => latest && item.status === "confirmed" && !!item.solution?.trim();
+  const eligible = (item: Finding) => latest && canWrite() && item.status === "confirmed" && !!item.solution?.trim();
   const selected = run.findings.filter((item) => eligible(item) && corrections.includes(item.id)).map((item) => item.id);
   function propose() {
     setError(undefined);
@@ -698,7 +699,7 @@ export function ActionPlan(props: ReadingProps) {
     <div className="reviews-plan">
       <header className="reviews-plan-bar">
         <strong>{R.selectionCount(selected.length)}</strong>
-        {latest && <button type="button" className="primario" disabled={busy || !selected.length || needsRerun} onClick={propose}>{R.createChange}</button>}
+        {latest && canWrite() && <button type="button" className="primario" disabled={busy || !selected.length || needsRerun} onClick={propose}>{R.createChange}</button>}
       </header>
       {needsRerun && <p className="reviews-note">{R.proposalNeedsRerun}</p>}
       {error && <Failure error={error} />}
@@ -754,7 +755,7 @@ export function ActionPlan(props: ReadingProps) {
                   <button type="button" onClick={() => chooseFinding(item, "diff")}>{R.findLocation}</button>
                   <button type="button" onClick={() => chooseFinding(item, "context")}>{R.viewContext}</button>
                 </div>
-                {item.status === "pending_resolution" && latest && review.status === "open" && (
+                {item.status === "pending_resolution" && latest && review.status === "open" && canWrite() && (
                   <ValidationForm key={item.status} project={project} id={review.id} run={run} finding={item} refresh={props.refresh} />
                 )}
               </article>

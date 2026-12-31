@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use crate::Result;
 
 mod impact;
+mod report;
 mod snapshot;
 
 fn invalid(path: &str, message: &str) -> BaakError {
@@ -173,6 +174,12 @@ struct ProposeInput {
     findings: Vec<String>,
     #[serde(default)]
     simulate: bool,
+}
+
+#[derive(Deserialize)]
+struct ImpactInput {
+    target: Target,
+    profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -500,6 +507,7 @@ impl Baak {
         checked_request(input)?;
         match action {
             "create" => self.create_engineering_review(project, read(input)?).await,
+            "impact" => self.engineering_impact(project, read(input)?).await,
             "list" => self.list_engineering_reviews(project, read(input)?).await,
             "get" | "context" => {
                 let id = id_from(input)?;
@@ -539,6 +547,18 @@ impl Baak {
             }
             _ => Err(invalid("action", "unknown engineering review action")),
         }
+    }
+
+    /// What the diff of `target` touches in the graph and the Specs, ready for a pull request. Nothing is saved.
+    async fn engineering_impact(&self, project: &str, input: ImpactInput) -> Result<Value> {
+        let mut target = input.target;
+        target.validate()?;
+        let profile = input.profile.unwrap_or_else(|| "standard".into());
+        let snapshot = capture_git(self.root(project).await?, target, profile.clone()).await?;
+        let context = self
+            .changes_read(project, |tx| impact::build(tx, &snapshot, &profile, None))
+            .await?;
+        Ok(report::build(&snapshot, &context))
     }
 
     async fn list_engineering_reviews(&self, project: &str, page: Page) -> Result<Value> {

@@ -29,6 +29,7 @@ const TYPES: Record<string, RegExp> = {
   decision: /\b(decis(ao|oes)|decisions?)\b/,
   research: /\b(pesquisas?|research(es)?)\b/,
   runbook: /\b(runbooks?)\b/,
+  "failed-attempt": /\b(tentativas?( que falh(ou|aram))?|(failed )?attempts?)\b/,
 };
 const STATUS: [StatusId[], RegExp][] = [
   [["expired", "suspect"], /\b(a|para|por) revisar\b|\b(to|needs?) review\b/],

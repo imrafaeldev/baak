@@ -55,6 +55,7 @@ Generated from `baak 0.13.0` by `scripts/gen_reference.py`. Do not edit by hand.
 | `verify-sources` | Marks as suspect what has a changed source, relocates moved lines and propagates the suspicion |
 | `maintenance` | Upkeep: expired items, sources and validation (exits 1 on validation errors) |
 | `extract` | Runs the structural extraction configured in the schema (endpoints, tables and events) |
+| `suggest` | Suggests first facts from the decision records in the repository, as a batch for `baak record`. Writes nothing |
 | `seed` | Creates the anchor nodes of the services and of the documentation (idempotent) |
 | `hook` | Session event of an agent host (JSON on stdin; called by the hooks and the opencode plugin). Never fails: on any problem it prints the neutral output |
 | `about` | Knowledge citing a file; with --hook, reads a Claude Code tool event on stdin and injects context |
@@ -65,6 +66,7 @@ Generated from `baak 0.13.0` by `scripts/gen_reference.py`. Do not edit by hand.
 | `uninstall` | Removes what `baak install` added, keeping user and third-party entries |
 | `doctor` | Checks the installation in every host and whether the core answers |
 | `wizard` | Configure the database and agent profiles without opening an existing store |
+| `accounts` | People who may sign in to the viewer: readers, writers and admins |
 
 ### Inside `baak project`
 
@@ -215,13 +217,14 @@ Generated from `baak 0.13.0` by `scripts/gen_reference.py`. Do not edit by hand.
 | `review status` | Shows the settings and the last round of each project |
 | `review pause` | Stops new investigations until `resume` |
 | `review resume` | Allows investigations again |
-| `review schedule` | Installs the timer that runs `baak review run` (systemd, user units) |
+| `review schedule` | Installs the timer that runs `baak review run` (systemd, launchd or the Windows Task Scheduler) |
 
 ### Inside `baak engineering-review`
 
 | Command | What it does |
 | --- | --- |
 | `engineering-review create` | Create a review and capture its first Git snapshot |
+| `engineering-review impact` | Show the facts, requirements and Changes a diff touches, without saving a review |
 | `engineering-review list` | List saved reviews, optionally filtered by Change, Spec or graph node |
 | `engineering-review get` | Read a saved review and its findings |
 | `engineering-review context` | Read captured changes and their project context |
@@ -230,6 +233,16 @@ Generated from `baak 0.13.0` by `scripts/gen_reference.py`. Do not edit by hand.
 | `engineering-review finish` | Close the review with an optional summary |
 | `engineering-review rerun` | Capture a new run of the same review |
 | `engineering-review propose` | Draft a corrective Change from selected confirmed findings |
+
+### Inside `baak accounts`
+
+| Command | What it does |
+| --- | --- |
+| `accounts list` | Lists the accounts and their roles |
+| `accounts add` | Adds a person and prints a generated password, shown only once |
+| `accounts role` | Changes what a person may do. It takes effect at once |
+| `accounts password` | Sets another password and ends the open sessions of the account |
+| `accounts remove` | Removes a person, who loses access at once |
 
 ## MCP tools
 
@@ -240,7 +253,7 @@ Generated from `baak 0.13.0` by `scripts/gen_reference.py`. Do not edit by hand.
 | Tool | What it does |
 | --- | --- |
 | `baak_projects` | Projects and session default. linkedOnly returns names/revisions for default and allowed context peers. |
-| `baak_context` | Active facts and edges, quarantine alerts, gaps. |
+| `baak_context` | Active facts and edges, quarantine alerts, gaps. failedAttempts lists what already failed around the request: read it before repeating. |
 | `baak_review_queue` | Preview the project review queue with causes, sources, dependencies and revisions. |
 | `baak_review_acquire` | Acquire an investigation for the id and revision returned by baak_context or baak_review_queue. |
 | `baak_search` | Rank nodes and canvases (and, when natures lists them, Work items, Changes, requirements and evidence; an exact id comes first). |

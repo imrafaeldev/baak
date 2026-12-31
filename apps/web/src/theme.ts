@@ -103,6 +103,7 @@ const TYPE_TOKEN: Record<string, string> = {
   decision: "decisao",
   research: "pesquisa",
   runbook: "runbook",
+  "failed-attempt": "tentativa",
 };
 
 export const TYPE_SHAPE: Record<string, string> = {
@@ -118,6 +119,7 @@ export const TYPE_SHAPE: Record<string, string> = {
   decision: "round-tag",
   research: "concave-hexagon",
   runbook: "bottom-round-rectangle",
+  "failed-attempt": "inverted-triangle",
 };
 
 /** Cor do tipo para CSS (`var(--tipo-…)`). */

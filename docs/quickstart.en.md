@@ -12,6 +12,7 @@ the code behind it changes.
 - [5. Recover it in a new session](#5-recover-it-in-a-new-session)
 - [6. Change the code](#6-change-the-code)
 - [The same path in the terminal](#the-same-path-in-the-terminal)
+- [If you already write decisions down](#if-you-already-write-decisions-down)
 - [Next steps](#next-steps)
 
 ## 1. Install and open
@@ -107,6 +108,16 @@ The rule comes back as `suspect`, with the cause: `source changed: workspace:src
 
 `workspace` is the root of the project. When the project folder holds several repositories, use the name of the repository
 instead.
+
+## If you already write decisions down
+
+`baak suggest` reads the decision records of the project (Markdown in folders named `adr`, `adrs`, `decisions` or `decision-records`) and prints
+a batch with one fact for each. It writes nothing. Read the batch, remove what no longer holds, then record it:
+
+```sh
+baak suggest > batch.json
+baak record --from-json batch.json --by me
+```
 
 ## Next steps
 

@@ -1241,6 +1241,7 @@ export const T = {
     seeSources: "Ver fontes",
     lastReviewText: (when: string, by?: string) => (by ? `${when}, por ${by}` : when),
     nextReviewText: (when: string, ago: string, overdue: boolean) => (overdue ? `${when} (venceu ${ago})` : `${when} (${ago})`),
+    renewedText: (when: string) => `Prazo adiado em ${when}: os arquivos citados não mudaram. Isso não conta como revisão.`,
     reasons: "Motivos da suspeita",
     sourceChanged: "Fonte mudou:",
     neighborChanged: "Vizinho mudou:",
@@ -3572,6 +3573,7 @@ export const NODE_TYPE_LABEL: Record<string, string> = {
   decision: "decisão",
   research: "pesquisa",
   runbook: "runbook",
+  "failed-attempt": "tentativa que falhou",
 };
 
 export const RELATION_LABEL: Record<string, string> = {
@@ -3697,7 +3699,7 @@ export const DIRECTION_LABEL: Record<string, string> = {
 
 if (LOCALE === "en-US") {
   Object.assign(STATUS_LABEL, { active: "active", expired: "expired", suspect: "suspect", obsolete: "obsolete" });
-  Object.assign(NODE_TYPE_LABEL, { service: "service", module: "module", file: "file", concept: "concept", "business-rule": "business rule", flow: "flow", endpoint: "endpoint", event: "event", table: "table", decision: "decision", research: "research", runbook: "runbook" });
+  Object.assign(NODE_TYPE_LABEL, { service: "service", module: "module", file: "file", concept: "concept", "business-rule": "business rule", flow: "flow", endpoint: "endpoint", event: "event", table: "table", decision: "decision", research: "research", runbook: "runbook", "failed-attempt": "failed attempt" });
   Object.assign(RELATION_LABEL, { "depends-on": "depends on", calls: "calls", publishes: "publishes", consumes: "consumes", "persists-to": "persists to", implements: "implements", "applies-rule": "applies rule", "documented-in": "documented in", "part-of": "part of", exposes: "exposes", "decided-by": "decided by", replaces: "replaces", "related-to": "related to" });
   Object.assign(RELATION_INVERSE_LABEL, { "dependency-of": "is a dependency of", "called-by": "is called by", "published-by": "is published by", "consumed-by": "is consumed by", "persisted-by": "stores data of", "implemented-by": "is implemented by", "rule-applied-by": "is applied by", documents: "documents", "has-part": "has part", "exposed-by": "is exposed by", decides: "decides", "replaced-by": "is replaced by", "related-to": "related to" });
   Object.assign(SOURCE_KIND_LABEL, { code: "code", doc: "document", research: "research", conversation: "conversation" });

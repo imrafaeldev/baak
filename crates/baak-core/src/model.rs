@@ -143,6 +143,13 @@ pub struct Cycle {
     pub validated_at: Timestamp,
     #[serde(with = "serde_ts")]
     pub next_review_at: Timestamp,
+    /// Last time the review date moved because every local source was intact (not a review).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "serde_ts::option"
+    )]
+    pub renewed_at: Option<Timestamp>,
     pub level: u32,
     pub stable_streak: u32,
     pub reviews: u32,

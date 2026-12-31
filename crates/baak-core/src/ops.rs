@@ -151,11 +151,11 @@ pub fn validate_node_fields(node: &Node, schema: &Schema) -> Result<()> {
         ))
         .at("id"));
     }
-    if !schema.node_types.contains(&node.kind) {
+    if !schema.has_node_type(&node.kind) {
         return Err(
             BaakError::invalid(format!("unknown node type: {:?}", node.kind))
                 .at("type")
-                .hint(format!("valid: {}", schema.node_types.join(", "))),
+                .hint(format!("valid: {}", schema.node_type_list())),
         );
     }
     if !node.id.starts_with(&format!("{}:", node.kind)) {

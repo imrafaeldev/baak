@@ -19,6 +19,8 @@ pub enum Cmd {
 pub enum Action {
     /// Create a review and capture its first Git snapshot.
     Create(Create),
+    /// Show the facts, requirements and Changes a diff touches, without saving a review.
+    Impact(Impact),
     /// List saved reviews, optionally filtered by Change, Spec or graph node.
     List(List),
     /// Read a saved review and its findings.
@@ -98,6 +100,38 @@ pub struct Create {
     /// Use the deep review profile.
     #[arg(long)]
     deep: bool,
+}
+
+#[derive(Args)]
+pub struct Impact {
+    /// Compare staged changes.
+    #[arg(long, conflicts_with_all = ["branch", "range"])]
+    staged: bool,
+    /// Compare the current branch with its merge base against this local ref.
+    #[arg(long, conflicts_with = "range")]
+    branch: Option<String>,
+    /// Compare two local commits or refs.
+    #[arg(long, num_args = 2, value_names = ["BASE", "HEAD"])]
+    range: Option<Vec<String>>,
+    /// Include this repository (repeatable).
+    #[arg(long)]
+    repo: Vec<String>,
+    /// Print only the Markdown, ready for a pull request.
+    #[arg(long)]
+    markdown: bool,
+    /// Follow more relations and list more items.
+    #[arg(long)]
+    deep: bool,
+}
+
+fn target(staged: bool, branch: Option<String>, range: Option<Vec<String>>) -> Value {
+    if let Some(range) = range {
+        json!({"kind": "range", "base": range[0], "head": range[1]})
+    } else if let Some(base) = branch {
+        json!({"kind": "branch", "base": base})
+    } else {
+        json!({"kind": if staged { "staged" } else { "working_tree" }})
+    }
 }
 
 #[derive(Args)]
@@ -211,14 +245,7 @@ impl Create {
             || self.range.is_some()
             || !input.contains_key("target")
         {
-            let target = if let Some(range) = self.range {
-                json!({"kind": "range", "base": range[0], "head": range[1]})
-            } else if let Some(base) = self.branch {
-                json!({"kind": "branch", "base": base})
-            } else {
-                json!({"kind": if self.staged { "staged" } else { "working_tree" }})
-            };
-            input.insert("target".into(), target);
+            input.insert("target".into(), target(self.staged, self.branch, self.range));
         }
         if !self.repo.is_empty()
             && let Some(Value::Object(target)) = input.get_mut("target")
@@ -252,6 +279,19 @@ impl Create {
 
 pub async fn run(ctx: &Ctx, Cmd::EngineeringReview { action }: Cmd) -> Result<()> {
     let (action, input) = match action {
+        Action::Impact(args) => {
+            let mut target = target(args.staged, args.branch, args.range);
+            target["repos"] = json!(args.repo);
+            let mut input = Map::from_iter([("target".to_string(), target)]);
+            put(&mut input, "profile", args.deep.then_some("deep"));
+            let project = ctx.project().await?;
+            let report = ctx.baak.engineering_review(&project, "impact", &Value::Object(input)).await?;
+            if args.markdown {
+                print!("{}", report["markdown"].as_str().unwrap_or_default());
+                return Ok(());
+            }
+            return print(report);
+        }
         Action::Create(args) => ("create", args.read()?),
         Action::List(args) => {
             let mut input = args.input.read()?;

@@ -2,6 +2,7 @@
 // (`expected`): se outra revisão ou edição chegou antes, o servidor recusa e a tela mostra o que mudou. Nenhuma decisão
 // vem marcada. O comando `baak revalidate` continua disponível para quem prefere o terminal ou quando o servidor não
 // alcança as fontes locais. A gravação não entra na fila offline: ela depende da versão atual do item.
+import { canWrite, readOnlyText } from "../role";
 import { useEffect, useId, useRef, useState } from "react";
 import { api, ApiError, type Edge, type Node } from "../api";
 import { invalidate } from "../data";
@@ -359,9 +360,9 @@ export function ReviewHandoff({
         {incomplete ? R.boundNeedsNote : R.pick}
       </p>
       <div className="revisao-acoes">
-        <button type="button" className="primario" onClick={record} disabled={busy || blocked} aria-describedby={blocked ? `${ids}-falta` : undefined}>
+        {canWrite() ? <button type="button" className="primario" onClick={record} disabled={busy || blocked} aria-describedby={blocked ? `${ids}-falta` : undefined}>
           {R.record}
-        </button>
+        </button> : <p className="muted">{readOnlyText()}</p>}
       </div>
       <details className="revisao-terminal" open={terminal} onToggle={(e) => showTerminal(e.currentTarget.open)}>
         <summary>{R.terminal}</summary>

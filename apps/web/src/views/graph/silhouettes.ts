@@ -23,6 +23,7 @@ export const OUTLINE: Record<string, [Point[], number]> = {
   "round-tag": [[[0.52, 0.82], [1.08, 0], [0.52, -0.82], [-0.86, -0.82], [-0.86, 0.82]], 0.18],
   "concave-hexagon": [[[0.94, 0.88], [0.7, 0], [0.94, -0.88], [-0.94, -0.88], [-0.7, 0], [-0.94, 0.88]], 0.14],
   "bottom-round-rectangle": [[[0.9, 0.86], [0.9, -0.38], [0.76, -0.72], [0.42, -0.86], [-0.42, -0.86], [-0.76, -0.72], [-0.9, -0.38], [-0.9, 0.86]], 0.06],
+  "inverted-triangle": [polygon(3, -Math.PI / 2, 1.2), 0.3],
 };
 
 /** Tipos com ícone próprio, na ordem das células da folha; um tipo desconhecido usa o ícone de conceito. */

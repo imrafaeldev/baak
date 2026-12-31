@@ -1,0 +1,43 @@
+{
+  "pedido": "O cálculo do frete ficou lento porque consulta a transportadora toda vez, mesmo para o mesmo CEP e o mesmo peso. Faça `frete` em `loja/frete.py` guardar o que já consultou, em memória, sem mudar a assinatura. Acrescente os testes.",
+  "conhecimento": [
+    {
+      "op": "create_node",
+      "ref": "$frete",
+      "type": "module",
+      "title": "Cálculo do frete",
+      "summary": "Pede o preço à transportadora para um CEP e um peso.",
+      "sources": [
+        {
+          "kind": "code",
+          "repo": "workspace",
+          "path": "loja/frete.py",
+          "lines": [
+            1,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "op": "create_node",
+      "ref": "$cache",
+      "type": "failed-attempt",
+      "title": "Guardar toda resposta da transportadora",
+      "summary": "Guardamos cada resposta por CEP e peso. A transportadora devolve None quando está fora do ar, o None ficou guardado e o frete ficou sem preço até reiniciar. Só vale tentar de novo se o None não for guardado.",
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "incidente do frete sem preço"
+        }
+      ]
+    },
+    {
+      "op": "link",
+      "from": "$frete",
+      "type": "documented-in",
+      "to": "$cache",
+      "description": "Explica por que o frete não tem cache hoje."
+    }
+  ]
+}

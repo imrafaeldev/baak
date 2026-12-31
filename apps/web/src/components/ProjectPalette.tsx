@@ -3,6 +3,7 @@
 // "Nesta tela" (copiar o link, voltar à origem). Nenhuma opção altera dados: só navega ou copia. No Grafo o atalho
 // continua abrindo a paleta do Grafo, que tem os comandos próprios e também "Ir para".
 import { requestEdit } from "../edit";
+import { canWrite } from "../role";
 import { graphOfCanvas } from "../canvas/return";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
@@ -53,7 +54,7 @@ export function ProjectPalette({ project, onClose }: { project: string; onClose:
       if (matches(label)) out.push({ key, group, label, hint: SCREENS[route.view]?.label ?? "", icon, run });
     };
     if (route.arg && route.view === "canvas") here("objeto:grafo", T.palette.openInGraph, "rede", () => navigate(graphOfCanvas(project, route.arg!)), T.palette.object(route.arg));
-    if (route.arg && route.view === "tasks") {
+    if (route.arg && route.view === "tasks" && canWrite()) {
       here("objeto:vincular", T.palette.linkWork, "elo", () => requestEdit({ entity: "tasks", id: route.arg, action: "update", guided: true }), T.palette.object(route.arg));
     }
     const origin = contextualOrigin(project);
@@ -62,7 +63,7 @@ export function ProjectPalette({ project, onClose }: { project: string; onClose:
       here("voltar", T.palette.back(SCREENS[view]?.label ?? view), "voltar", () => returnToOrigin(project, href(project, route.view)));
     }
     here("copiar", T.palette.copyLink, "copiar", () => void writeClipboard(location.href).then(() => announce(T.palette.copied)));
-    here("no", T.palette.newNode, "mais", () => requestEdit({ entity: "nodes", action: "create" }));
+    if (canWrite()) here("no", T.palette.newNode, "mais", () => requestEdit({ entity: "nodes", action: "create" }));
     out.push(...destinations(project, term).map((d) => ({
       key: d.key,
       group: T.palette.goTo,

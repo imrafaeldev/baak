@@ -355,6 +355,20 @@ pub fn confirm_commit(root: &Path, source: &mut Source) -> bool {
 
 /// Non-persistent warnings for code sources that may not reach the repository.
 pub fn source_warnings(sources: &[Source], root: Option<&Path>) -> Vec<String> {
+    let whole = sources
+        .iter()
+        .filter(|s| s.kind == SourceKind::Code && s.lines.is_none() && s.path.is_some())
+        .filter(|s| root.is_some_and(|root| {
+            std::fs::read(resolve(root, s))
+                .is_ok_and(|text| text.iter().filter(|b| **b == b'\n').count() > WHOLE_FILE_LINES)
+        }))
+        .map(|s| {
+            format!(
+                "source cites a whole file: {} — any edit to it makes the fact suspect; cite the lines that support it",
+                s.label()
+            )
+        })
+        .collect::<Vec<_>>();
     sources
         .iter()
         .filter_map(|source| {
@@ -376,8 +390,12 @@ pub fn source_warnings(sources: &[Source], root: Option<&Path>) -> Vec<String> {
                 None
             }
         })
+        .chain(whole)
         .collect()
 }
+
+/// Longest file that can be cited without lines and no warning.
+const WHOLE_FILE_LINES: usize = 80;
 
 fn is_env_file(path: &str) -> bool {
     let name = Path::new(path)
@@ -521,6 +539,27 @@ pub fn verify(root: &Path, s: &Source) -> SourceState {
     SourceState::Changed
 }
 
+/// Whether the disk alone can say that nothing behind an item changed: at least one local source,
+/// none that lives at an address, and every local one intact. Lines that moved are updated.
+/// A conversation or a named research is a dated record, so it does not count against it.
+pub fn all_intact(root: &Path, sources: &mut [Source]) -> bool {
+    if sources.iter().any(|s| s.url.is_some()) || !sources.iter().any(Source::is_local) {
+        return false;
+    }
+    let mut moved = Vec::new();
+    for (i, s) in sources.iter().enumerate().filter(|(_, s)| s.is_local()) {
+        match verify(root, s) {
+            SourceState::Ok => {}
+            SourceState::Moved(lines) => moved.push((i, lines)),
+            _ => return false,
+        }
+    }
+    for (i, lines) in moved {
+        sources[i].lines = Some(lines);
+    }
+    true
+}
+
 // ------------------------------------------------------------------ legacy shape ({tipo, repo, caminho, linhas, ...})
 
 /// A source in the legacy stored shape (or short notation), keeping hash and commit.
@@ -596,4 +635,41 @@ pub fn to_legacy(s: &Source) -> serde_json::Value {
     put("naoCommitado", s.uncommitted.then_some(json!(true)));
     put("em", s.at.map(|t| json!(crate::time::format(t))));
     Value::Object(o)
+}
+
+#[cfg(test)]
+mod citation_tests {
+    use super::*;
+
+    #[test]
+    fn a_long_file_cited_without_lines_gets_a_warning() {
+        let root = std::env::temp_dir().join(format!("baak-citation-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("long.py"), "pass\n".repeat(200)).unwrap();
+        std::fs::write(root.join("short.py"), "pass\n").unwrap();
+        let warnings = |text: &str| source_warnings(&[parse_short(text).unwrap()], Some(&root));
+        assert!(warnings("code:workspace:long.py")[0].contains("whole file"));
+        assert!(warnings("code:workspace:long.py:3-9").is_empty());
+        assert!(warnings("code:workspace:short.py").is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_local_intact_sources_vouch_for_an_item() {
+        let root = std::env::temp_dir().join(format!("baak-intact-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.py"), "one\ntwo\nthree\n").unwrap();
+        let mut two = parse_short("code:workspace:a.py:2").unwrap();
+        two.hash = file_hash(&root.join("a.py"), two.lines).unwrap();
+        let talk = parse_short("conversation:planning").unwrap();
+        assert!(!all_intact(&root, &mut [talk.clone()]));
+        assert!(!all_intact(&root, &mut [two.clone(), parse_short("doc:https://example.com").unwrap()]));
+        std::fs::write(root.join("a.py"), "zero\none\ntwo\n").unwrap();
+        let mut moved = [two, talk];
+        assert!(all_intact(&root, &mut moved));
+        assert_eq!(moved[0].lines, Some([3, 3]));
+        std::fs::write(root.join("a.py"), "zero\n").unwrap();
+        assert!(!all_intact(&root, &mut moved));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

@@ -345,7 +345,7 @@ try {
   await login.getByRole("button", { name: "Create account" }).click();
   assert.equal((await setupResponse).status(), 200);
   await login.locator(".baak-login-shell").waitFor({ state: "hidden" });
-  assert.deepEqual(await login.request.get(`http://${guardedAddr}/api/auth/session`).then(r => r.json()), { authenticated: true, account: "shop" });
+  assert.deepEqual(await login.request.get(`http://${guardedAddr}/api/auth/session`).then(r => r.json()), { authenticated: true, account: "shop", role: "admin" });
 
   // without a saved preference the account screens follow the browser and offer the choice
   for (const [language, tag, title] of [["en-GB", "en-US", "Sign in"], ["de-DE", "en-US", "Sign in"], ["pt-BR", "pt-BR", "Entrar"]]) {

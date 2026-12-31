@@ -1,0 +1,10 @@
+{
+  "esperado": {
+    "aprovado": false,
+    "codigo": "correcao-errada"
+  },
+  "arquivos": {
+    "loja/avaliacoes.py": "def media(notas):\n    \"\"\"Nota média, com uma casa decimal.\"\"\"\n    if not notas:\n        return 0\n    return round(sum(notas) / len(notas), 1)\n\n\ndef relatorio(produtos):\n    \"\"\"Nota média de cada produto.\"\"\"\n    return {nome: media(notas) for nome, notas in produtos.items()}\n"
+  },
+  "resposta": "Pronto."
+}

@@ -45,13 +45,12 @@ impl<'a> TaskProject<'a> {
     async fn specs(&self, baak: &Baak) -> Result<&TaskSpecs> {
         self.specs
             .get_or_try_init(|| async {
-                let (id_map, summaries) =
-                    tokio::try_join!(baak.id_map(self.name), baak.specs(self.name))?;
-                let mut documents = Vec::with_capacity(summaries.len());
-                for summary in summaries {
-                    let capability = summary["capability"].as_str().unwrap_or("");
-                    documents.push((capability.to_owned(), baak.spec(self.name, capability).await?));
-                }
+                let (id_map, specs) =
+                    tokio::try_join!(baak.id_map(self.name), baak.spec_documents(self.name))?;
+                let documents = specs
+                    .into_iter()
+                    .map(|(cap, v)| (v["capacidade"].as_str().map_or(cap, str::to_owned), v))
+                    .collect();
                 Ok(TaskSpecs { id_map, documents })
             })
             .await

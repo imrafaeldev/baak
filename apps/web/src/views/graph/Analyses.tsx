@@ -6,6 +6,7 @@ import { askAI } from "../../components/CanvasAI";
 import { Icon } from "../../components/Icon";
 import { announce } from "../../components/ui";
 import { requestEdit } from "../../edit";
+import { WriteOnly } from "../../role";
 import { fmt, relationLabel, statusLabel, typeLabel } from "../../i18n";
 import { browserLocale } from "../../i18n/locale";
 import { bridges } from "./bridges";
@@ -328,6 +329,16 @@ function TrailPanel() {
   const unread = useMemo(() => (usage.data ? idx.graph.nodes.filter((n) => idx.status.get(n.id) !== "obsolete" && !usageOf(idx, n.id).read).length : 0), [idx, usage.data]);
   // sem leitura nenhuma no período, "ninguém leu" diria mais da telemetria que dos itens
   const anyRead = Object.values(usage.data?.items ?? {}).some((i) => i.read);
+  const mostUsed = useMemo(
+    () =>
+      Object.entries(usage.data?.items ?? {})
+        .map(([id, i]) => ({ id, uses: (i.read ?? 0) + (i.used ?? 0) }))
+        .filter((i) => i.uses && idx.nodes.has(i.id))
+        .sort((a, b) => b.uses - a.uses || a.id.localeCompare(b.id))
+        .slice(0, 10)
+        .map((i) => i.id),
+    [idx, usage.data],
+  );
   const open = usage.data?.sessions.find((s) => s.session === state.session);
   const by = (s: { by?: string | null }) => s.by || t("sessão", "session");
   return (
@@ -393,6 +404,12 @@ function TrailPanel() {
               ) : (
                 <p>{t("Nenhuma sessão registrada no período.", "No session recorded in the period.")}</p>
               )}
+              {mostUsed.length > 0 && (
+                <>
+                  <h3>{t("Mais lidos e citados", "Most read and cited")}</h3>
+                  <NodeList ids={mostUsed} />
+                </>
+              )}
               {usage.data.gaps.length > 0 && (
                 <>
                   <h3>{t("Procuraram e não acharam", "Searched and not found")}</h3>
@@ -401,9 +418,11 @@ function TrailPanel() {
                       <li key={g.term}>
                         <span>{g.term}</span>
                         <small>{t(`${fmt(g.searches)} ${g.searches === 1 ? "busca" : "buscas"}`, `${fmt(g.searches)} ${g.searches === 1 ? "search" : "searches"}`)}</small>
-                        <button type="button" onClick={() => requestEdit({ entity: "nodes", action: "create", fields: { title: g.term } })}>
-                          {t("Criar nó", "Create node")}
-                        </button>
+                        <WriteOnly>
+                          <button type="button" onClick={() => requestEdit({ entity: "nodes", action: "create", fields: { title: g.term } })}>
+                            {t("Criar nó", "Create node")}
+                          </button>
+                        </WriteOnly>
                       </li>
                     ))}
                   </ul>
@@ -448,9 +467,11 @@ function BridgesPanel() {
                 <button type="button" aria-pressed={on} onClick={() => analysis.setBridge(on ? null : b)}>
                   {t("Ver no mapa", "Show on map")}
                 </button>
-                <button type="button" onClick={() => requestEdit({ entity: "edges", action: "create", fields: { from: b.pair.from, to: b.pair.to } })}>
-                  {t("Relacionar…", "Link…")}
-                </button>
+                <WriteOnly>
+                  <button type="button" onClick={() => requestEdit({ entity: "edges", action: "create", fields: { from: b.pair.from, to: b.pair.to } })}>
+                    {t("Relacionar…", "Link…")}
+                  </button>
+                </WriteOnly>
                 <button
                   type="button"
                   aria-haspopup="dialog"

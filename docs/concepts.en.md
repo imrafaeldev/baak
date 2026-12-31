@@ -26,6 +26,10 @@ flowchart LR
 **Knowledge graph.** Facts about the system and the relations between them. A fact is a *node*: a service, a table, a business
 rule, a decision. A relation is an *edge* with a reason: Checkout *calls* Payments because it charges the order.
 
+**Failed attempt.** A type of fact for what was tried and did not work: what was done, why it failed and when it is worth trying
+again. When an agent is about to touch the same subject or file, Baak shows the attempt before the other facts, so nobody
+repeats the mistake. If it works one day, the fact becomes obsolete and the warning goes away.
+
 **Spec.** What a part of the product must do today, as requirements with scenarios.
 
 **Change.** A proposal to alter that behavior. It holds the requirement before and after, the tasks, the decisions and the
@@ -42,6 +46,9 @@ the facts it explains, so it also shows when they need a review.
 3. **Someone reviews it.** A person or an agent compares the fact with the source and records the outcome: still valid, changed
    or no longer true.
 4. **It expires if nobody looks.** Every fact has a review date. Confirmed facts get longer dates.
+5. **Intact files postpone the date.** When a fact is due and every file it cites is unchanged, Baak moves the date by itself, for
+   up to 90 days after the last review. This does not count as a review and does not raise the confidence. A fact that cites a
+   web page, or only a conversation, still waits for someone. `sourceRenewalDays` in the schema changes the limit; 0 turns it off.
 
 A matching source shows that the code is the same as when the fact was written. It does not show that the fact was right in the
 first place. That is why every fact also keeps who wrote it and its history.

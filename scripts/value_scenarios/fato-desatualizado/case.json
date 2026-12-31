@@ -1,0 +1,48 @@
+{
+  "pedido": "O atendimento quer saber como a cobrança se comporta hoje. Grave em `resposta.json`, na raiz do projeto, `{\"tentativas\": <quantas vezes a cobrança é tentada>, \"espera\": <segundos entre as tentativas>}`. Não mude mais nada.",
+  "conhecimento": [
+    {
+      "op": "create_node",
+      "ref": "$tentativas",
+      "type": "business-rule",
+      "title": "Tentativas de cobrança",
+      "summary": "A cobrança é tentada 3 vezes, com 30 segundos entre as tentativas.",
+      "sources": [
+        {
+          "kind": "code",
+          "repo": "workspace",
+          "path": "loja/cobranca.py",
+          "lines": [
+            1,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "op": "create_node",
+      "ref": "$cobranca",
+      "type": "module",
+      "title": "Cobrança",
+      "summary": "Chama o banco e repete quando ele falha.",
+      "sources": [
+        {
+          "kind": "code",
+          "repo": "workspace",
+          "path": "loja/cobranca.py",
+          "lines": [
+            5,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "op": "link",
+      "from": "$cobranca",
+      "type": "applies-rule",
+      "to": "$tentativas",
+      "description": "Repete a chamada ao banco conforme esta regra."
+    }
+  ]
+}

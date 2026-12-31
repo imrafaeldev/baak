@@ -57,15 +57,15 @@ pub enum Action {
     Pause,
     /// Allows investigations again.
     Resume,
-    /// Installs the timer that runs `baak review run` (systemd, user units).
+    /// Installs the timer that runs `baak review run` (systemd, launchd or the Windows Task Scheduler).
     Schedule {
         /// Removes the timer.
         #[arg(long)]
         remove: bool,
-        /// Shows the unit files without writing or activating them.
+        /// Shows what would be installed without writing or activating it.
         #[arg(long, alias = "simular")]
         dry_run: bool,
-        /// Writes the unit files without calling systemctl.
+        /// Writes the files without activating the timer (not on Windows, where there is no file).
         #[arg(long)]
         no_activate: bool,
     },
@@ -571,6 +571,10 @@ async fn investigate(
         window_days: 3,
         ..Default::default()
     };
+    if !dry_run {
+        // intact sources need no executor, so they cost nothing
+        ctx.baak.renew_intact(project, context.window_days, None).await?;
+    }
     let now = baak_core::time::now();
     let resting = blocked_lately(ctx, project).await?;
     let ids: Vec<String> = if dry_run || drain {
@@ -801,27 +805,35 @@ async fn schedule(
     dry_run: bool,
     activate: bool,
 ) -> Result<()> {
-    if !cfg!(target_os = "linux") {
-        bail!(
-            "schedule `baak review run` with this system's task scheduler; the built-in timer is for systemd"
-        );
-    }
-    let units = config_home().join("systemd/user");
-    let service = units.join(format!("{UNIT}.service"));
-    let timer = units.join(format!("{UNIT}.timer"));
-    let mut exec = format!("\"{}\"", std::env::current_exe()?.display());
+    let program = std::env::current_exe()?.display().to_string();
+    let mut args = Vec::new();
     if let Some(url) = &ctx.database_url {
-        // a unit file is readable text: never write a database password into it
+        // the definition of a timer is readable text: never write a database password into it
         if !url.starts_with("sqlite:") {
             bail!(
                 "save the database with `baak wizard` first; a remote address is not written to a unit file"
             );
         }
-        exec.push_str(&format!(" --database-url \"{url}\""));
+        args.extend(["--database-url".to_string(), url.clone()]);
     }
+    args.extend(["review".into(), "run".into()]);
+    if cfg!(target_os = "macos") {
+        return launchd(&program, &args, settings, remove, dry_run, activate).await;
+    }
+    if cfg!(windows) {
+        return task_scheduler(&program, &args, settings, remove, dry_run, activate).await;
+    }
+    let units = config_home().join("systemd/user");
+    let service = units.join(format!("{UNIT}.service"));
+    let timer = units.join(format!("{UNIT}.timer"));
+    let exec = std::iter::once(&program)
+        .chain(&args)
+        .map(|part| quoted(part))
+        .collect::<Vec<_>>()
+        .join(" ");
     let path = std::env::var("PATH").unwrap_or_default();
     let service_text = format!(
-        "[Unit]\nDescription=baak knowledge review\n\n[Service]\nType=oneshot\nEnvironment=\"PATH={path}\"\nExecStart={exec} review run\n"
+        "[Unit]\nDescription=baak knowledge review\n\n[Service]\nType=oneshot\nEnvironment=\"PATH={path}\"\nExecStart={exec}\n"
     );
     let timer_text = format!(
         "[Unit]\nDescription=baak knowledge review every {h} h\n\n[Timer]\nOnBootSec=10min\nOnUnitActiveSec={h}h\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
@@ -859,13 +871,116 @@ async fn schedule(
 }
 
 async fn systemctl(args: &[&str]) -> Result<()> {
-    let status = Command::new("systemctl")
-        .arg("--user")
-        .args(args)
-        .status()
-        .await?;
+    system("systemctl", &[&["--user"], args].concat()).await
+}
+
+async fn system(program: &str, args: &[&str]) -> Result<()> {
+    // stdout belongs to the JSON report
+    let status = Command::new(program).args(args).stdout(Stdio::null()).status().await?;
     if !status.success() {
-        bail!("systemctl --user {} failed", args.join(" "));
+        bail!("{program} {} failed", args.join(" "));
     }
     Ok(())
+}
+
+/// One word of a command line kept in a timer; only plain words go without quotes.
+fn quoted(part: &str) -> String {
+    if part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        part.to_string()
+    } else {
+        format!("\"{part}\"")
+    }
+}
+
+/// Agent of the macOS user session, which runs at the interval while the person is signed in.
+fn launch_agent(program: &str, args: &[String], path: &str, hours: u32) -> String {
+    let xml = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let arguments: String = std::iter::once(program)
+        .chain(args.iter().map(String::as_str))
+        .map(|part| format!("    <string>{}</string>\n", xml(part)))
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>Label</key>\n  <string>{UNIT}</string>\n  <key>ProgramArguments</key>\n  <array>\n{arguments}  </array>\n  <key>EnvironmentVariables</key>\n  <dict>\n    <key>PATH</key>\n    <string>{}</string>\n  </dict>\n  <key>StartInterval</key>\n  <integer>{}</integer>\n</dict>\n</plist>\n",
+        xml(path),
+        u64::from(hours) * 3600
+    )
+}
+
+async fn launchd(program: &str, args: &[String], settings: &Settings, remove: bool, dry_run: bool, activate: bool) -> Result<()> {
+    let home = std::env::var_os("HOME").context("HOME is not set")?;
+    let file = PathBuf::from(home).join("Library/LaunchAgents").join(format!("{UNIT}.plist"));
+    let text = launch_agent(program, args, &std::env::var("PATH").unwrap_or_default(), settings.every_hours);
+    let files = json!([file]);
+    if dry_run {
+        return print(json!({"dryRun": true, "remove": remove, "files": files, "agent": text}));
+    }
+    let name = file.display().to_string();
+    if file.exists() {
+        // loaded with the previous interval, or about to go
+        if activate {
+            system("launchctl", &["unload", "-w", &name]).await?;
+        }
+        if remove {
+            fs::remove_file(&file)?;
+        }
+    }
+    if remove {
+        return print(json!({"removed": files}));
+    }
+    fs::create_dir_all(file.parent().context("no parent directory")?)?;
+    fs::write(&file, text)?;
+    if activate {
+        system("launchctl", &["load", "-w", &name]).await?;
+    }
+    print(json!({"installed": files, "active": activate, "enabled": settings.enabled}))
+}
+
+/// Arguments of `schtasks` that create (or replace) the task. Its hourly schedule stops at 23.
+fn task_arguments(program: &str, args: &[String], hours: u32) -> Vec<String> {
+    let line = std::iter::once(program)
+        .chain(args.iter().map(String::as_str))
+        .map(quoted)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let (unit, every) = if hours < 24 { ("HOURLY", hours.max(1)) } else { ("DAILY", hours / 24) };
+    ["/Create", "/F", "/TN", UNIT, "/SC", unit, "/MO", &every.to_string(), "/TR", &line]
+        .map(str::to_string)
+        .to_vec()
+}
+
+async fn task_scheduler(program: &str, args: &[String], settings: &Settings, remove: bool, dry_run: bool, activate: bool) -> Result<()> {
+    let arguments = if remove {
+        ["/Delete", "/F", "/TN", UNIT].map(str::to_string).to_vec()
+    } else {
+        task_arguments(program, args, settings.every_hours)
+    };
+    if dry_run {
+        return print(json!({"dryRun": true, "remove": remove, "task": UNIT, "schtasks": arguments}));
+    }
+    if !activate {
+        bail!("the Windows Task Scheduler has no file to write: use --dry-run to see the task");
+    }
+    system("schtasks", &arguments.iter().map(String::as_str).collect::<Vec<_>>()).await?;
+    if remove {
+        return print(json!({"removed": [UNIT]}));
+    }
+    print(json!({"installed": [UNIT], "active": true, "enabled": settings.enabled}))
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+
+    #[test]
+    fn timers_of_macos_and_windows_quote_paths_and_keep_the_interval() {
+        let args = ["review".to_string(), "run".to_string()];
+        let plist = launch_agent("/Applications/A & B/baak", &args, "/usr/bin", 6);
+        assert!(plist.contains("<string>/Applications/A &amp; B/baak</string>"), "{plist}");
+        assert!(plist.contains("<integer>21600</integer>") && plist.contains("<string>run</string>"));
+
+        let task = task_arguments(r"C:\Program Files\baak.exe", &args, 6);
+        assert_eq!(task[4..8], ["/SC", "HOURLY", "/MO", "6"]);
+        assert_eq!(task[9], r#""C:\Program Files\baak.exe" review run"#);
+        assert_eq!(task_arguments("baak", &args, 48)[4..8], ["/SC", "DAILY", "/MO", "2"]);
+    }
 }

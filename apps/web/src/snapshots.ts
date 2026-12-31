@@ -14,6 +14,7 @@ import type {
 import { changeEntry } from "./api";
 import { T } from "./i18n";
 import { taskId } from "./edit";
+import { canWrite, readOnlyText } from "./role";
 import { noteResponse } from "./offline";
 import { localSearch } from "./searchOffline";
 import * as db from "./replica";
@@ -607,6 +608,7 @@ export async function read(project: string): Promise<Snapshot | undefined> {
 }
 export async function queue(project: string, op: Mutation, replace?: string) {
   const k = key(project);
+  if (!canWrite()) throw Error(readOnlyText());
   if (!owner || !(await db.get("projects", k))) throw Error(T.sync.errors.downloadFirst);
   let saved = false;
   await db.updateQueue(k, (items) => {

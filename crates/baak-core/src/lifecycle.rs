@@ -15,6 +15,7 @@ pub fn new_cycle(schema: &Schema, now: Timestamp) -> Cycle {
         created_at: now,
         validated_at: now,
         next_review_at: now + schema.interval(0),
+        renewed_at: None,
         level: 0,
         stable_streak: 0,
         reviews: 0,
@@ -98,10 +99,38 @@ pub fn revalidate(
         cycle.next_review_at = now + schema.interval(cycle.level);
         cycle.divergences.clear();
     }
+    cycle.renewed_at = None;
     // revalidated: any propagated suspicion was settled by the agent
     cycle.suspect_by.clear();
     cycle.status_before_suspect = None;
     record_history(cycle, schema, now, result.into(), actor, note);
+}
+
+/// Moves the review date of an item whose local sources are all intact, when it is due by `horizon`.
+/// The caller has checked the sources. It is not a review: level, streak, review count, history and
+/// `validated_at` stay, and the date never passes `sourceRenewalDays` after the last real review.
+pub fn renew(cycle: &mut Cycle, schema: &Schema, now: Timestamp, horizon: Timestamp) -> bool {
+    if !renewable(cycle, schema, now, horizon) {
+        return false;
+    }
+    cycle.next_review_at = renewed_date(cycle, schema, now);
+    cycle.status = Status::Active;
+    cycle.renewed_at = Some(now);
+    true
+}
+
+/// Whether [`renew`] would move the date, before spending time on the sources.
+pub fn renewable(cycle: &Cycle, schema: &Schema, now: Timestamp, horizon: Timestamp) -> bool {
+    let date = renewed_date(cycle, schema, now);
+    matches!(cycle.status, Status::Active | Status::Expired)
+        && cycle.next_review_at <= horizon
+        && date > now
+        && date > cycle.next_review_at
+}
+
+fn renewed_date(cycle: &Cycle, schema: &Schema, now: Timestamp) -> Timestamp {
+    let limit = chrono::Duration::days(schema.lifecycle.source_renewal_days.into());
+    (now + schema.interval(cycle.level)).min(cycle.validated_at + limit)
 }
 
 /// The item's own divergences (sources), without the `dependency: <id>` ones from propagation.
@@ -298,4 +327,47 @@ pub fn withdraw_suspicion(graph: &mut Graph, origin: &str) -> Vec<String> {
         withdrawn.push(id);
     }
     withdrawn
+}
+
+#[cfg(test)]
+mod renewal_tests {
+    use super::*;
+    use chrono::Duration;
+
+    fn at(days: i64) -> Timestamp {
+        crate::time::parse("2026-01-01").unwrap() + Duration::days(days)
+    }
+
+    #[test]
+    fn renewing_is_not_a_review_and_stops_at_the_limit() {
+        let schema = Schema::default();
+        let mut cycle = new_cycle(&schema, at(0));
+        assert!(!renew(&mut cycle, &schema, at(3), at(3)), "not due yet");
+        assert!(renew(&mut cycle, &schema, at(8), at(8)));
+        assert_eq!((cycle.next_review_at, cycle.renewed_at), (at(15), Some(at(8))));
+        assert_eq!((cycle.validated_at, cycle.level, cycle.reviews, cycle.stable_streak), (at(0), 0, 0, 0));
+        assert!(cycle.history.is_empty());
+
+        // the last renewal ends 90 days after the review, then somebody has to look
+        assert!(renew(&mut cycle, &schema, at(86), at(86)));
+        assert_eq!(cycle.next_review_at, at(90));
+        assert!(!renew(&mut cycle, &schema, at(91), at(91)));
+        assert_eq!(effective_status(&cycle, at(91)), Status::Expired);
+
+        revalidate(&mut cycle, ReviewResult::Unchanged, &schema, at(91), &Actor::default(), None);
+        assert_eq!(cycle.renewed_at, None);
+        assert!(renew(&mut cycle, &schema, at(99), at(99)));
+    }
+
+    #[test]
+    fn suspect_obsolete_and_turned_off_are_not_renewed() {
+        let mut schema = Schema::default();
+        for status in [Status::Suspect, Status::Obsolete] {
+            let mut cycle = new_cycle(&schema, at(0));
+            cycle.status = status;
+            assert!(!renew(&mut cycle, &schema, at(8), at(8)));
+        }
+        schema.lifecycle.source_renewal_days = 0;
+        assert!(!renew(&mut new_cycle(&schema, at(0)), &schema, at(8), at(8)));
+    }
 }

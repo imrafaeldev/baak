@@ -12,7 +12,7 @@ pub fn tools() -> Vec<Value> {
     vec![
         tool(
             "baak_add_node",
-            "Creates a node. id defaults to <type>:<slug of title>. Needs title, summary (<= schema.maxSummary) and at least one source.",
+            "Creates a node. id defaults to <type>:<slug of title>. Needs title, summary (<= schema.maxSummary) and at least one source. Record what was tried and did not work as type 'failed-attempt' (what was done, why it failed, when to try again) and link the affected node to it with documented-in.",
             write_props(json!({"id": {"type": "string"}, "type": {"type": "string"}, "title": {"type": "string"}, "summary": {"type": "string"}, "details": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}, "sources": {"type": "array", "items": source}, "domain": {"type": "string"}, "noDomain": {"type": "boolean"}, "aliases": {"type": "array", "items": {"type": "string"}}, "distinctFrom": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"}})),
             &["type", "title", "summary", "sources"],
         ),

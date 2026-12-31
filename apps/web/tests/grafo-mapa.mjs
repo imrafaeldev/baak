@@ -168,17 +168,27 @@ try {
       assert.ok(places > 700, `nós empilhados: ${places} lugares para 720`);
       await page.context().close();
     },
-    // sem WebGL 2: aviso e o caminho para a lista, sem erro
-    async semDesenho() {
+    // sem WebGL 2 o mapa continua, desenhado em Canvas 2D
+    async semPlaca() {
       const page = await open(24, "", desktop, () => {
         const real = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
           return kind === "webgl2" ? null : real.call(this, kind, ...rest);
         };
       });
+      await still(page);
+      assert.equal(await page.locator(".grafo-mapa").getAttribute("data-renderer"), "canvas");
+      assert.equal(await page.locator(".sem-mapa").count(), 0);
+      await page.context().close();
+    },
+    // sem nenhum desenho: aviso e o caminho para a lista, sem erro
+    async semDesenho() {
+      const page = await open(24, "", desktop, () => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
       const notice = page.locator(".sem-mapa");
       await notice.waitFor();
-      assert.match(await notice.innerText(), /WebGL 2/);
+      assert.match(await notice.innerText(), /não conseguiu desenhar o mapa/);
       await notice.getByRole("button", { name: "Abrir a lista" }).click();
       await page.waitForFunction(() => location.hash.includes("vista=lista"));
       await page.getByText("Item 3", { exact: true }).first().waitFor();
@@ -189,7 +199,7 @@ try {
   const only = process.argv.slice(2);
   await Promise.all(Object.entries(scenarios).filter(([name]) => !only.length || only.includes(name)).map(([, run]) => run()));
   assert.deepEqual(failures, [], "sem erros de página");
-  console.log("OK • mapa na placa de vídeo: grupos arrastados, recolhidos e abertos; mover, pinça e segurar no celular; todos os nós com lugar próprio; sem WebGL 2, aviso e lista");
+  console.log("OK • mapa na placa de vídeo: grupos arrastados, recolhidos e abertos; mover, pinça e segurar no celular; todos os nós com lugar próprio; sem WebGL 2, Canvas 2D; sem desenho, aviso e lista");
 } finally {
   await browser?.close();
   server?.kill();

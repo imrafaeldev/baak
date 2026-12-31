@@ -22,6 +22,9 @@ pub struct ContextOptions {
     pub if_none_match: Option<String>,
 }
 
+/// Best matches of the query whose neighbourhood is searched for failed attempts.
+const TOUCHED_HITS: usize = 3;
+
 fn member(n: &Node, group: Option<&str>) -> bool {
     let Some(group) = group else { return true };
     // Domain IDs and tags are kebab-case. A path intersects facets without
@@ -529,8 +532,39 @@ impl Baak {
             self.rank_by_feedback(project, &mut hits, &index, now).await;
         }
         let task_and_group = ids.split_off(citations.iter().map(Vec::len).sum());
+        // What the request is about: the cited files, the best matches and the task itself.
+        let touched: HashSet<String> = ids
+            .iter()
+            .cloned()
+            .chain(hits.iter().take(TOUCHED_HITS).map(|h| h.id.clone()))
+            .chain(task_and_group.iter().filter(|_| task_tag.is_some()).cloned())
+            .collect();
         ids.extend(hits.into_iter().map(|h| h.id));
         ids.extend(task_and_group);
+        // An attempt found by any means belongs to the warning, not among the facts to rely on.
+        let near: HashSet<&str> = ids
+            .iter()
+            .map(String::as_str)
+            .filter(|id| {
+                touched.contains(*id)
+                    || index
+                        .get(id)
+                        .is_some_and(|n| n.kind == baak_core::schema::FAILED_ATTEMPT)
+            })
+            .collect();
+        let mut attempted = HashSet::new();
+        let attempts = crate::attempts::touching(&g, &near, now);
+        if !attempts.is_empty() && budget.left > 200 {
+            budget.left -= r#""failedAttempts":[],"#.len();
+            out["failedAttempts"] = json!([]);
+            let reserve = budget.left / 2;
+            for n in attempts.into_iter().take(crate::attempts::MAX_SHOWN) {
+                let shown = crate::attempts::summary(n, now);
+                if budget.push(&mut out["failedAttempts"], shown, reserve) {
+                    attempted.insert(n.id.as_str());
+                }
+            }
+        }
         let mut seen = HashSet::new();
         let mut active = Vec::new();
         let mut warnings = Vec::new();
@@ -542,6 +576,7 @@ impl Baak {
                 continue;
             };
             match effective_status(&n.cycle, now) {
+                Status::Active if attempted.contains(id.as_str()) => (),
                 Status::Active => active.push(n),
                 Status::Obsolete => (),
                 _ => warnings.push(alert(id, &n.cycle, &n.sources, None, now, revision)),
@@ -595,7 +630,8 @@ impl Baak {
                 hidden += 1
             }
         }
-        let mut included = HashSet::new();
+        let mut included = attempted;
+        let first_node = included.len();
         let mut omitted = Vec::new();
         let reserve = if g.edges.is_empty() {
             0
@@ -625,7 +661,7 @@ impl Baak {
             if budget.push(
                 &mut out["nodes"],
                 compact,
-                if included.is_empty() { 0 } else { reserve },
+                if included.len() == first_node { 0 } else { reserve },
             ) {
                 included.insert(n.id.as_str());
             } else {

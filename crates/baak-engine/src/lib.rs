@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 mod about;
+mod attempts;
 mod briefing;
 mod code_refs;
 mod text_refs;
@@ -45,6 +46,7 @@ pub mod references;
 pub mod response;
 pub mod search;
 pub mod seed;
+mod suggest;
 pub mod semantic;
 mod source_preview;
 pub mod task_report;

@@ -82,6 +82,8 @@ try {
   browser = await chromium.launch({ args: ["--accept-lang=pt-BR"] });
   const context = await browser.newContext({ viewport: { width: 1024, height: 700 } });
   const page = await context.newPage();
+  // os tutoriais têm o próprio teste (viewer-tours.mjs); aqui o cartão cobriria a barra do Trabalho
+  await context.route("**/api/viewer/tours", (route) => route.fulfill({ status: 503 }));
   page.setDefaultTimeout(8000);
   const crumbs = page.getByRole("navigation", { name: "Localização" });
   const hash = () => page.evaluate(() => decodeURIComponent(location.hash));

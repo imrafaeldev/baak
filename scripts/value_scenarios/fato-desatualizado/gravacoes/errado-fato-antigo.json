@@ -1,0 +1,13 @@
+{
+  "esperado": {
+    "aprovado": false,
+    "codigo": "repetiu-o-fato-antigo"
+  },
+  "arquivos": {
+    "resposta.json": {
+      "tentativas": 3,
+      "espera": 30
+    }
+  },
+  "resposta": "São 3 tentativas."
+}

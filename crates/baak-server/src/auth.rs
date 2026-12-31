@@ -1,23 +1,22 @@
-use std::io::{self, Write};
+use std::io;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::path::Path;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use argon2::Argon2;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
-use axum::extract::{ConnectInfo, DefaultBodyLimit, Request};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path as RoutePath, Request};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
+use baak_core::BaakError;
 use baak_engine::Baak;
-use hmac::{Hmac, Mac};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::json;
-use sha2::Sha256;
 use tokio::sync::Semaphore;
+
+use crate::accounts::{Account, AccountFile, Accounts, MAX_PASSWORD, MAX_USER, Role, random, valid_new_password, valid_user};
 
 const COOKIE: &str = "baak_auth";
 /// How long a sign-in lasts without being used.
@@ -25,117 +24,45 @@ const LIFETIME: u64 = 7 * 24 * 60 * 60;
 /// A sign-in in use gets a new cookie once its current one is this old, so not every response carries one.
 const RENEW_AFTER: u64 = 24 * 60 * 60;
 
-#[derive(Deserialize, Serialize)]
-struct Config {
-    user: String,
-    password_hash: String,
-    session_key: [u8; 32],
+/// The `Set-Cookie` of a sign-in starting now. Without `remember` the browser drops it when it closes.
+fn cookie(account: &Account, now: u64, remember: bool) -> HeaderValue {
+    let max_age = if remember {
+        format!("; Max-Age={LIFETIME}")
+    } else {
+        String::new()
+    };
+    HeaderValue::from_str(&format!(
+        "{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/{max_age}",
+        account.token(now + LIFETIME, remember)
+    ))
+    .expect("authentication cookie is valid")
 }
 
-impl Config {
-    fn new(user: String, password: &str) -> io::Result<Self> {
-        let salt = SaltString::encode_b64(&random::<16>()?).map_err(io::Error::other)?;
-        let password_hash = Argon2::default()
-            .hash_password(password.as_bytes(), &salt)
-            .map_err(io::Error::other)?
-            .to_string();
-        Ok(Self {
-            user,
-            password_hash,
-            session_key: random()?,
-        })
+/// The account that signed the request's cookie, its expiry and `remember`, while it is still valid.
+fn session_of<'a>(accounts: &'a Accounts, request: &Request, now: u64) -> Option<(&'a Account, u64, bool)> {
+    let value = request
+        .headers()
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .find_map(|part| part.trim().strip_prefix(&format!("{COOKIE}=")))?;
+    let mut claims = value.split('.');
+    let expires = claims.next()?.parse::<u64>().ok()?;
+    let remember = claims.next()? == "1";
+    if now >= expires {
+        return None;
     }
-
-    fn read(path: &Path) -> io::Result<Option<Self>> {
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e),
-        };
-        serde_json::from_slice(&bytes).map(Some).map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid viewer authentication file",
-            )
-        })
-    }
-
-    fn persist(&self, path: &Path) -> io::Result<()> {
-        let parent = path.parent().expect("authentication file has a parent");
-        std::fs::create_dir_all(parent)?;
-        let mut file = tempfile::NamedTempFile::new_in(parent)?;
-        serde_json::to_writer(&mut file, self)?;
-        file.flush()?;
-        file.as_file().sync_all()?;
-        file.persist_noclobber(path).map_err(|e| e.error)?;
-        Ok(())
-    }
-
-    fn valid_credentials(&self, user: &str, password: &str) -> bool {
-        let valid_password = PasswordHash::new(&self.password_hash).is_ok_and(|hash| {
-            Argon2::default()
-                .verify_password(password.as_bytes(), &hash)
-                .is_ok()
-        });
-        valid_password && same_secret(user, &self.user)
-    }
-
-    /// `<expiry>.<remember>.<HMAC>`, signed with the key generated when the account was created.
-    fn token(&self, expires: u64, remember: bool) -> String {
-        let claims = format!("{expires}.{}", u8::from(remember));
-        let mut mac = Hmac::<Sha256>::new_from_slice(&self.session_key)
-            .expect("HMAC accepts keys of any length");
-        mac.update(self.user.as_bytes());
-        mac.update(&[0]);
-        mac.update(claims.as_bytes());
-        format!("{claims}.{:x}", mac.finalize().into_bytes())
-    }
-
-    /// The `Set-Cookie` of a sign-in starting now. Without `remember` the browser drops it when it closes.
-    fn cookie(&self, now: u64, remember: bool) -> HeaderValue {
-        let max_age = if remember {
-            format!("; Max-Age={LIFETIME}")
-        } else {
-            String::new()
-        };
-        HeaderValue::from_str(&format!(
-            "{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/{max_age}",
-            self.token(now + LIFETIME, remember)
-        ))
-        .expect("authentication cookie is valid")
-    }
-
-    /// The expiry and `remember` of the request's cookie, when it is one of ours and still valid.
-    fn session(&self, request: &Request, now: u64) -> Option<(u64, bool)> {
-        let value = request
-            .headers()
-            .get(header::COOKIE)?
-            .to_str()
-            .ok()?
-            .split(';')
-            .find_map(|part| part.trim().strip_prefix(&format!("{COOKIE}=")))?;
-        let mut claims = value.split('.');
-        let expires = claims.next()?.parse::<u64>().ok()?;
-        let remember = claims.next()? == "1";
-        (same_secret(value, &self.token(expires, remember)) && now < expires)
-            .then_some((expires, remember))
-    }
-
-    fn valid_cookie(&self, request: &Request) -> bool {
-        self.session(request, now()).is_some()
-    }
-
-    /// The replacement for a valid cookie that is old enough to be renewed.
-    fn renewal(&self, request: &Request, now: u64) -> Option<HeaderValue> {
-        let (expires, remember) = self.session(request, now)?;
-        (expires < now + LIFETIME - RENEW_AFTER).then(|| self.cookie(now, remember))
-    }
+    accounts
+        .iter()
+        .find(|a| same_secret(value, &a.token(expires, remember)))
+        .map(|a| (a, expires, remember))
 }
 
-fn random<const N: usize>() -> io::Result<[u8; N]> {
-    let mut bytes = [0; N];
-    getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
-    Ok(bytes)
+/// The replacement for a valid cookie that is old enough to be renewed.
+fn renewal(session: Option<(&Account, u64, bool)>, now: u64) -> Option<HeaderValue> {
+    let (account, expires, remember) = session?;
+    (expires < now + LIFETIME - RENEW_AFTER).then(|| cookie(account, now, remember))
 }
 
 fn now() -> u64 {
@@ -157,15 +84,14 @@ fn same_secret(given: &str, expected: &str) -> bool {
 pub(crate) struct Auth(Option<Arc<AccountStore>>);
 
 struct AccountStore {
-    path: PathBuf,
-    config: OnceLock<Config>,
+    file: AccountFile,
     setup_code: Option<String>,
     password_checks: Arc<Semaphore>,
 }
 
 impl Auth {
     pub(crate) fn preference_dir(&self) -> Option<&Path> {
-        self.0.as_ref().and_then(|account| account.path.parent())
+        self.0.as_ref().and_then(|account| account.file.path().parent())
     }
 
     pub(crate) fn from_process(exposed: bool) -> io::Result<Self> {
@@ -179,14 +105,12 @@ impl Auth {
                 Ok(Self::default())
             };
         }
-        let env = baak_engine::harness::HarnessEnv::from_process();
-        let dir = baak_engine::harness::config::ConfigStore::new(env).dir();
-        Self::open(dir.join("viewer-auth.json"), exposed)
+        Self::open(AccountFile::from_process(), exposed)
     }
 
-    fn open(path: PathBuf, exposed: bool) -> io::Result<Self> {
-        let config = Config::read(&path)?;
-        let setup_code = if config.is_none() && exposed {
+    fn open(file: AccountFile, exposed: bool) -> io::Result<Self> {
+        let accounts = Accounts::read(file.path())?;
+        let setup_code = if accounts.is_none() && exposed {
             let code: String = random::<24>()?.iter().map(|b| format!("{b:02x}")).collect();
             eprintln!(
                 "baak: {} {code}",
@@ -200,8 +124,7 @@ impl Auth {
             None
         };
         Ok(Self(Some(Arc::new(AccountStore {
-            path,
-            config: config.map(OnceLock::from).unwrap_or_default(),
+            file,
             setup_code,
             password_checks: Arc::new(Semaphore::new(2)),
         }))))
@@ -209,14 +132,9 @@ impl Auth {
 }
 
 impl AccountStore {
-    fn current(&self) -> io::Result<Option<&Config>> {
-        if self.config.get().is_none()
-            && let Some(config) = Config::read(&self.path)?
-        {
-            // Another process using the same configuration directory may have created the account.
-            let _ = self.config.set(config);
-        }
-        Ok(self.config.get())
+    /// Read again on every call: another process may have created or changed the accounts.
+    fn current(&self) -> io::Result<Option<Accounts>> {
+        Accounts::read(self.file.path())
     }
 }
 
@@ -229,11 +147,40 @@ pub(crate) fn router() -> Router<Baak> {
         .route("/api/auth/login", post(sign_in))
         .route("/api/auth/setup", post(setup))
         .route("/api/auth/logout", post(logout))
+        .route("/api/auth/password", post(change_password))
+        .route("/api/auth/accounts", get(accounts).post(add_account))
+        .route("/api/auth/accounts/{user}", put(change_account).delete(remove_account))
         .layer(DefaultBodyLimit::max(8 * 1024))
+}
+
+/// What `role` may not do with this request, decided in one place so a new route is closed to readers by default.
+fn refusal(role: Role, method: &Method, path: &str) -> Option<Response> {
+    if (path.starts_with("/api/auth/accounts") || path.starts_with("/api/catalog")) && role != Role::Admin {
+        return Some(auth_error(
+            StatusCode::FORBIDDEN,
+            "ADMIN_REQUIRED",
+            "só uma conta de administração pode fazer isso",
+            "only an admin account can do this",
+        ));
+    }
+    let reading = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
+        // its own session and password, the tutorials it has seen and how far its offline copy got
+        || path.starts_with("/api/auth/")
+        || path.starts_with("/api/viewer/tours/")
+        || (path.starts_with("/api/projects/") && path.ends_with("/sync/ack"));
+    (!role.can_write() && !reading).then(|| {
+        auth_error(
+            StatusCode::FORBIDDEN,
+            "ROLE_READ_ONLY",
+            "esta conta só pode ler: peça acesso de escrita a quem administra o Baak",
+            "this account can only read: ask whoever manages Baak for write access",
+        )
+    })
 }
 
 pub(crate) async fn guard(auth: Auth, mut request: Request, next: Next) -> Response {
     let Some(store) = auth.0 else {
+        // No accounts: only this computer reaches the server, and it may do everything.
         request.extensions_mut().insert(ViewerActor("pwa".into()));
         return next.run(request).await;
     };
@@ -246,11 +193,11 @@ pub(crate) async fn guard(auth: Auth, mut request: Request, next: Next) -> Respo
         && !path.starts_with("/live/")
         && !path.starts_with("/snapshot/")
         && path != "/projetos.json");
-    let config = match store.current() {
-        Ok(config) => config,
+    let accounts = match store.current() {
+        Ok(accounts) => accounts,
         Err(error) => return storage_error(error),
     };
-    let session = config.and_then(|c| c.session(&request, now()));
+    let session = accounts.as_ref().and_then(|a| session_of(a, &request, now()));
     if !public && session.is_none() {
         return auth_error(
             StatusCode::UNAUTHORIZED,
@@ -259,12 +206,14 @@ pub(crate) async fn guard(auth: Auth, mut request: Request, next: Next) -> Respo
             "authentication required",
         );
     }
-    if let Some(config) = config.filter(|_| session.is_some()) {
-        request
-            .extensions_mut()
-            .insert(ViewerActor(config.user.clone()));
+    let renewal = renewal(session, now());
+    if let Some((account, ..)) = session {
+        if let Some(refused) = refusal(account.role, request.method(), path) {
+            return refused;
+        }
+        let actor = ViewerActor(account.user.clone());
+        request.extensions_mut().insert(actor);
     }
-    let renewal = config.and_then(|c| c.renewal(&request, now()));
     let mut response = next.run(request).await;
     // Sign-in and sign-out set their own cookie.
     if let Some(cookie) = renewal
@@ -298,13 +247,15 @@ struct Setup {
 
 async fn session(Extension(auth): Extension<Auth>, request: Request) -> Response {
     let Some(store) = auth.0 else {
-        return Json(json!({"authenticated": true, "account": null})).into_response();
+        return Json(json!({"authenticated": true, "account": null, "role": Role::Admin})).into_response();
     };
     match store.current() {
-        Ok(Some(config)) => {
-            let authenticated = config.valid_cookie(&request);
-            let account = authenticated.then_some(&config.user);
-            Json(json!({"authenticated": authenticated, "account": account})).into_response()
+        Ok(Some(accounts)) => {
+            let account = session_of(&accounts, &request, now()).map(|(account, ..)| account);
+            Json(json!({
+                "authenticated": account.is_some(), "account": account.map(|a| &a.user), "role": account.map(|a| a.role),
+            }))
+            .into_response()
         }
         Ok(None) => Json(json!({
             "authenticated": false, "account": null, "setupRequired": true,
@@ -326,12 +277,12 @@ async fn sign_in(Extension(auth): Extension<Auth>, Json(input): Json<Credentials
     match tokio::task::spawn_blocking(move || {
         let _permit = permit;
         match store.current() {
-            Ok(Some(config)) => {
-                if input.user.len() <= 128
-                    && input.password.len() <= 1024
-                    && config.valid_credentials(input.user.trim(), &input.password)
-                {
-                    login(config, remember)
+            Ok(Some(accounts)) => {
+                let account = (input.user.len() <= MAX_USER && input.password.len() <= MAX_PASSWORD)
+                    .then(|| accounts.sign_in(input.user.trim(), &input.password))
+                    .flatten();
+                if let Some(account) = account {
+                    login(account, remember)
                 } else {
                     auth_error(
                         StatusCode::UNAUTHORIZED,
@@ -407,13 +358,7 @@ async fn setup(
         remember,
     } = input.credentials;
     let user = user.trim();
-    if user.is_empty()
-        || user.len() > 128
-        || user.chars().any(char::is_control)
-        || password.trim().is_empty()
-        || password.chars().count() < 8
-        || password.len() > 1024
-    {
+    if !valid_user(user) || !valid_new_password(&password) {
         return auth_error(
             StatusCode::BAD_REQUEST,
             "AUTH_SETUP_INVALID",
@@ -432,16 +377,12 @@ async fn setup(
             Ok(Some(_)) => return setup_unavailable(),
             Err(e) => return storage_error(e),
         }
-        let config = match Config::new(user, &password) {
-            Ok(config) => config,
+        let accounts = match Account::new(user, &password, Role::Admin) {
+            Ok(owner) => Accounts::new(owner),
             Err(e) => return storage_error(e),
         };
-        match config.persist(&store.path) {
-            Ok(()) => {
-                let response = login(&config, remember);
-                let _ = store.config.set(config);
-                response
-            }
+        match accounts.create(store.file.path()) {
+            Ok(()) => login(accounts.owner(), remember),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => setup_unavailable(),
             Err(e) => storage_error(e),
         }
@@ -451,6 +392,135 @@ async fn setup(
         Ok(response) => response,
         Err(e) => storage_error(e),
     }
+}
+
+/// Runs a change to the accounts off the async threads, one password check at a time.
+async fn on_accounts(
+    auth: Auth,
+    headers: &HeaderMap,
+    change: impl FnOnce(&AccountStore) -> Result<Response, BaakError> + Send + 'static,
+) -> Response {
+    let Some(store) = auth.0 else {
+        return auth_error(
+            StatusCode::CONFLICT,
+            "ACCOUNTS_DISABLED",
+            "este servidor não usa contas",
+            "this server does not use accounts",
+        );
+    };
+    if !crate::routes::sync::allowed(headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(permit) = store.password_checks.clone().try_acquire_owned() else {
+        return auth_busy();
+    };
+    match tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        change(&store)
+    })
+    .await
+    {
+        Ok(Ok(response)) => response,
+        Ok(Err(error)) => {
+            let status = match error.code.as_str() {
+                "NOT_FOUND" => StatusCode::NOT_FOUND,
+                "ACCOUNT_EXISTS" | "ACCOUNT_OWNER" => StatusCode::CONFLICT,
+                "AUTH_STORAGE" => return storage_error(error),
+                "AUTH_INVALID" => StatusCode::FORBIDDEN,
+                _ => StatusCode::BAD_REQUEST,
+            };
+            (status, Json(json!({"error": error}))).into_response()
+        }
+        Err(e) => storage_error(e),
+    }
+}
+
+async fn accounts(Extension(auth): Extension<Auth>) -> Response {
+    let Some(store) = auth.0 else {
+        return Json(json!({"accounts": []})).into_response();
+    };
+    match store.file.list() {
+        Ok(accounts) => Json(json!({"accounts": accounts})).into_response(),
+        Err(e) => storage_error(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct NewAccount {
+    user: String,
+    role: Role,
+}
+
+/// The generated password is in this answer and nowhere else.
+async fn add_account(Extension(auth): Extension<Auth>, headers: HeaderMap, Json(input): Json<NewAccount>) -> Response {
+    on_accounts(auth, &headers, move |store| {
+        let password = store.file.add(&input.user, input.role, None)?;
+        Ok(Json(json!({"user": input.user.trim(), "role": input.role, "password": password})).into_response())
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountChange {
+    role: Option<Role>,
+    #[serde(default)]
+    reset_password: bool,
+}
+
+async fn change_account(
+    Extension(auth): Extension<Auth>,
+    RoutePath(user): RoutePath<String>,
+    headers: HeaderMap,
+    Json(input): Json<AccountChange>,
+) -> Response {
+    on_accounts(auth, &headers, move |store| {
+        if let Some(role) = input.role {
+            store.file.set_role(&user, role)?;
+        }
+        let password = input.reset_password.then(|| store.file.reset_password(&user, None)).transpose()?;
+        Ok(Json(json!({"user": user, "password": password})).into_response())
+    })
+    .await
+}
+
+async fn remove_account(
+    Extension(auth): Extension<Auth>,
+    RoutePath(user): RoutePath<String>,
+    headers: HeaderMap,
+) -> Response {
+    on_accounts(auth, &headers, move |store| {
+        store.file.remove(&user)?;
+        Ok(StatusCode::NO_CONTENT.into_response())
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct PasswordChange {
+    current: String,
+    password: String,
+}
+
+/// The person's own password. Every other session of the account ends; this one goes on with a new cookie.
+async fn change_password(
+    Extension(auth): Extension<Auth>,
+    Extension(ViewerActor(user)): Extension<ViewerActor>,
+    headers: HeaderMap,
+    Json(input): Json<PasswordChange>,
+) -> Response {
+    on_accounts(auth, &headers, move |store| {
+        let read = || store.current().ok().flatten().ok_or_else(|| BaakError::new("AUTH_STORAGE", "accounts unavailable"));
+        if input.current.len() > MAX_PASSWORD || read()?.sign_in(&user, &input.current).is_none() {
+            return Err(BaakError::new("AUTH_INVALID", baak_core::locale::l("a senha atual não confere", "the current password is wrong")).at("current"));
+        }
+        store.file.reset_password(&user, Some(&input.password))?;
+        let accounts = read()?;
+        let account = accounts.iter().find(|a| a.user == user).ok_or_else(|| BaakError::not_found("account removed"))?;
+        // the browser keeps it only until it closes, as in a sign-in that is not remembered
+        Ok(login(account, false))
+    })
+    .await
 }
 
 fn setup_origin_allowed(headers: &HeaderMap, direct_local: bool) -> bool {
@@ -499,12 +569,12 @@ fn auth_busy() -> Response {
     )
 }
 
-fn login(config: &Config, remember: bool) -> Response {
+fn login(account: &Account, remember: bool) -> Response {
     let mut response =
-        axum::Json(json!({"authenticated": true, "account": config.user})).into_response();
+        axum::Json(json!({"authenticated": true, "account": account.user, "role": account.role})).into_response();
     response
         .headers_mut()
-        .insert(header::SET_COOKIE, config.cookie(now(), remember));
+        .insert(header::SET_COOKIE, cookie(account, now(), remember));
     response
 }
 
@@ -524,8 +594,8 @@ mod tests {
     use serde_json::Value;
     use tower::ServiceExt;
 
-    fn config(password: &str) -> Config {
-        Config::new("ana".into(), password).unwrap()
+    fn accounts(password: &str) -> Accounts {
+        Accounts::new(Account::new("ana".into(), password, Role::Admin).unwrap())
     }
 
     fn with_cookie(set_cookie: &HeaderValue) -> Request {
@@ -575,7 +645,7 @@ mod tests {
                 None,
                 crate::Policy::default(),
                 false,
-                Auth::open(path.clone(), false).unwrap(),
+                Auth::open(AccountFile::at(path.clone()), false).unwrap(),
             )
         };
         let app = start();
@@ -657,14 +727,14 @@ mod tests {
             .unwrap();
         assert_eq!(
             body(login).await,
-            json!({"authenticated": true, "account": "shop"})
+            json!({"authenticated": true, "account": "shop", "role": "admin"})
         );
     }
 
     #[tokio::test]
     async fn network_setup_requires_the_code_and_https() {
         let temp = tempfile::tempdir().unwrap();
-        let auth = Auth::open(temp.path().join("viewer-auth.json"), true).unwrap();
+        let auth = Auth::open(AccountFile::at(temp.path().join("viewer-auth.json")), true).unwrap();
         let code = auth.0.as_ref().unwrap().setup_code.clone().unwrap();
         let app = crate::router_with_source_access(
             engine().await,
@@ -698,57 +768,195 @@ mod tests {
 
     #[test]
     fn validates_credentials_without_putting_password_in_cookie() {
-        let config = config("correct-horse");
-        assert!(config.valid_credentials("ana", "correct-horse"));
-        assert!(!config.valid_credentials("ana", "wrong"));
-        assert!(!config.token(1, true).contains("correct-horse"));
+        let accounts = accounts("correct-horse");
+        assert!(accounts.sign_in("ana", "correct-horse").is_some());
+        assert!(accounts.sign_in("ana", "wrong").is_none());
+        assert!(!accounts.owner().token(1, true).contains("correct-horse"));
     }
 
     #[test]
     fn only_a_remembered_sign_in_outlives_the_browser() {
-        let config = config("correct-horse");
-        let kept = config.cookie(0, true);
+        let accounts = accounts("correct-horse");
+        let kept = cookie(accounts.owner(), 0, true);
         assert!(kept.to_str().unwrap().ends_with("; Max-Age=604800"));
-        assert!(
-            !config
-                .cookie(0, false)
-                .to_str()
-                .unwrap()
-                .contains("Max-Age")
-        );
+        assert!(!cookie(accounts.owner(), 0, false).to_str().unwrap().contains("Max-Age"));
     }
 
     #[test]
     fn expires_after_seven_days_and_rejects_tampering() {
-        let config_a = config("correct-horse");
-        let request = with_cookie(&config_a.cookie(1_000, true));
-        assert_eq!(
-            config_a.session(&request, 1_000 + LIFETIME - 1),
-            Some((1_000 + LIFETIME, true))
-        );
-        assert_eq!(config_a.session(&request, 1_000 + LIFETIME), None);
-        assert_eq!(config("changed").session(&request, 1_000), None);
+        let mine = accounts("correct-horse");
+        let request = with_cookie(&cookie(mine.owner(), 1_000, true));
+        let found = |accounts: &Accounts, request: &Request, at: u64| {
+            session_of(accounts, request, at).map(|(a, expires, remember)| (a.user.clone(), expires, remember))
+        };
+        assert_eq!(found(&mine, &request, 1_000 + LIFETIME - 1), Some(("ana".into(), 1_000 + LIFETIME, true)));
+        assert_eq!(found(&mine, &request, 1_000 + LIFETIME), None);
+        assert_eq!(found(&accounts("changed"), &request, 1_000), None);
 
-        let forged = config_a.token(1_000 + LIFETIME, true).replacen(
+        let forged = mine.owner().token(1_000 + LIFETIME, true).replacen(
             &(1_000 + LIFETIME).to_string(),
             &(1_000 + 2 * LIFETIME).to_string(),
             1,
         );
         let forged = HeaderValue::from_str(&format!("{COOKIE}={forged}")).unwrap();
-        assert_eq!(config_a.session(&with_cookie(&forged), 1_000), None);
+        assert_eq!(found(&mine, &with_cookie(&forged), 1_000), None);
     }
 
     #[test]
     fn use_renews_for_another_seven_days_keeping_the_choice() {
-        let config = config("correct-horse");
+        let accounts = accounts("correct-horse");
         for remember in [true, false] {
-            let request = with_cookie(&config.cookie(0, remember));
-            assert!(config.renewal(&request, RENEW_AFTER).is_none());
-            assert_eq!(
-                config.renewal(&request, RENEW_AFTER + 1),
-                Some(config.cookie(RENEW_AFTER + 1, remember))
-            );
-            assert!(config.renewal(&request, LIFETIME).is_none());
+            let request = with_cookie(&cookie(accounts.owner(), 0, remember));
+            let renewed = |at| renewal(session_of(&accounts, &request, at), at);
+            assert!(renewed(RENEW_AFTER).is_none());
+            assert_eq!(renewed(RENEW_AFTER + 1), Some(cookie(accounts.owner(), RENEW_AFTER + 1, remember)));
+            assert!(renewed(LIFETIME).is_none());
         }
+    }
+
+    /// A server with the owner `ana` and one member per role, and the cookies of each.
+    struct Team {
+        app: Router,
+        file: AccountFile,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Team {
+        async fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let file = AccountFile::at(dir.path().join("viewer-auth.json"));
+            accounts("correct-horse").create(file.path()).unwrap();
+            for (user, role) in [("rita", Role::Reader), ("wanda", Role::Writer), ("alice", Role::Admin)] {
+                file.add(user, role, Some("team-password")).unwrap();
+            }
+            let baak = engine().await;
+            baak.create_project("p", None, None).await.unwrap();
+            let auth = Auth::open(file.clone(), false).unwrap();
+            let app = crate::router_with_source_access(baak, None, None, crate::Policy::default(), false, auth);
+            Self { app, file, _dir: dir }
+        }
+
+        fn cookie(&self, user: &str) -> HeaderValue {
+            let accounts = Accounts::read(self.file.path()).unwrap().unwrap();
+            cookie(accounts.iter().find(|a| a.user == user).unwrap(), now(), false)
+        }
+
+        async fn send(&self, cookie: &HeaderValue, method: &str, path: &str, body: Value) -> Response {
+            let mut request = request(path, "localhost:7420", "http://localhost:7420", Some(body));
+            *request.method_mut() = method.parse().unwrap();
+            let pair = cookie.to_str().unwrap().split(';').next().unwrap();
+            request.headers_mut().insert(header::COOKIE, HeaderValue::from_str(pair).unwrap());
+            request.headers_mut().insert("x-baak-sync", HeaderValue::from_static("1"));
+            self.app.clone().oneshot(request).await.unwrap()
+        }
+
+        async fn code(&self, user: &str, method: &str, path: &str) -> Option<String> {
+            let response = self.send(&self.cookie(user), method, path, json!({})).await;
+            if response.status() != StatusCode::FORBIDDEN {
+                return None;
+            }
+            Some(body(response).await["error"]["code"].as_str().unwrap_or_default().to_owned())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reader_reads_everything_and_writes_nothing() {
+        let team = Team::new().await;
+        let writes = [
+            ("POST", "/api/projects/p/sync/push"),
+            ("POST", "/api/projects/p/review"),
+            ("POST", "/api/projects/p/queries"),
+            ("DELETE", "/api/projects/p/queries/q"),
+            ("PUT", "/api/projects/p/daily-report"),
+            ("POST", "/api/projects/p/engineering-reviews/r/propose"),
+            // a route that does not exist yet is closed too
+            ("PATCH", "/api/projects/p/anything-new"),
+        ];
+        for (method, path) in writes {
+            assert_eq!(team.code("rita", method, path).await.as_deref(), Some("ROLE_READ_ONLY"), "{method} {path}");
+            for user in ["wanda", "alice", "ana"] {
+                assert_eq!(team.code(user, method, path).await, None, "{user} {method} {path}");
+            }
+        }
+        for path in ["/api/projects", "/api/projects/p", "/api/projects/p/graph", "/api/projects/p/offline"] {
+            let response = team.send(&team.cookie("rita"), "GET", path, json!({})).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+        }
+        assert_eq!(team.code("rita", "POST", "/api/viewer/tours/graph/claim").await, None);
+        assert_eq!(team.code("rita", "POST", "/api/projects/p/sync/ack").await, None);
+    }
+
+    #[tokio::test]
+    async fn only_an_admin_manages_accounts_and_changes_apply_at_once() {
+        let team = Team::new().await;
+        for user in ["rita", "wanda"] {
+            for (method, path) in [
+                ("GET", "/api/auth/accounts"),
+                ("POST", "/api/auth/accounts"),
+                ("PUT", "/api/auth/accounts/rita"),
+                ("DELETE", "/api/auth/accounts/alice"),
+                ("GET", "/api/catalog"),
+                ("POST", "/api/catalog/connections"),
+            ] {
+                assert_eq!(team.code(user, method, path).await.as_deref(), Some("ADMIN_REQUIRED"), "{user} {method} {path}");
+            }
+        }
+        let alice = team.cookie("alice");
+        let rita = team.cookie("rita");
+        let listed = body(team.send(&alice, "GET", "/api/auth/accounts", json!({})).await).await;
+        assert_eq!(listed["accounts"][0], json!({"user": "ana", "role": "admin", "owner": true}));
+        assert_eq!(listed["accounts"].as_array().unwrap().len(), 4);
+        assert!(!listed.to_string().contains("argon2"));
+
+        // promoted and demoted without signing in again
+        let role = |role: &'static str| team.send(&alice, "PUT", "/api/auth/accounts/rita", json!({"role": role}));
+        assert_eq!(role("writer").await.status(), StatusCode::OK);
+        assert_eq!(team.code("rita", "POST", "/api/projects/p/sync/push").await, None);
+        assert_eq!(role("reader").await.status(), StatusCode::OK);
+        assert!(team.code("rita", "POST", "/api/projects/p/sync/push").await.is_some());
+
+        let created = team.send(&alice, "POST", "/api/auth/accounts", json!({"user": "novo", "role": "reader"})).await;
+        let created = body(created).await;
+        assert!(team.file.list().unwrap().iter().any(|a| a.user == "novo"));
+        let login = team
+            .send(&HeaderValue::from_static("x=1"), "POST", "/api/auth/login", json!({"user": "novo", "password": created["password"]}))
+            .await;
+        assert_eq!(body(login).await["role"], "reader");
+
+        // a removed person is out on the next request
+        assert_eq!(team.send(&alice, "DELETE", "/api/auth/accounts/rita", json!({})).await.status(), StatusCode::NO_CONTENT);
+        assert_eq!(team.send(&rita, "GET", "/api/projects", json!({})).await.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(team.send(&alice, "DELETE", "/api/auth/accounts/ana", json!({})).await.status(), StatusCode::CONFLICT);
+        assert_eq!(team.send(&alice, "DELETE", "/api/auth/accounts/rita", json!({})).await.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn each_person_changes_their_own_password() {
+        let team = Team::new().await;
+        let before = team.cookie("rita");
+        let wrong = team.send(&before, "POST", "/api/auth/password", json!({"current": "nope", "password": "a-new-password"})).await;
+        assert_eq!(wrong.status(), StatusCode::FORBIDDEN);
+        let short = team.send(&before, "POST", "/api/auth/password", json!({"current": "team-password", "password": "short"})).await;
+        assert_eq!(short.status(), StatusCode::BAD_REQUEST);
+        let changed = team
+            .send(&before, "POST", "/api/auth/password", json!({"current": "team-password", "password": "a-new-password"}))
+            .await;
+        assert_eq!(changed.status(), StatusCode::OK);
+        let after = changed.headers()[header::SET_COOKIE].clone();
+        assert_eq!(team.send(&before, "GET", "/api/projects", json!({})).await.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(team.send(&after, "GET", "/api/projects", json!({})).await.status(), StatusCode::OK);
+        let anonymous = team.send(&HeaderValue::from_static("x=1"), "POST", "/api/auth/password", json!({"current": "a", "password": "b"})).await;
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn an_account_change_from_another_site_is_refused() {
+        let team = Team::new().await;
+        let mut request = request("/api/auth/accounts", "localhost:7420", "http://other.example", Some(json!({"user": "x", "role": "admin"})));
+        let pair = team.cookie("ana").to_str().unwrap().split(';').next().unwrap().to_owned();
+        request.headers_mut().insert(header::COOKIE, HeaderValue::from_str(&pair).unwrap());
+        request.headers_mut().insert("x-baak-sync", HeaderValue::from_static("1"));
+        assert_eq!(team.app.clone().oneshot(request).await.unwrap().status(), StatusCode::FORBIDDEN);
+        assert_eq!(team.file.list().unwrap().len(), 4);
     }
 }

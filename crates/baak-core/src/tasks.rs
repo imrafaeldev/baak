@@ -1211,6 +1211,7 @@ pub fn report(
     };
     section(&mut md, "Decisions", &["decision"]);
     section(&mut md, "Rules and flows", &["business-rule", "flow"]);
+    section(&mut md, "Failed attempts", &[crate::schema::FAILED_ATTEMPT]);
     section(
         &mut md,
         "Knowledge",

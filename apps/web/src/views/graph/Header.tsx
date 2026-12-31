@@ -5,6 +5,7 @@ import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { TourButton } from "../../components/ViewerTours";
 import { requestEdit } from "../../edit";
+import { canWrite } from "../../role";
 import { ago, T, typeLabel, when } from "../../i18n";
 import { openSheet, useSheet } from "../../layers";
 import { useGraph } from "./context";
@@ -52,7 +53,7 @@ export function GraphHeader({ searchInput, progress }: { searchInput: RefObject<
       {progress}
       {mobile && <TourButton graph />}
       <ChangesControl />
-      {!mobile && (
+      {!mobile && canWrite() && (
         <button type="button" className="fantasma novo-no" title={T.graph.newNodeTitle}
           onClick={() => requestEdit({ entity: "nodes", action: "create" })}>
           <Icon name="mais" />

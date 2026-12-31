@@ -6,6 +6,7 @@
 - [Configuração inicial](#configuração-inicial)
 - [PostgreSQL gerenciado](#postgresql-gerenciado-neon-e-supabase)
 - [Diagnóstico de carregamento](#diagnóstico-de-carregamento)
+- [Contas e papéis no visualizador](#contas-e-papéis-no-visualizador)
 - [Cache de leitura e uso offline](#cache-de-leitura-e-uso-offline)
 - [Idiomas](i18n.pt-BR.md)
 
@@ -201,6 +202,36 @@ dica. O guia `escrita.md` da skill diz aos agentes como escrever para isso.
   `pedido-1a2b3c4d`. O agente o repete na nota da revisão do canvas, e o Início
   mostra o pedido como concluído quando acha o código. O acompanhamento fica
   neste navegador e não guarda o texto do pedido.
+
+## Contas e papéis no visualizador
+
+A primeira conta criada no visualizador administra as outras. Cada pessoa tem um papel:
+
+| Papel | O que faz |
+|---|---|
+| `reader` | Vê tudo e não altera nada |
+| `writer` | Também altera os projetos: fatos, revisões, Changes, consultas salvas |
+| `admin` | Também gerencia as contas e as conexões de banco |
+
+Pela tela, abra o botão da conta no canto superior direito. Pelo terminal da máquina que serve o visualizador:
+
+```sh
+baak accounts add rita --role reader     # mostra uma senha gerada, uma única vez
+baak accounts role rita writer
+baak accounts password rita              # gera outra senha e encerra as sessões dela
+baak accounts remove rita
+```
+
+Para escolher a senha, use `--password-stdin`: ela nunca vai nos argumentos. Mudar o papel, trocar a senha ou remover alguém vale no
+pedido seguinte, sem reiniciar o servidor. Cada pessoa pode trocar a própria senha na tela. A primeira conta é sempre `admin` e não
+pode ser removida.
+
+**O papel protege o visualizador, não o banco.** Quem tem a URL e o token do banco grava pelo terminal ou por um agente, sem passar
+pelas contas. Para impedir isso, dê às pessoas o endereço do visualizador e não as credenciais do banco, ou crie um usuário de
+leitura no próprio banco. O nome da conta também não é autenticação para o MCP.
+
+As contas ficam no `viewer-auth.json` da pasta de configuração, com as senhas em Argon2. Uma versão anterior do Baak abre esse
+arquivo, mas só reconhece a primeira conta.
 
 ## Cache de leitura e uso offline
 

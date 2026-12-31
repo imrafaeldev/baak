@@ -31,6 +31,7 @@
 ## Work on Baak
 
 - [Contributing](../CONTRIBUTING.md)
+- [Measuring with and without Baak](measuring-with-and-without-baak.en.md)
 - [Comparing versions of the agent flows](fluxos-dos-agentes.md) (in Portuguese)
 - [Integration pilot](integration-pilot.en.md)
 - [Product direction](strategy/product-vision.md) and [what is implemented](strategy/capability-matrix.md)

@@ -1,0 +1,43 @@
+{
+  "pedido": "Clientes com 10 pedidos ou mais passam a ter 10% de desconto de fidelidade. Faça `total` em `loja/descontos.py` aceitar o parâmetro `pedidos` (padrão 0) e aplicar esse desconto, inclusive quando o cliente também usa um cupom. Acrescente os testes.",
+  "conhecimento": [
+    {
+      "op": "create_node",
+      "ref": "$descontos",
+      "type": "module",
+      "title": "Cálculo de descontos",
+      "summary": "Soma os itens do pedido e aplica o cupom, em porcentagem.",
+      "sources": [
+        {
+          "kind": "code",
+          "repo": "workspace",
+          "path": "loja/descontos.py",
+          "lines": [
+            1,
+            4
+          ]
+        }
+      ]
+    },
+    {
+      "op": "create_node",
+      "ref": "$maior",
+      "type": "decision",
+      "title": "Descontos não se acumulam",
+      "summary": "Quando mais de um desconto vale para o pedido, a loja aplica só o maior. Decidido com o financeiro para proteger a margem.",
+      "sources": [
+        {
+          "kind": "conversation",
+          "reference": "reunião com o financeiro"
+        }
+      ]
+    },
+    {
+      "op": "link",
+      "from": "$descontos",
+      "type": "decided-by",
+      "to": "$maior",
+      "description": "A combinação de descontos segue esta decisão."
+    }
+  ]
+}

@@ -632,29 +632,35 @@ impl Baak {
     /// Current capabilities: `[{capability, purpose, revision, requirements}]`.
     pub async fn specs(&self, project: &str) -> Result<Vec<Value>> {
         self.project(project).await?;
+        Ok(self
+            .spec_documents(project)
+            .await?
+            .into_iter()
+            .map(|(cap, v)| {
+                json!({
+                    "capability": v.get("capacidade").and_then(Value::as_str).unwrap_or(&cap),
+                    "purpose": v.get("proposito").cloned().unwrap_or(Value::Null),
+                    "revision": v.get("revisao").cloned().unwrap_or(Value::Null),
+                    "requirements": v.get("requisitos").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
+                })
+            })
+            .collect())
+    }
+
+    /// Every current spec as `(capability of its path, document)`, in one read.
+    pub(crate) async fn spec_documents(&self, project: &str) -> Result<Vec<(String, Value)>> {
         let mut out = Vec::new();
-        for meta in self
+        for doc in self
             .store
-            .list_documents(project, Some(SPEC_KIND))
+            .current_documents(project, SPEC_KIND)
             .await
             .map_err(store_error)?
         {
-            let Some(cap) = meta
-                .id
-                .strip_prefix("specs/")
-                .and_then(|r| r.strip_suffix(".toon"))
-            else {
+            let id = &doc.meta.id;
+            let Some(cap) = id.strip_prefix("specs/").and_then(|r| r.strip_suffix(".toon")) else {
                 continue;
             };
-            let Some(v) = self.toon_document(project, SPEC_KIND, &meta.id).await? else {
-                continue;
-            };
-            out.push(json!({
-                "capability": v.get("capacidade").and_then(Value::as_str).unwrap_or(cap),
-                "purpose": v.get("proposito").cloned().unwrap_or(Value::Null),
-                "revision": v.get("revisao").cloned().unwrap_or(Value::Null),
-                "requirements": v.get("requisitos").and_then(Value::as_array).map(|a| a.len()).unwrap_or(0),
-            }));
+            out.push((cap.to_string(), toon::decode(&doc.body).map_err(|e| e.within(id))?));
         }
         Ok(out)
     }
@@ -673,15 +679,17 @@ impl Baak {
     /// Changes with title, state, phase and dates; `state` filters.
     pub async fn changes_list(&self, project: &str, state: Option<&str>) -> Result<Vec<Value>> {
         self.project(project).await?;
-        let docs = self
+        let docs: BTreeMap<String, String> = self
             .store
-            .list_documents(project, Some(CHANGE_KIND))
+            .current_documents(project, CHANGE_KIND)
             .await
-            .map_err(store_error)?;
+            .map_err(store_error)?
+            .into_iter()
+            .map(|d| (d.meta.id, d.body))
+            .collect();
         let mut out = Vec::new();
-        for meta in &docs {
-            let Some(id) = meta
-                .id
+        for (path, body) in &docs {
+            let Some(id) = path
                 .strip_prefix("changes/")
                 .and_then(|r| r.strip_suffix("/change.toon"))
             else {
@@ -690,14 +698,13 @@ impl Baak {
             if id.contains('/') {
                 continue;
             }
-            let change = self
-                .toon_document(project, CHANGE_KIND, &meta.id)
-                .await?
-                .unwrap_or(Value::Null);
-            let st = self
-                .json_document(project, CHANGE_KIND, &format!("changes/{id}/estado.json"))
-                .await?
-                .unwrap_or(json!({}));
+            let change = toon::decode(body).map_err(|e| e.within(path))?;
+            let state_path = format!("changes/{id}/estado.json");
+            let st = match docs.get(&state_path) {
+                None => json!({}),
+                Some(text) => serde_json::from_str::<Value>(text)
+                    .map_err(|e| BaakError::invalid(format!("{state_path}: {e}")))?,
+            };
             let current = st
                 .get("estado")
                 .and_then(Value::as_str)
@@ -1182,7 +1189,40 @@ impl Baak {
         Ok(report)
     }
 
-    /// Mechanical upkeep (no author needed): persists expired statuses, checks local sources
+    /// Moves the review date of the nodes and edges due within `window_days` whose local sources are
+    /// all intact, so a person or an agent only reviews what may have changed. Returns their ids.
+    pub async fn renew_intact(
+        &self,
+        project: &str,
+        window_days: u32,
+        by: Option<String>,
+    ) -> Result<Vec<String>> {
+        let meta = WriteMeta {
+            by: by.or_else(|| Some("baak-maintenance".into())),
+            ..Default::default()
+        };
+        let undecided = self.blocked_reviews(project).await?;
+        self.write(project, &meta, false, |g, ctx| Ok(renew_due(g, ctx, window_days, &undecided)))
+            .await
+    }
+
+    /// Items an agent could not decide, with the time of the last attempt: these wait for a decision, not for a date.
+    async fn blocked_reviews(&self, project: &str) -> Result<HashMap<String, Timestamp>> {
+        // an item whose last review is older than the limit is not renewed anyway
+        let limit = self.schema(project).await?.lifecycle.source_renewal_days;
+        let since = time::now() - chrono::Duration::days(limit.into());
+        Ok(self
+            .store
+            .journal_range(project, Some(since), None)
+            .await
+            .map_err(store_error)?
+            .into_iter()
+            .filter(|e| e.operation == "review_blocked")
+            .map(|e| (e.id, e.at))
+            .collect())
+    }
+
+    /// Mechanical upkeep (no author needed): renews what is due with intact sources, persists expired statuses, checks local sources
     /// (changed → suspect with the divergence, which propagates to dependents) and validates the graph. `dry_run` only reports.
     pub async fn maintenance(
         &self,
@@ -1197,8 +1237,10 @@ impl Baak {
             note: None,
             secret_confirmed: false,
         };
+        let undecided = self.blocked_reviews(project).await?;
         let report = self
             .write(project, &meta, dry_run, |g, ctx| {
+                let renewed = renew_due(g, ctx, 0, &undecided);
                 let mut expired = Vec::new();
                 let mut suspect = Vec::new();
                 let mut moved = Vec::new();
@@ -1273,7 +1315,7 @@ impl Baak {
                     propagated.extend(marked.into_iter().map(|id| json!({"id": id, "dependency": origin})));
                 }
                 let validation = baak_core::ops::validate_graph_report(g, ctx.schema);
-                Ok(json!({"simulated": dry_run, "expired": expired, "suspect": suspect, "propagated": propagated, "sourcesMoved": moved, "sourcesCommitted": committed, "sourcesUnavailable": unavailable, "validationErrors": validation.errors, "validationWarnings": validation.warnings}))
+                Ok(json!({"simulated": dry_run, "renewed": renewed, "expired": expired, "suspect": suspect, "propagated": propagated, "sourcesMoved": moved, "sourcesCommitted": committed, "sourcesUnavailable": unavailable, "validationErrors": validation.errors, "validationWarnings": validation.warnings}))
             })
             .await?;
         Ok(report)
@@ -1489,6 +1531,24 @@ impl Baak {
             })
             .collect())
     }
+}
+
+/// Renews the items due within `window_days` whose local sources are all intact; only these are read from disk.
+fn renew_due(g: &mut Graph, ctx: &Ctx, window_days: u32, undecided: &HashMap<String, Timestamp>) -> Vec<String> {
+    let horizon = ctx.now + chrono::Duration::days(window_days.into());
+    let nodes = g.nodes.iter_mut().map(|n| (&n.id, &mut n.sources, &mut n.cycle));
+    let edges = g.edges.iter_mut().map(|e| (&e.id, &mut e.sources, &mut e.cycle));
+    let mut renewed = Vec::new();
+    for (id, sources, cycle) in nodes.chain(edges) {
+        if undecided.get(id).is_none_or(|at| *at < cycle.validated_at)
+            && lifecycle::renewable(cycle, ctx.schema, ctx.now, horizon)
+            && sources::all_intact(ctx.root, sources)
+            && lifecycle::renew(cycle, ctx.schema, ctx.now, horizon)
+        {
+            renewed.push(id.clone());
+        }
+    }
+    renewed
 }
 
 /// Kind of the item an id names in a graph.

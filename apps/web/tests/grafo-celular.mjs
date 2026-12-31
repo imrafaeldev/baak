@@ -59,7 +59,9 @@ try {
     await page.addInitScript(() => {
       new MutationObserver((_, seen) => {
         if (!document.querySelector(".visao-mapa button")) return;
-        window.preparedBefore = document.querySelectorAll("#grafo-palco canvas").length;
+        // sem placa de vídeo o Canvas 2D já existe, mas fica no tamanho de fábrica até ser desenhado
+        const stage = document.querySelector("#grafo-palco");
+        window.preparedBefore = [...stage?.querySelectorAll("canvas") ?? []].filter((c) => stage.dataset.renderer !== "canvas" || c.width !== 300).length;
         seen.disconnect();
       }).observe(document, { subtree: true, childList: true });
     });

@@ -3,6 +3,8 @@
 // o editor explica o requisito e retoma a mesma intenção depois do download; nada entra na fila sem o envio do
 // formulário, então voltar do download nunca cria duas vezes.
 
+import { canWrite } from "./role";
+
 export type EditAction = "create" | "update" | "delete";
 
 export interface EditIntent {
@@ -23,6 +25,7 @@ export interface EditIntent {
 export const EDIT_EVENT = "baak-edit";
 
 export function requestEdit(intent: EditIntent) {
+  if (!canWrite()) return;
   window.dispatchEvent(new CustomEvent<EditIntent>(EDIT_EVENT, { detail: intent }));
 }
 

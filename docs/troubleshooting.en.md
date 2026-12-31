@@ -49,6 +49,8 @@ after version 0.12.1 they have a picker of their own, and for older versions the
 Quit Baak, rename `viewer-auth.json` in `.config/baak`, in your home folder, and open Baak again to create another account. The
 projects are not affected.
 
+If the account still exists, there is no need to rename anything: run `baak accounts password <user>` and use the password it shows.
+
 ## The tray icon does not show up
 
 GNOME only shows tray icons with the *AppIndicator* extension. Without it, open Baak again to bring the window back, and use the

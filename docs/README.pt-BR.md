@@ -31,6 +31,7 @@
 ## Trabalhe no Baak
 
 - [Como contribuir](../CONTRIBUTING.md) (em inglês)
+- [Medir com e sem o Baak](medir-com-e-sem-baak.md)
 - [Comparar versões dos fluxos dos agentes](fluxos-dos-agentes.md)
 - [Piloto de integração](piloto-de-integracao.md)
 - [Direção do produto](strategy/product-vision.md) e [o que já existe](strategy/capability-matrix.md) (em inglês)

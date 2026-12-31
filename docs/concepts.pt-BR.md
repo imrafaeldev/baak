@@ -26,6 +26,10 @@ flowchart LR
 **Grafo de conhecimento.** Os fatos sobre o sistema e as relações entre eles. Um fato é um *nó*: um serviço, uma tabela, uma
 regra de negócio, uma decisão. Uma relação é uma *aresta* com motivo: o Checkout *chama* o Payments porque cobra o pedido.
 
+**Tentativa que falhou.** Um tipo de fato para o que foi tentado e não deu certo: o que foi feito, por que falhou e quando vale
+tentar de novo. Quando um agente vai mexer no mesmo assunto ou arquivo, o Baak mostra a tentativa antes dos outros fatos, para
+ninguém repetir o erro. Se um dia ela passar a funcionar, o fato fica obsoleto e o aviso some.
+
 **Spec.** O que uma parte do produto deve fazer hoje, em requisitos com cenários.
 
 **Change.** Uma proposta para mudar esse comportamento. Guarda o requisito antes e depois, as tarefas, as decisões e as
@@ -42,6 +46,9 @@ liga aos fatos que explica, então também mostra quando eles precisam de revis�
 3. **Alguém revisa.** Uma pessoa ou um agente compara o fato com a fonte e registra o resultado: continua válido, mudou ou não
    é mais verdade.
 4. **Ele vence se ninguém olhar.** Todo fato tem uma data de revisão. Fatos confirmados ganham prazos maiores.
+5. **Arquivos intactos adiam a data.** Quando um fato vence e todos os arquivos que ele cita estão iguais, o Baak adia a data
+   sozinho, por até 90 dias depois da última revisão. Isso não conta como revisão nem aumenta a confiança. Um fato que cita uma
+   página da internet, ou só uma conversa, continua esperando alguém. `sourceRenewalDays` no schema muda o limite; 0 desliga.
 
 Uma fonte igual mostra que o código é o mesmo de quando o fato foi escrito. Não mostra que o fato estava certo desde o começo.
 Por isso todo fato também guarda quem escreveu e o histórico.

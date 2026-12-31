@@ -260,6 +260,7 @@ const TYPE_SLUG: Record<string, string> = {
   decision: "decisao",
   research: "pesquisa",
   runbook: "runbook",
+  "failed-attempt": "tentativa",
 };
 export const typeToken = TYPE_TOKEN;
 
