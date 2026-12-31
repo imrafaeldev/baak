@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix apps/site",
+  "buildCommand": "npm run build --prefix apps/site",
+  "outputDirectory": "apps/site/dist",
+  "trailingSlash": true
+}
